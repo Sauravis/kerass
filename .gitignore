@@ -1,0 +1,26 @@
+# Datos que genera el agente. Por defecto se guardan fuera del repositorio,
+# pero -DataDirectory permite elegir una carpeta dentro de él.
+# Los informes reales se llaman report-<fecha>T<hora>Z-<id>.json; los ejemplos
+# ficticios de contracts/examples/ no siguen ese formato y sí se publican.
+report-[0-9]*T[0-9]*Z-*.json
+installation.json
+agent.lock
+
+# Secretos y configuración privada
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+
+# Ajustes personales de herramientas
+.claude/settings.local.json
+
+# Archivos temporales y del sistema
+*.tmp
+*.log
+*.bak
+Thumbs.db
+desktop.ini

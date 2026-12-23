@@ -1,0 +1,89 @@
+﻿# Ejecuta el agente completo en este equipo, en un proceso aparte. Solo lee; escribe en una carpeta temporal.
+$agentRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $agentRoot 'src\Kerass.Report.psm1') -Force
+. (Join-Path $PSScriptRoot 'ContractHelper.ps1')
+
+function Invoke-TestAgent {
+    param([string]$Data, [string]$Config = (Join-Path $agentRoot 'config\agent.config.json'))
+    # Se usa el mismo ejecutable que lanza las pruebas: powershell.exe (5.1) o pwsh.exe (7).
+    $exe = (Get-Process -Id $PID).Path
+    $output = & $exe -NoProfile -File (Join-Path $agentRoot 'Invoke-KerassAgent.ps1') -DataDirectory $Data -ConfigPath $Config
+    $code = $LASTEXITCODE
+    $file = Get-ChildItem (Join-Path $Data 'reports') -Filter *.json -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+    @{ Code = $code; Output = $output -join "`n"; Json = $(if ($file) { Get-Content $file.FullName -Raw -Encoding UTF8 }) }
+}
+
+Describe 'Agente completo' {
+    $data = Join-Path $TestDrive 'normal'
+    $run = Invoke-TestAgent -Data $data
+
+    It 'termina bien y genera un informe conforme al contrato' {
+        $run.Code | Should Be 0
+        Test-KerassContract ($run.Json | ConvertFrom-Json) | Should BeNullOrEmpty
+    }
+    It 'cubre todas las áreas' {
+        $ids = @(($run.Json | ConvertFrom-Json).checks | ForEach-Object { $_.id } | Sort-Object -Unique) -join ','
+        $ids | Should Be 'cpu.info,cpu.usage,disk.free_space,disk.health,dns.resolve,memory.usage,network.adapter,network.connectivity,network.gateway,service.state'
+    }
+    It 'no contiene datos personales reales de este equipo' {
+        $secrets = @($env:USERNAME, $env:COMPUTERNAME, $env:USERDOMAIN)
+        $secrets += Get-CimInstance Win32_NetworkAdapterConfiguration | ForEach-Object { $_.MACAddress; $_.IPAddress; $_.DefaultIPGateway; $_.DNSServerSearchOrder }
+        $secrets += (Get-CimInstance Win32_BIOS).SerialNumber
+        $secrets += Get-CimInstance Win32_DiskDrive | ForEach-Object { ([string]$_.SerialNumber).Trim() }
+        $secrets += Get-CimInstance Win32_LogicalDisk | ForEach-Object { $_.VolumeSerialNumber; $_.VolumeName }
+        $secrets = @($secrets | Where-Object { $_ } | Sort-Object -Unique)
+        $secrets.Count | Should BeGreaterThan 5
+        # Se comparan palabras completas y se cuenta, para no mostrar el dato si la prueba falla.
+        $found = @($secrets | Where-Object { $run.Json -match ('(?<![A-Za-z0-9])' + [regex]::Escape($_) + '(?![A-Za-z0-9])') })
+        $found.Count | Should Be 0
+        $run.Json | Should Not Match '\\\\|Users'
+    }
+    It 'rechaza una segunda ejecución simultánea' {
+        $lock = [IO.File]::Open((Join-Path $data 'agent.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+        try { $second = Invoke-TestAgent -Data $data } finally { $lock.Dispose() }
+        $second.Code | Should Be 1
+        $second.Output | Should Match 'otra ejecuci'
+    }
+}
+
+Describe 'Agente completo con problemas provocados por la configuración' {
+    It 'detecta disco, memoria, DNS y servicio inexistente sin tocar el equipo' {
+        $config = Get-Content (Join-Path $agentRoot 'config\agent.config.json') -Raw | ConvertFrom-Json
+        $config.cpu_samples = 1
+        $config.services = @('KerassNoExiste')
+        $config.dns_probes = @(@{ id = 'probe-1'; name = 'no-existe.invalid' })
+        # Con umbrales tan altos, cualquier equipo real incumple la regla.
+        $config.rules.disk_free_percent = @{ warning = 100; critical = 99.9 }
+        $config.rules.memory_available_percent = @{ warning = 100; critical = 99.9 }
+        $path = Join-Path $TestDrive 'problemas.json'
+        ConvertTo-Json $config -Depth 5 | Set-Content $path -Encoding UTF8
+
+        $report = (Invoke-TestAgent -Data (Join-Path $TestDrive 'problemas') -Config $path).Json | ConvertFrom-Json
+        Test-KerassContract $report | Should BeNullOrEmpty
+        $report.overall_status | Should Be 'critical'
+        $rules = @($report.findings | ForEach-Object { $_.rule })
+        $rules -contains 'disk.low_space' | Should Be $true
+        $rules -contains 'memory.low_available' | Should Be $true
+        ($rules -contains 'dns.resolution_failed' -or $rules -contains 'network.disconnected') | Should Be $true
+        @($report.checks | Where-Object { $_.error_code -eq 'SERVICE_NOT_FOUND' }).Count | Should Be 1
+    }
+}
+
+Describe 'Reglas de seguridad del código' {
+    $files = @(Get-ChildItem $agentRoot -Recurse -Include *.ps1, *.psm1 | Where-Object { $_.FullName -notlike '*\tests\*' })
+    foreach ($file in $files) {
+        It "$($file.Name) no ejecuta texto, no usa la web y no modifica el equipo" {
+            $tokens = $null; $errors = $null
+            $tree = [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+            @($errors).Count | Should Be 0
+            # Se analiza el código, no el texto: así los comentarios no dan falsas alarmas.
+            $commands = @($tree.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ })
+            $banned = @($commands | Where-Object { $_ -match '^(iex|iwr|irm|curl|wget|Invoke-(Expression|WebRequest|RestMethod|Command|CimMethod|WmiMethod)|Start-(Process|Service|BitsTransfer)|(Stop|Restart|Set|New|Remove)-(Service|Item|ItemProperty|CimInstance|Computer)|Add-Type)$' })
+            $banned -join ',' | Should Be ''
+            $tree.Extent.Text | Should Not Match 'WebClient|HttpClient|TcpClient|ScriptBlock\]::Create|DownloadString'
+        }
+        It "$($file.Name) tiene BOM, para que PowerShell 5.1 lea bien las tildes" {
+            [IO.File]::ReadAllBytes($file.FullName)[0] | Should Be 0xEF
+        }
+    }
+}

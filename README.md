@@ -2,7 +2,7 @@
 
 Plataforma de monitorización, diagnóstico y automatización de incidencias IT orientada a entornos empresariales.
 
-> **Estado: planificación inicial.** Este repositorio todavía no contiene código de aplicación. Todo lo descrito a continuación son objetivos y funcionalidades futuras.
+> **Estado: fase 1 cerrada documentalmente.** Hay un agente de diagnóstico local en PowerShell, probado únicamente en Windows 10 con PowerShell 5.1.19041.6456 (edición Desktop). **Todavía no está validado en Windows 11 ni PowerShell 7:** se hará durante la fase 2. El resto de KERASS (servidor, panel, integración con LEVIAIR, reparaciones e IA) no está implementado.
 
 ## Qué es KERASS
 
@@ -18,13 +18,30 @@ El proyecto combina administración de sistemas, redes, automatización, desarro
 - Integrarse con plataformas ITSM sin depender de una en concreto.
 - Mantener una arquitectura segura, ampliable y sin complejidad innecesaria.
 
+## Qué funciona hoy
+
+El agente local lee el estado de un equipo Windows, aplica reglas y guarda un informe JSON en ese mismo equipo.
+
+- **Recopila** CPU, memoria RAM, espacio y salud del disco, servicios, adaptador de red, puerta de enlace, conectividad y resolución DNS.
+- **Avisa** de poco espacio o memoria, disco no saludable, servicios detenidos y fallos de red o DNS. Se pueden configurar los umbrales de disco y memoria, los servicios vigilados y los dominios de prueba.
+- **Protege la privacidad:** el informe no incluye nombres de equipo o usuario, direcciones IP o MAC, números de serie ni líneas de comandos.
+- **Solo lee:** no repara nada, no envía el informe y no necesita permisos de administrador ni instalar dependencias.
+
+Para ejecutarlo, desde la carpeta del repositorio:
+
+```powershell
+.\agent\Invoke-KerassAgent.ps1
+```
+
+Supera sus 79 pruebas automáticas, y las pruebas funcionales en el equipo de desarrollo han sido satisfactorias, siempre en ese mismo entorno. La [guía del agente](docs/AGENTE-POWERSHELL.md) explica cómo funciona, las pruebas realizadas y sus limitaciones.
+
 ## Funcionalidades futuras
 
 Ninguna de estas funcionalidades está implementada.
 
 | Componente | Función prevista |
 |---|---|
-| **Agentes de diagnóstico** | Recopilar información de equipos Windows (hardware, almacenamiento, memoria, CPU, servicios y red), detectar anomalías mediante reglas y enviar informes. |
+| **Ampliación del agente** | Ejecutarse de forma programada y enviar los informes al servidor central. |
 | **Servidor central** | Recibir y procesar los informes, registrar equipos, comprobaciones, incidencias y diagnósticos, y ofrecer una API. |
 | **Panel de monitorización** | Consultar el estado de los equipos, las alertas, los diagnósticos y el historial, y gestionar incidencias. |
 | **Integración ITSM** | Generar tickets en LEVIAIR mediante una API, con un diseño desacoplado que permita conectar otras plataformas. |
@@ -37,19 +54,21 @@ Ninguna de estas funcionalidades está implementada.
 - Solo se podrán ejecutar acciones del catálogo autorizado, y se registrarán junto con sus resultados.
 - La IA no podrá ejecutar reparaciones de forma autónoma.
 
-## Fases de desarrollo
+## Hoja de ruta
 
-1. Diseño y arquitectura.
-2. Agente de diagnóstico PowerShell.
-3. Servicio central y recepción de informes.
-4. Panel de monitorización.
-5. Integración con LEVIAIR.
-6. Acciones de reparación controladas.
-7. Asistencia mediante IA.
-8. Pruebas, seguridad y documentación.
+| Fase | Contenido | Estado |
+|---|---|---|
+| 1 | Agente de diagnóstico local en PowerShell | Implementado y probado en Windows 10 con PowerShell 5.1.19041.6456 (Desktop); cerrada documentalmente, con Windows 11 y PowerShell 7 pendientes de validar |
+| 2 | Laboratorio virtual con Windows Server, Active Directory y equipos cliente. Incluye validar el agente en Windows 11 y PowerShell 7 | Sin empezar |
+| 3 | Integración con LEVIAIR mediante API para crear tickets, con un servicio central mínimo | Sin empezar |
+| 4 | Reparaciones controladas con autorización humana | Sin empezar |
+| 5 | Inteligencia artificial para diagnóstico y sugerencias | Sin empezar |
 
-Todas las fases están pendientes. La arquitectura y las tecnologías se definirán en la primera.
+El diseño y la arquitectura son trabajo preparatorio. El servicio central de la fase 3 es una orientación, aún sin diseño detallado. El panel de monitorización forma parte de la visión, pero no tiene fase asignada.
 
 ## Documentación
 
 - [Visión del proyecto](docs/VISION.md): referencia funcional completa.
+- [Guía del agente](docs/AGENTE-POWERSHELL.md): uso, pruebas y limitaciones de lo implementado.
+- [Arquitectura](docs/architecture/OVERVIEW.md): diseño previsto del sistema completo.
+- [Decisiones](docs/architecture/DECISIONS.md): qué está aprobado, recomendado o pendiente.

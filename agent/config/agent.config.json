@@ -1,0 +1,20 @@
+{
+  "timeout_seconds": 20,
+  "cpu_samples": 3,
+  "services": [
+    "Dhcp",
+    "Dnscache",
+    "EventLog",
+    "mpssvc",
+    "Winmgmt"
+  ],
+  "dns_probes": [
+    { "id": "probe-1", "name": "example.com" },
+    { "id": "probe-2", "name": "microsoft.com" }
+  ],
+  "rules": {
+  "disk_free_percent": { "warning": 10, "critical": 5 },
+  "memory_available_percent": { "warning": 10, "critical": 5 },
+  "service_stopped_severity": "warning"
+}
+}

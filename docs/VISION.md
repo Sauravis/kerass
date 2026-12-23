@@ -69,16 +69,17 @@ KERASS también será un proyecto práctico para desarrollar conocimientos en:
 
 ## 3. Desarrollo progresivo
 
-El proyecto se desarrollará por fases:
+El proyecto se desarrollará en cinco fases:
 
-1. Diseño y arquitectura.
-2. Agente de diagnóstico PowerShell.
-3. Servicio central y recepción de informes.
-4. Panel de monitorización.
-5. Integración con LEVIAIR.
-6. Acciones de reparación controladas.
-7. Asistencia mediante IA.
-8. Pruebas, seguridad y documentación.
+1. Agente de diagnóstico local en PowerShell.
+2. Laboratorio virtual con Windows Server, Active Directory y equipos cliente.
+3. Integración con LEVIAIR mediante API para crear tickets.
+4. Reparaciones controladas con autorización humana.
+5. Incorporación de inteligencia artificial para diagnóstico y sugerencias.
+
+El diseño y la arquitectura son trabajo preparatorio, no una fase. Las pruebas, la seguridad y la documentación forman parte de todas las fases.
+
+Como orientación, la fase 3 incluirá un servicio central mínimo para recibir informes y gestionar la integración con LEVIAIR; su diseño se estudiará al llegar a ella. El panel de monitorización, descrito en el apartado 1, no tiene todavía una fase asignada. Las decisiones están en [DECISIONS.md](architecture/DECISIONS.md).
 
 Cada fase deberá producir funcionalidades reales, verificables y documentadas.
 
@@ -95,4 +96,10 @@ Cada fase deberá producir funcionalidades reales, verificables y documentadas.
 
 ## 5. Situación actual
 
-KERASS está en fase de planificación inicial. Todavía no debe implementarse ninguna funcionalidad de aplicación.
+| Estado | Qué incluye |
+|---|---|
+| Fase 1, cerrada documentalmente | Agente de diagnóstico local en PowerShell, implementado y probado en un único entorno: Windows 10 Pro 22H2 (compilación 19045) y PowerShell 5.1.19041.6456, edición Desktop |
+| Pendiente de validación, durante la fase 2 | El agente en Windows 11 y PowerShell 7 |
+| Futuro, sin empezar | Fases 2 a 5 y panel de monitorización |
+
+La [guía del agente](AGENTE-POWERSHELL.md) describe lo implementado. No se inicia una fase nueva sin autorización expresa.
