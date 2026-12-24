@@ -1,6 +1,6 @@
 # Arquitectura de KERASS: visión general
 
-> **Estado: diseño del sistema completo.** De todo lo descrito, **solo está implementada la primera versión del agente local (fase 1)**, probada solo en Windows 10 con PowerShell 5.1.19041.6456 (Desktop); la validación en Windows 11 y PowerShell 7 se hará en la fase 2. Su comportamiento real está en la [guía del agente](../AGENTE-POWERSHELL.md). Están **aprobadas** las decisiones sobre el agente (D-03, D-04, D-17 a D-19 y D-24 a D-28) y los requisitos R-1 a R-7. El resto de la arquitectura es una **recomendación**, incluidos .NET 10 y PostgreSQL 18, pendientes de validación definitiva. Las cifras son valores iniciales que habrá que ajustar con mediciones.
+> **Estado: diseño del sistema completo.** De todo lo descrito, **solo está implementada la primera versión del agente local (fase 1)**, probada solo en Windows 10, con PowerShell 5.1 y 7.6.6; la validación en Windows 11 está aplazada (D-32). Su comportamiento real está en la [guía del agente](../AGENTE-POWERSHELL.md). Están **aprobadas** las decisiones sobre el agente (D-03, D-04, D-17 a D-19, D-24 a D-28 y D-31 a D-33) y los requisitos R-1 a R-7. El resto de la arquitectura es una **recomendación**, incluidos .NET 10 y PostgreSQL 18, pendientes de validación definitiva. Las cifras son valores iniciales que habrá que ajustar con mediciones.
 
 La referencia funcional es la [visión del proyecto](../VISION.md). Este documento explica cómo se organizaría el sistema. Los detalles están en:
 
@@ -32,8 +32,8 @@ Tres principios ordenan el diseño:
 | Aprobado | Recomendado, sin aprobar |
 |---|---|
 | Agente PowerShell para recopilar y diagnosticar; C#/.NET para la ejecución controlada | Monolito modular con API y worker |
-| Compatibilidad con PowerShell 5.1 y 7 (la 7, pendiente de probar en la fase 2) | Backend con ASP.NET Core y .NET 10 |
-| Windows 11 principal (pendiente de probar en la fase 2); Windows 10 22H2 heredado y limitado | PostgreSQL 18 para datos y cola |
+| Compatibilidad con PowerShell 5.1 y 7 (probada en la 5.1 y la 7.6.6) | Backend con ASP.NET Core y .NET 10 |
+| Windows 11 principal (validación aplazada, D-32); Windows 10 22H2 heredado y limitado | PostgreSQL 18 para datos y cola |
 | Primera versión: CPU, RAM, disco, servicios, conectividad y DNS | Panel en React y TypeScript |
 | Sin nombres de usuario, líneas de comandos ni contenido de eventos | Intervalos, umbrales y retenciones |
 | Contrato común, identidad estable, reintentos, control de duplicados y límites de las reparaciones | La forma concreta de cumplir esos requisitos |
@@ -442,7 +442,7 @@ Ninguno de estos pasos se daría antes de medir el problema.
 | Fase | Parte de esta arquitectura | Estado |
 |---|---|---|
 | 1. Agente local PowerShell | Recopiladores, filtro de privacidad, reglas simples e informe JSON en un archivo local | Implementada y cerrada documentalmente |
-| 2. Laboratorio virtual | Windows Server, Active Directory y equipos cliente donde validar el agente en Windows 11 y PowerShell 7 | Sin empezar |
+| 2. Laboratorio virtual | Windows Server, Active Directory y equipos cliente donde validar el agente | Cerrada documentalmente: [validado](../AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2) en Windows 10; Windows 11, aplazado (D-32) |
 | 3. Integración con LEVIAIR | JSON Schema, servicio central mínimo y adaptador de LEVIAIR, tras verificar su API | Sin empezar |
 | 4. Reparaciones controladas | Agente C#/.NET, ejecutor, catálogo, firma y aprobaciones | Sin empezar |
 | 5. Inteligencia artificial | Adaptador de IA, solo asesoramiento | Sin empezar |

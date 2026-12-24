@@ -1,6 +1,6 @@
 # Agente de Windows
 
-> **Estado: fase 1 implementada en su primera versión; el resto es diseño.** Funciona el agente PowerShell local, probado solo en Windows 10 con PowerShell 5.1.19041.6456 (Desktop); la validación en Windows 11 y PowerShell 7 se hará en la fase 2. La cola, el envío, la tarea programada, el servicio .NET y el ejecutor **no existen**. El comportamiento real está en la [guía del agente](../AGENTE-POWERSHELL.md). Están **aprobados** las dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04), los sistemas operativos (D-17), el alcance inicial (D-18), la privacidad (D-19), las decisiones de cierre de la fase 1 (D-24 a D-28 y D-30) y los requisitos R-1 a R-7. El resto son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md).
+> **Estado: fase 1 implementada en su primera versión; el resto es diseño.** Funciona el agente PowerShell local, probado solo en Windows 10, con PowerShell 5.1 y 7.6.6; la validación en Windows 11 está aplazada (D-32). La cola, el envío, la tarea programada, el servicio .NET y el ejecutor **no existen**. El comportamiento real está en la [guía del agente](../AGENTE-POWERSHELL.md). Están **aprobados** las dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04), los sistemas operativos (D-17), el alcance inicial (D-18), la privacidad (D-19), las decisiones posteriores (D-24 a D-28 y D-30 a D-33) y los requisitos R-1 a R-7. El resto son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md).
 
 ## 1. Responsabilidades
 
@@ -56,7 +56,7 @@ La cola y el emisor no están implementados: hoy el informe termina en un archiv
 
 Antes de programar el agente se probó la lectura en un equipo real: Windows 10 Pro 22H2, PowerShell 5.1.19041.6456 (Desktop), usuario interactivo **sin elevar**, el 23 de diciembre de 2026.
 
-> Es un solo equipo, una sola cuenta y la plataforma heredada. El agente se ha probado después en ese mismo equipo. Falta comprobarlo en Windows 11, en PowerShell 7 y con `LocalService`.
+> Es un solo equipo, una sola cuenta y la plataforma heredada. El agente se ha probado después en ese mismo equipo y en un [cliente del laboratorio](../AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2), también con PowerShell 7.6.6. Falta comprobarlo en Windows 11 y con `LocalService`.
 
 | Área | Qué se obtiene | Fuente prevista | Prueba de lectura |
 |---|---|---|---|
@@ -99,7 +99,7 @@ Instalar el agente y casi cualquier reparación también requieren privilegios.
 
 ### Diferencias entre PowerShell 5.1 y 7
 
-Son la razón de probar en ambas versiones. **Hasta ahora solo se ha probado en la 5.1**; la 7 queda para la fase 2. Afectan sobre todo al JSON:
+Son la razón de probar en ambas versiones. El agente y sus [pruebas automáticas](../AGENTE-POWERSHELL.md#pruebas-automáticas-finales-de-la-fase-2) se han ejecutado en ambas. Afectan sobre todo al JSON:
 
 | Diferencia | Riesgo | Prevención |
 |---|---|---|
@@ -121,8 +121,8 @@ Los umbrales son valores de partida. La lista exacta de reglas implementadas est
 | Poca memoria | Menos del 10 % disponible: aviso; menos del 5 %: crítico | Agente | Implementada; no estaba en el diseño |
 | Disco no saludable | Windows indica aviso o fallo | Agente | Implementada |
 | Servicio detenido | Servicio de la lista vigilada, automático y parado | Agente | Implementada |
-| Fallo de red | Sin conexión, sin dirección válida o sin Internet según Windows | Agente | Implementada |
-| Fallo de DNS | No resuelve alguno o ninguno de los nombres de prueba | Agente | Implementada |
+| Fallo de red | Sin conexión, sin dirección válida o sin Internet según Windows, si se esperaba | Agente | Implementada |
+| Fallo de DNS | No resuelve alguno o ninguno de los nombres de prueba, distinguiendo internos y externos (D-31) | Agente | Implementada |
 | CPU o RAM altas | Más del 90 % en 3 informes seguidos | Servidor | Futura; requiere servidor central |
 | Sin comunicación | 3 informes perdidos | Servidor | Futura; requiere servidor central |
 
@@ -201,7 +201,7 @@ Un reintento progresivo espera cada vez más. Así no se satura un servidor que 
 
 El registro local tendría tamaño limitado y códigos de error, sin credenciales ni datos excluidos por privacidad. El agente informa también de su propia salud: duración de la ronda, informes en cola y descartados.
 
-En PowerShell, cortar una operación bloqueada no siempre es sencillo. El agente la abandona y fuerza el cierre del proceso si se inició con `-File`. Está probado en PowerShell 5.1.19041.6456; falta la versión 7, que se validará en la fase 2.
+En PowerShell, cortar una operación bloqueada no siempre es sencillo. El agente la abandona y fuerza el cierre del proceso si se inició con `-File`. Las pruebas automáticas lo comprueban en PowerShell 5.1 y 7.6.6, con un bloqueo simulado.
 
 ## 9. Ejecutor de acciones (fase 4)
 
@@ -220,7 +220,7 @@ El diseño detallado se haría y revisaría antes de la fase 4. Las garantías s
 
 ## 10. Cierre de la fase 1
 
-**La fase 1 está cerrada documentalmente** desde el 23 de diciembre de 2026 (D-30). La validación en Windows 11 y PowerShell 7 queda pendiente para la fase 2.
+**La fase 1 está cerrada documentalmente** desde el 23 de diciembre de 2026 (D-30). Dejó pendiente la validación en Windows 11 y PowerShell 7; la tabla indica su situación actual, con los [resultados del laboratorio](../AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2).
 
 | Criterio | Estado |
 |---|---|
@@ -231,7 +231,7 @@ El diseño detallado se haría y revisaría antes de la fase 4. Las garantías s
 | Una prueba confirma que no hay datos excluidos por privacidad | Cumplido en el equipo de desarrollo |
 | Solo escribe en su propia carpeta de datos | Cumplido |
 | Pruebas en PowerShell 5.1 | Cumplido: 79 de 79, en Windows 10 con la versión 5.1.19041.6456 (Desktop) |
-| Pruebas en PowerShell 7, con el mismo formato de informe | **Pendiente, en la fase 2** |
-| Comprobación en Windows 11 | **Pendiente, en la fase 2** |
+| Pruebas en PowerShell 7, con el mismo formato de informe | Cumplido en la fase 2: 124 correctas, 1 omitida y 0 fallidas en la 7.6.6, con el mismo contrato |
+| Comprobación en Windows 11 | **Aplazada** por requisitos de hardware (D-32) |
 | Decisión sobre las diferencias con el diseño | Cumplido |
 | Revisión y aprobación final | Cumplido |

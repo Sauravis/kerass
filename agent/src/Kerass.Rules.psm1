@@ -19,7 +19,13 @@ function Get-KerassThresholdSeverity {
 
 function Get-KerassFinding {
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Check, [Parameter(Mandatory = $true)]$Rules)
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Check,
+        [Parameter(Mandatory = $true)]$Rules,
+        # Nombres DNS de la configuración: indican qué objetivos son internos. El informe no lo incluye.
+        [AllowEmptyCollection()][object[]]$Probe = @(),
+        [ValidateSet('expected', 'not_expected')][string]$ExternalAccess = 'expected'
+    )
 
     # Solo se valora lo que se pudo medir. Lo demás no es un hallazgo: queda reflejado en su 'status'.
     $measured = @($Check | Where-Object { $_.status -eq 'ok' })
@@ -63,7 +69,7 @@ function Get-KerassFinding {
     }
 
     $hasInternet = $connectivity -and $connectivity.values.level -eq 'internet'
-    if ($connectivity -and -not $hasInternet) {
+    if ($connectivity -and -not $hasInternet -and $ExternalAccess -eq 'expected') {
         New-KerassFinding -Rule 'network.no_internet' -Target 'windows' -Severity 'warning'
     }
     # Algunas puertas de enlace ignoran el ping. Si hay Internet, que no responda no es un problema.
@@ -71,13 +77,46 @@ function Get-KerassFinding {
         New-KerassFinding -Rule 'network.gateway_unreachable' -Target 'primary' -Severity 'warning'
     }
 
-    $failed = @($dns | Where-Object { -not $_.values.resolved })
-    if ($dns.Count -gt 0 -and $failed.Count -eq $dns.Count) {
-        New-KerassFinding -Rule 'dns.resolution_failed' -Target 'all' -Severity 'critical'
+    $internalIds = @($Probe | Where-Object { $_.scope -eq 'internal' } | ForEach-Object { $_.id })
+    $internal = @($dns | Where-Object { $internalIds -contains $_.target })
+    $external = @($dns | Where-Object { $internalIds -notcontains $_.target })
+
+    # El DNS interno se valora primero y siempre, aunque la red esté aislada.
+    $failed = @($internal | Where-Object { -not $_.values.resolved })
+    if ($internal.Count -gt 0 -and $failed.Count -eq $internal.Count) {
+        New-KerassFinding -Rule 'dns.internal_failed' -Target 'internal' -Severity 'critical'
+        # Los nombres externos se resuelven a través del mismo servidor: su fallo sería una consecuencia.
+        return
+    }
+    foreach ($item in $failed) { New-KerassFinding -Rule 'dns.name_failed' -Target $item.target -Severity 'warning' }
+
+    if ($ExternalAccess -eq 'not_expected') { return }
+
+    $failed = @($external | Where-Object { -not $_.values.resolved })
+    if ($external.Count -gt 0 -and $failed.Count -eq $external.Count) {
+        # Sin nombres internos no se sabe si falla el DNS o solo la salida: se mantiene el caso más grave.
+        if ($internalIds.Count -gt 0) { New-KerassFinding -Rule 'dns.external_failed' -Target 'external' -Severity 'warning' }
+        else { New-KerassFinding -Rule 'dns.resolution_failed' -Target 'all' -Severity 'critical' }
     }
     else {
         foreach ($item in $failed) { New-KerassFinding -Rule 'dns.name_failed' -Target $item.target -Severity 'warning' }
     }
+}
+
+function Select-KerassRelevantCheck {
+    # Aparta los nombres externos que no se pudieron medir cuando no se espera acceso a Internet.
+    # Siguen en el informe, pero no deben influir en el estado general.
+    [CmdletBinding()]
+    param(
+        [AllowEmptyCollection()][object[]]$Check = @(),
+        [AllowEmptyCollection()][object[]]$Probe = @(),
+        [ValidateSet('expected', 'not_expected')][string]$ExternalAccess = 'expected'
+    )
+
+    if ($ExternalAccess -eq 'expected') { return $Check }
+    # 'external' es el objetivo que se usa si no termina el grupo completo.
+    $ignored = @('external') + @($Probe | Where-Object { $_.scope -eq 'external' } | ForEach-Object { $_.id })
+    $Check | Where-Object { $_.id -ne 'dns.resolve' -or $_.status -eq 'ok' -or $ignored -notcontains $_.target }
 }
 
 function Get-KerassOverallStatus {
@@ -93,4 +132,4 @@ function Get-KerassOverallStatus {
     return 'ok'
 }
 
-Export-ModuleMember -Function Get-KerassFinding, Get-KerassOverallStatus
+Export-ModuleMember -Function Get-KerassFinding, Select-KerassRelevantCheck, Get-KerassOverallStatus

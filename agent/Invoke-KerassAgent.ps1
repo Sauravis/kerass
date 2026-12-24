@@ -55,8 +55,17 @@ try {
         @{ FunctionName = 'Get-KerassDisk'; CheckId = 'disk.free_space'; Parameters = @{} }
         @{ FunctionName = 'Get-KerassService'; CheckId = 'service.state'; Parameters = @{ Name = [string[]]@($config.services) } }
         @{ FunctionName = 'Get-KerassNetwork'; CheckId = 'network.adapter'; Parameters = @{} }
-        @{ FunctionName = 'Get-KerassDns'; CheckId = 'dns.resolve'; Parameters = @{ Probe = @($config.dns_probes) } }
     )
+    # Los nombres internos se miden aparte: si los externos agotan el tiempo, no se pierde su resultado.
+    $internalProbes = @($config.dns_probes | Where-Object { $_.scope -eq 'internal' })
+    $externalProbes = @($config.dns_probes | Where-Object { $_.scope -eq 'external' })
+    if ($internalProbes.Count -gt 0) {
+        $collectors += @{ FunctionName = 'Get-KerassDns'; CheckId = 'dns.resolve'; Target = 'internal'; Parameters = @{ Probe = $internalProbes } }
+    }
+    if ($externalProbes.Count -gt 0) {
+        $target = if ($internalProbes.Count -gt 0 -or $config.external_access -eq 'not_expected') { 'external' } else { 'all' }
+        $collectors += @{ FunctionName = 'Get-KerassDns'; CheckId = 'dns.resolve'; Target = $target; Parameters = @{ Probe = $externalProbes } }
+    }
     $raw = foreach ($collector in $collectors) {
         Invoke-KerassCollector @collector -ModulePath (Join-Path $source 'Kerass.Collectors.psm1') -TimeoutSeconds $config.timeout_seconds
     }
@@ -66,8 +75,10 @@ try {
     $blocked = @($checks | Where-Object { $_.status -eq 'timeout' }).Count -gt 0
 
     # 3. Diagnosticar con las reglas y los umbrales de la configuración.
-    $findings = @(Get-KerassFinding -Check $checks -Rules $config.rules)
-    $overall = Get-KerassOverallStatus -Check $checks -Finding $findings
+    $expectation = @{ Probe = @($config.dns_probes); ExternalAccess = $config.external_access }
+    $findings = @(Get-KerassFinding -Check $checks -Rules $config.rules @expectation)
+    $relevant = @(Select-KerassRelevantCheck -Check $checks @expectation)
+    $overall = Get-KerassOverallStatus -Check $relevant -Finding $findings
 
     # 4. Construir el informe, guardarlo y mostrar el resumen.
     $report = New-KerassReport -InstallationId $installationId -AgentVersion $agentVersion -System (Get-KerassSystemInfo) `

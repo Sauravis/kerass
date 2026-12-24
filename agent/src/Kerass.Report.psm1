@@ -35,7 +35,11 @@ function ConvertTo-KerassNumber {
     try { $number = [double]$Value } catch { return $null }
     if ([double]::IsNaN($number) -or [double]::IsInfinity($number) -or $number -lt 0) { return $null }
     if ([math]::Floor($number) -eq $number) { return [long]$number }
-    return [math]::Round($number, 1)
+    # Un decimal puede quedar entero al redondearlo (99.96 -> 100). Se convierte también, porque
+    # PowerShell 7 lo escribiría como 100.0 y la 5.1 como 100.
+    $rounded = [math]::Round($number, 1)
+    if ([math]::Floor($rounded) -eq $rounded) { return [long]$rounded }
+    return $rounded
 }
 
 function ConvertTo-KerassSafeCheck {

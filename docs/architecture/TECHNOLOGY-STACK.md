@@ -1,6 +1,6 @@
 # Tecnologías de KERASS
 
-> **Estado: solo está en uso PowerShell 5.1, en el agente de la fase 1**, probado en Windows 10 con la versión 5.1.19041.6456 (Desktop). La compatibilidad con PowerShell 7 y Windows 11 todavía no está validada; se hará en la fase 2. Las demás tecnologías son diseño futuro. Están **aprobados** el agente en dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04) y los sistemas operativos (D-17). **.NET 10 y PostgreSQL 18 son recomendaciones pendientes de validación definitiva**, y el resto, recomendaciones sin aprobar. No se ha instalado nada. Versiones y fechas de soporte consultadas el 23 de diciembre de 2026.
+> **Estado: solo está en uso PowerShell, en el agente de la fase 1**, probado en Windows 10 con las versiones 5.1 y 7.6.6. La validación en Windows 11 está aplazada (D-32). El [laboratorio de la fase 2](#laboratorio-virtual-fase-2) usa Hyper-V. Las demás tecnologías son diseño futuro. Están **aprobados** el agente en dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04) y los sistemas operativos (D-17). **.NET 10 y PostgreSQL 18 son recomendaciones pendientes de validación definitiva**, y el resto, recomendaciones sin aprobar. De esas tecnologías futuras no se ha instalado nada. Versiones y fechas de soporte consultadas el 23 de diciembre de 2026.
 
 ## 1. Resumen
 
@@ -45,7 +45,7 @@ El coste es reescribir los recopiladores. Se limita porque el [contrato JSON](OV
 - [PowerShell 7 vendrá incluido](https://devblogs.microsoft.com/powershell/powershell-7-coming-to-windows/) a partir de la siguiente versión de Windows.
 - PowerShell 7.6 LTS tiene [soporte hasta el 14 de noviembre de 2028](https://learn.microsoft.com/en-us/powershell/scripting/install/powershell-support-lifecycle?view=powershell-7.6).
 
-El código está escrito para ser **compatible con ambas**, pero hasta ahora solo se ha probado en la 5.1.19041.6456 (Desktop), sobre Windows 10. La 7 se validará en la fase 2. Las diferencias que hay que cuidar están en [AGENT.md](AGENT.md#diferencias-entre-powershell-51-y-7).
+El código está escrito para ser **compatible con ambas**, y el agente se ha ejecutado en la 5.1 y la 7.6.6, sobre Windows 10 ([resultados](../AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2)). Las [pruebas automáticas](../AGENTE-POWERSHELL.md#pruebas-automáticas-finales-de-la-fase-2) se han ejecutado en ambas, sin fallos. Las diferencias que hay que cuidar están en [AGENT.md](AGENT.md#diferencias-entre-powershell-51-y-7).
 
 ### Decisión aprobada: sistemas operativos
 
@@ -153,13 +153,20 @@ Medidas para este equipo:
 
 ### Laboratorio virtual (fase 2)
 
-Sin empezar. Reunirá Windows Server, Active Directory y equipos cliente en máquinas virtuales. Active Directory es el servicio de Windows que gestiona de forma centralizada los usuarios y equipos de una organización.
+Montado y utilizado para validar el agente; la fase está cerrada documentalmente (D-33). Reúne Windows Server, Active Directory y un equipo cliente en máquinas virtuales. Active Directory es el servicio de Windows que gestiona de forma centralizada los usuarios y equipos de una organización.
 
-Con 16 GB de RAM y almacenamiento limitado habrá que limitar cuántas máquinas funcionan a la vez. El programa de virtualización, el tamaño de las máquinas y las licencias de evaluación son [decisiones pendientes](DECISIONS.md#para-fases-posteriores). En él se validará el agente en Windows 11 y PowerShell 7.
+| Elemento | Elección |
+|---|---|
+| Virtualización | Hyper-V |
+| Servidor | Windows Server 2025 Standard Evaluation Core, sin escritorio |
+| Cliente | Windows 10 Enterprise Evaluation 22H2; Windows 11 está aplazado (D-32) |
+| Red | Privada, sin conexión con el equipo anfitrión ni con Internet |
+
+Las ediciones de evaluación caducan, así que el laboratorio es temporal. El entorno exacto, el procedimiento y los resultados están en la [guía del agente](../AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2).
 
 ### Cómo probar sin laboratorio
 
-Son opciones complementarias. Para Windows 11 y PowerShell 7, lo aprobado es validarlos en el laboratorio (D-28).
+Son opciones complementarias. La validación en Windows 11 está aplazada hasta disponer de hardware compatible (D-32); estas opciones no la sustituyen sin una nueva decisión.
 
 | Necesidad | Solución | Limitación |
 |---|---|---|
@@ -177,7 +184,7 @@ Más adelante, un servidor Linux pequeño o una máquina virtual podría ejecuta
 
 ### Pruebas previstas
 
-- **Agente:** Pester, con las llamadas al sistema simuladas, en PowerShell 5.1 (ya se hace) y 7 (pendiente, fase 2).
+- **Agente:** Pester, con las llamadas al sistema simuladas, en PowerShell 5.1 y 7. Ya se hace en ambas.
 - **Privacidad:** el informe no contiene campos fuera de la lista permitida.
 - **Fallos:** sin red, respuesta perdida, archivo dañado, proceso interrumpido e informe repetido.
 - **Reglas:** tablas de entradas y resultados esperados.
@@ -203,5 +210,5 @@ kerass/
 
 - **.NET 10 (validación definitiva):** sistemas admitidos, uso local o en contenedor y memoria consumida. No se ha podido confirmar en la documentación oficial si admite Windows 10 22H2; solo afectaría al agente de la fase 4 en la plataforma heredada, no al servidor en contenedores.
 - **PostgreSQL 18 (validación definitiva):** carga estimada, aislamiento entre organizaciones y control de duplicados, con datos simulados.
-- **Windows 11 y PowerShell 7:** comportamiento del agente, durante la fase 2.
+- **Windows 11:** comportamiento del agente, cuando haya hardware compatible (D-32).
 - **Consumo real** de la pila una vez exista.

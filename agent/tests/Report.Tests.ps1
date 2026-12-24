@@ -26,6 +26,21 @@ Describe 'Filtro de privacidad' {
             $safe.error_code | Should Be 'INVALID_RESULT'
         }
     }
+
+    # PowerShell 7 escribe el decimal 100 como '100.0' y la 5.1 como '100': tiene que salir como entero.
+    foreach ($case in @(@(99.96, 100), @(0.02, 0), @(41.98, 42))) {
+        $value = $case[0]; $expected = $case[1]
+        It "un decimal que se redondea a entero sale como entero: $value -> $expected" {
+            $raw = @{ id = 'disk.free_space'; target = 'C:'; status = 'ok'; values = @{ total_bytes = 1; free_bytes = 1; free_percent = $value } }
+            $safe = ConvertTo-KerassSafeCheck -Check $raw
+            $safe.values.free_percent | Should Be $expected
+            $safe.values.free_percent.GetType().Name | Should Be 'Int64'
+        }
+    }
+    It 'conserva un decimal que no se redondea a entero' {
+        $raw = @{ id = 'disk.free_space'; target = 'C:'; status = 'ok'; values = @{ total_bytes = 1; free_bytes = 1; free_percent = 33.34 } }
+        (ConvertTo-KerassSafeCheck -Check $raw).values.free_percent | Should Be 33.3
+    }
 }
 
 Describe 'Informe y archivos' {

@@ -98,8 +98,9 @@ Cada fase deberá producir funcionalidades reales, verificables y documentadas.
 
 | Estado | Qué incluye |
 |---|---|
-| Fase 1, cerrada documentalmente | Agente de diagnóstico local en PowerShell, implementado y probado en un único entorno: Windows 10 Pro 22H2 (compilación 19045) y PowerShell 5.1.19041.6456, edición Desktop |
-| Pendiente de validación, durante la fase 2 | El agente en Windows 11 y PowerShell 7 |
-| Futuro, sin empezar | Fases 2 a 5 y panel de monitorización |
+| Fase 1, cerrada documentalmente | Agente de diagnóstico local en PowerShell |
+| Fase 2, cerrada documentalmente | Laboratorio con Windows Server, Active Directory y un cliente Windows 10. Agente [validado allí](AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2) con PowerShell 5.1 y 7.6.6 |
+| Pendiente | Validar el agente en Windows 11, aplazado hasta disponer de hardware compatible, y probar [otras averías reales](AGENTE-POWERSHELL.md#qué-está-validado-simulado-y-pendiente) |
+| Futuro, sin empezar | Fases 3 a 5 y panel de monitorización |
 
 La [guía del agente](AGENTE-POWERSHELL.md) describe lo implementado. No se inicia una fase nueva sin autorización expresa.

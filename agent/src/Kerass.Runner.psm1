@@ -10,6 +10,7 @@ function Invoke-KerassCollector {
         [hashtable]$Parameters = @{},
         # Comprobación que se marcará como fallida si el recopilador no termina.
         [Parameter(Mandatory = $true)][string]$CheckId,
+        [string]$Target = 'all',
         [Parameter(Mandatory = $true)][double]$TimeoutSeconds
     )
 
@@ -31,14 +32,14 @@ function Invoke-KerassCollector {
         if (-not $finished) {
             # BeginStop pide la parada sin esperar: Stop() podría quedarse bloqueado también.
             [void]$engine.BeginStop($null, $null)
-            return @{ id = $CheckId; target = 'all'; status = 'timeout'; error_code = 'COLLECTOR_TIMEOUT' }
+            return @{ id = $CheckId; target = $Target; status = 'timeout'; error_code = 'COLLECTOR_TIMEOUT' }
         }
         return $engine.EndInvoke($pending)
     }
     catch {
         # Solo el tipo de error: el mensaje puede contener rutas personales.
         Write-Verbose "El recopilador $FunctionName ha fallado: $($_.Exception.GetType().Name)"
-        return @{ id = $CheckId; target = 'all'; status = 'error'; error_code = 'COLLECTOR_FAILED' }
+        return @{ id = $CheckId; target = $Target; status = 'error'; error_code = 'COLLECTOR_FAILED' }
     }
     finally {
         # Liberar un motor que sigue bloqueado también podría bloquear; termina con el proceso.

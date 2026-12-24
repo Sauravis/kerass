@@ -13,6 +13,8 @@ $script:RuleText = @{
     'network.no_internet'         = 'Windows no detecta acceso a Internet'
     'network.gateway_unreachable' = 'La puerta de enlace no responde'
     'dns.resolution_failed'       = 'No se resuelve ningún nombre de dominio'
+    'dns.internal_failed'         = 'No se resuelve ningún nombre interno: posible fallo del DNS de la red'
+    'dns.external_failed'         = 'No se resuelve ningún nombre externo'
     'dns.name_failed'             = 'No se resuelve un nombre de dominio'
 }
 

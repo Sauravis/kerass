@@ -2,7 +2,7 @@
 
 Plataforma de monitorización, diagnóstico y automatización de incidencias IT orientada a entornos empresariales.
 
-> **Estado: fase 1 cerrada documentalmente.** Hay un agente de diagnóstico local en PowerShell, probado únicamente en Windows 10 con PowerShell 5.1.19041.6456 (edición Desktop). **Todavía no está validado en Windows 11 ni PowerShell 7:** se hará durante la fase 2. El resto de KERASS (servidor, panel, integración con LEVIAIR, reparaciones e IA) no está implementado.
+> **Estado: fases 1 y 2 cerradas documentalmente.** Hay un agente de diagnóstico local en PowerShell, probado únicamente en Windows 10, con PowerShell 5.1 y 7.6.6. **Todavía no está validado en Windows 11:** se ha aplazado hasta disponer de hardware compatible. El resto de KERASS (servidor, panel, integración con LEVIAIR, reparaciones e IA) no está implementado.
 
 ## Qué es KERASS
 
@@ -23,7 +23,7 @@ El proyecto combina administración de sistemas, redes, automatización, desarro
 El agente local lee el estado de un equipo Windows, aplica reglas y guarda un informe JSON en ese mismo equipo.
 
 - **Recopila** CPU, memoria RAM, espacio y salud del disco, servicios, adaptador de red, puerta de enlace, conectividad y resolución DNS.
-- **Avisa** de poco espacio o memoria, disco no saludable, servicios detenidos y fallos de red o DNS. Se pueden configurar los umbrales de disco y memoria, los servicios vigilados y los dominios de prueba.
+- **Avisa** de poco espacio o memoria, disco no saludable, servicios detenidos y fallos de red o DNS. Se pueden configurar los umbrales de disco y memoria, los servicios vigilados, los dominios de prueba, internos o externos, y si se espera acceso a Internet.
 - **Protege la privacidad:** el informe no incluye nombres de equipo o usuario, direcciones IP o MAC, números de serie ni líneas de comandos.
 - **Solo lee:** no repara nada, no envía el informe y no necesita permisos de administrador ni instalar dependencias.
 
@@ -33,7 +33,7 @@ Para ejecutarlo, desde la carpeta del repositorio:
 .\agent\Invoke-KerassAgent.ps1
 ```
 
-Supera sus 79 pruebas automáticas, y las pruebas funcionales en el equipo de desarrollo han sido satisfactorias, siempre en ese mismo entorno. La [guía del agente](docs/AGENTE-POWERSHELL.md) explica cómo funciona, las pruebas realizadas y sus limitaciones.
+De sus 125 pruebas automáticas, ninguna falla: 125 correctas en PowerShell 5.1, y 124 correctas y [1 omitida](docs/AGENTE-POWERSHELL.md#pruebas-automáticas-finales-de-la-fase-2) en PowerShell 7.6.6. También se ha [validado en un laboratorio](docs/AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2) con Active Directory, donde detectó un fallo real del DNS interno y su recuperación. La [guía del agente](docs/AGENTE-POWERSHELL.md) explica cómo funciona, las pruebas realizadas y sus limitaciones.
 
 ## Funcionalidades futuras
 
@@ -58,8 +58,8 @@ Ninguna de estas funcionalidades está implementada.
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 1 | Agente de diagnóstico local en PowerShell | Implementado y probado en Windows 10 con PowerShell 5.1.19041.6456 (Desktop); cerrada documentalmente, con Windows 11 y PowerShell 7 pendientes de validar |
-| 2 | Laboratorio virtual con Windows Server, Active Directory y equipos cliente. Incluye validar el agente en Windows 11 y PowerShell 7 | Sin empezar |
+| 1 | Agente de diagnóstico local en PowerShell | Implementado; cerrada documentalmente |
+| 2 | Laboratorio virtual con Windows Server, Active Directory y equipos cliente | Cerrada documentalmente: agente validado en Windows 10 con PowerShell 5.1 y 7.6.6. Windows 11, aplazado por requisitos de hardware |
 | 3 | Integración con LEVIAIR mediante API para crear tickets, con un servicio central mínimo | Sin empezar |
 | 4 | Reparaciones controladas con autorización humana | Sin empezar |
 | 5 | Inteligencia artificial para diagnóstico y sugerencias | Sin empezar |

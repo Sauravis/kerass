@@ -4,8 +4,8 @@
 Set-StrictMode -Version 2.0
 
 function Assert-KerassField {
-    # Exige que un objeto tenga exactamente los campos esperados: ni más, ni menos.
-    param($Object, [string[]]$Expected, [string]$Path)
+    # Exige todos los campos esperados y no admite otros, salvo los opcionales.
+    param($Object, [string[]]$Expected, [string[]]$Optional = @(), [string]$Path)
 
     if ($Object -isnot [System.Management.Automation.PSCustomObject]) {
         throw "Configuración no válida: '$Path' debe ser un objeto."
@@ -15,8 +15,15 @@ function Assert-KerassField {
         if ($actual -notcontains $name) { throw "Configuración no válida: falta '$name' en '$Path'." }
     }
     foreach ($name in $actual) {
-        if ($Expected -notcontains $name) { throw "Configuración no válida: campo desconocido '$name' en '$Path'." }
+        if ($Expected -notcontains $name -and $Optional -notcontains $name) { throw "Configuración no válida: campo desconocido '$name' en '$Path'." }
     }
+}
+
+function Set-KerassDefault {
+    # Completa un campo opcional que falta: las configuraciones anteriores conservan su comportamiento.
+    param($Object, [string]$Name, [string]$Value)
+
+    if (-not $Object.PSObject.Properties[$Name]) { $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value }
 }
 
 function Assert-KerassNumber {
@@ -58,7 +65,7 @@ function Import-KerassConfig {
         throw "El archivo de configuración no contiene un JSON válido: $Path"
     }
 
-    Assert-KerassField -Object $config -Path 'raíz' -Expected 'timeout_seconds', 'cpu_samples', 'services', 'dns_probes', 'rules'
+    Assert-KerassField -Object $config -Path 'raíz' -Expected 'timeout_seconds', 'cpu_samples', 'services', 'dns_probes', 'rules' -Optional 'external_access'
     Assert-KerassNumber -Value $config.timeout_seconds -Minimum 10 -Maximum 120 -Path 'timeout_seconds' -Integer
     Assert-KerassNumber -Value $config.cpu_samples -Minimum 1 -Maximum 5 -Path 'cpu_samples' -Integer
 
@@ -72,11 +79,21 @@ function Import-KerassConfig {
         }
     }
 
+    # Que una red esté aislada a propósito no se puede deducir midiendo: hay que declararlo.
+    Set-KerassDefault -Object $config -Name 'external_access' -Value 'expected'
+    if (@('expected', 'not_expected') -cnotcontains $config.external_access) {
+        throw "Configuración no válida: 'external_access' debe ser 'expected' o 'not_expected'."
+    }
+
     $probes = @($config.dns_probes)
     if ($probes.Count -gt 5) { throw "Configuración no válida: 'dns_probes' admite 5 elementos como máximo." }
     $ids = @()
     foreach ($probe in $probes) {
-        Assert-KerassField -Object $probe -Expected 'id', 'name' -Path 'dns_probes'
+        Assert-KerassField -Object $probe -Expected 'id', 'name' -Optional 'scope' -Path 'dns_probes'
+        Set-KerassDefault -Object $probe -Name 'scope' -Value 'external'
+        if (@('internal', 'external') -cnotcontains $probe.scope) {
+            throw "Configuración no válida: el 'scope' de 'dns_probes' debe ser 'internal' o 'external'."
+        }
         if ($probe.id -isnot [string] -or $probe.id -cnotmatch '\Aprobe-[0-9]{1,2}\z') {
             throw "Configuración no válida: el 'id' de 'dns_probes' debe tener la forma 'probe-1'."
         }

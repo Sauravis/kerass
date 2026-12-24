@@ -53,7 +53,7 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Decisión:** un único código que funcione en ambas versiones, con pruebas de compatibilidad en las dos.
 - **Por qué:** la 5.1 es la que traen los Windows actuales, pero está en desuso; la 7 es su sustituta.
 - **Alternativas descartadas:** solo 5.1, por no tener futuro; solo 7, porque obligaría a instalarla en cada equipo.
-- **Consecuencia:** no se puede usar la sintaxis exclusiva de la 7, y las pruebas deben ejecutarse en las dos. De momento solo se han ejecutado en la 5.1.19041.6456 (Desktop); la 7 se validará en la fase 2 (D-28).
+- **Consecuencia:** no se puede usar la sintaxis exclusiva de la 7, y las pruebas deben ejecutarse en las dos. El agente se ha [ejecutado en el laboratorio](../AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2) con la 5.1 y la 7.6.6. Las [pruebas automáticas](../AGENTE-POWERSHELL.md#pruebas-automáticas-finales-de-la-fase-2) se han ejecutado en ambas, sin fallos.
 
 ### D-17. Sistemas operativos
 
@@ -62,7 +62,7 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Decisión:** Windows 11 es la plataforma principal. Windows 10 22H2 es compatibilidad **heredada y limitada**, y no se recomienda.
 - **Por qué:** Windows 10 dejó de tener soporte general el 14 de octubre de 2025; solo recibe actualizaciones de seguridad extendidas quien se acoge a ese programa.
 - **Qué significa «limitada»** (concreción recomendada): solo cubre el agente PowerShell; los fallos exclusivos de Windows 10 no bloquean el avance, y no se promete el agente .NET ni las reparaciones.
-- **Consecuencia:** el equipo de desarrollo actual usa Windows 10, así que no basta para validar la plataforma principal. Esa validación se hará en la fase 2 (D-28).
+- **Consecuencia:** el equipo de desarrollo actual usa Windows 10, así que no basta para validar la plataforma principal. Esa validación está aplazada (D-32).
 
 ### D-18. Alcance de la primera versión del agente
 
@@ -120,11 +120,12 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 
 ### D-28. Validación en Windows 11 y PowerShell 7 durante la fase 2
 
-*Aprobada el 23 de diciembre de 2026.*
+*Aprobada el 23 de diciembre de 2026. Sustituida en lo relativo a Windows 11 por [D-32](#d-32-validación-en-windows-11-aplazada).*
 
 - **Decisión:** validar el agente en esos entornos con el laboratorio virtual de la fase 2.
 - **Alternativa descartada:** hacerlo antes de cerrar la fase 1, con GitHub Actions y un Windows 11 real o virtual. Era la recomendación anterior.
-- **Consecuencia:** Windows 11 es la plataforma principal (D-17), pero **el agente todavía no está validado en ella**, ni tampoco en PowerShell 7. No debe afirmarse lo contrario hasta tener resultados.
+- **Consecuencia:** Windows 11 es la plataforma principal (D-17), pero **el agente todavía no está validado en ella**. No debe afirmarse lo contrario hasta tener resultados.
+- **Resultado en PowerShell 7:** el agente se ha ejecutado correctamente en la 7.6.6, sobre Windows 10 Enterprise Evaluation 22H2 ([resultados](../AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2)). Las [pruebas automáticas](../AGENTE-POWERSHELL.md#pruebas-automáticas-finales-de-la-fase-2) dan allí 124 correctas, 1 omitida y 0 fallidas.
 
 ### D-29. Servicio central mínimo en la fase 3
 
@@ -143,6 +144,34 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Entorno de validación:** un único equipo con Windows 10 Pro 22H2 (compilación 19045) y PowerShell 5.1.19041.6456, edición Desktop.
 - **Limitación de compatibilidad pendiente:** la validación en Windows 11 y PowerShell 7, que pasa a la fase 2 (D-28).
 - **Qué no significa:** no autoriza a iniciar la fase 2 ni indica que el agente esté listo para uso en producción.
+
+### D-31. DNS interno, DNS externo y redes aisladas
+
+*Aprobada el 24 de diciembre de 2026.*
+
+- **Decisión:** la configuración indica si cada nombre DNS es interno o externo (`scope`) y si se espera acceso a Internet (`external_access`). Se añaden los hallazgos `dns.internal_failed` (crítico) y `dns.external_failed` (aviso).
+- **Por qué:** en una red aislada a propósito, el agente daba un crítico por no resolver nombres de Internet aunque el DNS interno funcionara. Además, un fallo solo interno quedaba en aviso.
+- **Alternativas descartadas:** deducir el aislamiento de las mediciones, porque una avería se ve igual; y rechazar nombres externos en redes aisladas, porque se quiere poder conservarlos.
+- **Consecuencia:** los campos del informe no cambian y las configuraciones anteriores dan el mismo resultado. El informe no indica si el aislamiento estaba declarado; se revisará en la fase 3.
+- **Validación:** comprobada en el laboratorio con un fallo real del DNS interno y su recuperación ([resultados](../AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2)).
+
+### D-32. Validación en Windows 11 aplazada
+
+*Aprobada el 24 de diciembre de 2026. Sustituye a D-28 en lo relativo a Windows 11.*
+
+- **Decisión:** aplazar la validación en Windows 11 hasta disponer de hardware oficialmente compatible con sus requisitos. No se eludirán las comprobaciones de compatibilidad.
+- **Por qué:** el procesador del equipo que aloja el laboratorio no cumple el requisito oficial. Una instalación forzada no representaría un entorno admitido.
+- **Alternativa utilizada:** un cliente con Windows 10 Enterprise Evaluation 22H2, plataforma heredada y limitada (D-17).
+- **Consecuencia:** Windows 11 sigue siendo la plataforma principal, pero **el agente no está validado en ella**. Los resultados del laboratorio solo valen para Windows 10.
+
+### D-33. Cierre documental de la fase 2
+
+*Aprobada el 24 de diciembre de 2026.*
+
+- **Decisión:** la fase 2 se cierra documentalmente, limitada a lo que se ha validado: el laboratorio con Windows Server, Active Directory y un cliente Windows 10, y el agente en PowerShell 5.1 y 7.6.6.
+- **Resultados:** 125 pruebas correctas en PowerShell 5.1; 124 correctas y 1 omitida en la 7.6.6; ninguna fallida. En el laboratorio se detectaron un fallo real del DNS interno y su recuperación ([detalle](../AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2)).
+- **Limitaciones pendientes:** la validación en Windows 11 (D-32), repetir el fallo del DNS en PowerShell 5.1 y probar otras averías reales, que [solo se han simulado o no se han probado](../AGENTE-POWERSHELL.md#qué-está-validado-simulado-y-pendiente).
+- **Qué no significa:** no autoriza a iniciar la fase 3 ni indica que el agente esté validado en Windows 11 o listo para uso en producción.
 
 ## 2. Requisitos técnicos aprobados
 
@@ -291,8 +320,8 @@ El panel de monitorización no tiene fase asignada. Del servicio central solo es
 
 | Cuestión | Antes de |
 |---|---|
-| Laboratorio: programa de virtualización, número de máquinas simultáneas con 16 GB de RAM, licencias de evaluación y aislamiento de la red | Fase 2 |
-| Validar el agente en Windows 11 y PowerShell 7 (D-28) | Durante la fase 2 |
+| Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
+| Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
 | Diseño detallado del servicio central mínimo (D-29) | Fase 3 |
 | Crear el JSON Schema (D-27) | Integración entre agente y servidor, en la fase 3 |
 | Asignar fase al panel | Sin fecha |
@@ -316,7 +345,7 @@ El panel de monitorización no tiene fase asignada. Del servicio central solo es
 |---|---|
 | Alcance excesivo para una persona | Cada fase debe ser útil por sí sola |
 | Demasiadas tecnologías nuevas a la vez | Fase 1 solo con PowerShell; el servicio central se abordará en la fase 3 |
-| Desarrollar en Windows 10 y dar por bueno Windows 11 | Validarlo en el laboratorio de la fase 2 e indicarlo como pendiente hasta entonces (D-28) |
+| Desarrollar en Windows 10 y dar por bueno Windows 11 | Validarlo cuando haya hardware compatible e indicarlo como pendiente hasta entonces (D-32) |
 | Demasiados avisos falsos | Pocas reglas al inicio, persistencia y ajuste con datos reales |
 | Que el sistema sea una puerta de entrada | Solo lectura hasta la fase 4 y barreras independientes |
 | Que los dos agentes interpreten distinto el contrato | Mismo esquema y mismos ejemplos de prueba para ambos |

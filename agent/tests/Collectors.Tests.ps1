@@ -72,6 +72,34 @@ Describe 'Recopiladores con datos simulados' {
     }
 }
 
+Describe 'Traducción de errores de Windows' {
+    function New-TestCimError {
+        # Crea el mismo tipo de error que devuelve Windows, sin depender del hardware ni de los permisos.
+        param([string]$Code)
+        $exception = New-Object Microsoft.Management.Infrastructure.CimException 'error simulado'
+        $native = [Microsoft.Management.Infrastructure.NativeErrorCode]$Code
+        [Microsoft.Management.Infrastructure.CimException].GetProperty('NativeErrorCode').SetValue($exception, $native, $null)
+        return $exception
+    }
+
+    $expected = [ordered]@{
+        AccessDenied = 'not_permitted'; NotSupported = 'not_supported'; InvalidClass = 'not_supported'
+        InvalidNamespace = 'not_supported'; Failed = 'error'
+    }
+    foreach ($code in $expected.Keys) {
+        It "$code -> $($expected[$code])" {
+            $global:kerassError = New-TestCimError $code
+            try {
+                # Recorre un recopilador real: la consulta falla con el error simulado.
+                Mock -ModuleName Kerass.Collectors Get-KerassCim { throw $global:kerassError }
+                $checks = @(Get-KerassDisk)
+            }
+            finally { Remove-Variable kerassError -Scope Global }
+            ($checks | ForEach-Object { "$($_.id):$($_.status)" }) -join ',' | Should Be "disk.free_space:$($expected[$code]),disk.health:$($expected[$code])"
+        }
+    }
+}
+
 Describe 'Recopiladores contra el equipo real' {
     It 'un nombre DNS inexistente es una medición correcta con mal resultado' {
         $check = Get-KerassDns -Probe ([pscustomobject]@{ id = 'probe-1'; name = 'no-existe.invalid' })
@@ -83,8 +111,17 @@ Describe 'Recopiladores contra el equipo real' {
         $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
         if ($isAdmin) { Set-TestInconclusive 'Esta prueba necesita una consola sin elevar.' }
         InModuleScope Kerass.Collectors {
+            $code = ''
             try { Get-KerassCim -Namespace root/wmi -ClassName MSStorageDriver_FailurePredictStatus -Property PredictFailure; throw 'sin error' }
-            catch { $check = New-KerassFailedCheck -Id 'disk.health' -Target 'all' -ErrorCode 'X' -ErrorRecord $_ }
+            catch {
+                $check = New-KerassFailedCheck -Id 'disk.health' -Target 'all' -ErrorCode 'X' -ErrorRecord $_
+                if ($_.Exception.GetType().Name -eq 'CimException') { $code = [string]$_.Exception.NativeErrorCode }
+            }
+            if ($code -eq 'NotSupported') {
+                # Ocurre con discos virtuales: no hay acceso que denegar. La traducción se prueba arriba con errores simulados.
+                $check.status | Should Be 'not_supported'
+                Set-TestInconclusive 'No aplicable: el disco de este equipo no admite la consulta.'
+            }
             $check.status | Should Be 'not_permitted'
         }
     }

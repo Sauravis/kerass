@@ -23,7 +23,31 @@ Describe 'Configuración' {
         { Import-KerassConfig -Path (Save-TestConfig { param($c) $c.services = @(); $c.dns_probes = @($c.dns_probes[0]) }) } | Should Not Throw
     }
 
+    It 'una configuración antigua, sin los campos nuevos, equivale a la anterior' {
+        $path = Save-TestConfig {
+            param($c)
+            $c.PSObject.Properties.Remove('external_access')
+            foreach ($probe in $c.dns_probes) { $probe.PSObject.Properties.Remove('scope') }
+        }
+        Get-Content $path -Raw | Should Not Match 'external_access|scope'
+        $config = Import-KerassConfig -Path $path
+        $config.external_access | Should Be 'expected'
+        @($config.dns_probes | ForEach-Object { $_.scope }) -join ',' | Should Be 'external,external'
+    }
+
+    It 'admite nombres externos en una red aislada y conserva lo declarado' {
+        $config = Import-KerassConfig -Path (Save-TestConfig { param($c) $c.external_access = 'not_expected'; $c.dns_probes[0].scope = 'internal' })
+        $config.external_access | Should Be 'not_expected'
+        @($config.dns_probes | ForEach-Object { $_.scope }) -join ',' | Should Be 'internal,external'
+    }
+
     $invalid = @(
+        @{ Name = 'acceso externo inventado'; Change = { param($c) $c.external_access = 'no' } }
+        @{ Name = 'acceso externo que no es texto'; Change = { param($c) $c.external_access = $false } }
+        @{ Name = 'acceso externo vacío'; Change = { param($c) $c.external_access = $null } }
+        @{ Name = 'tipo de nombre DNS inventado'; Change = { param($c) $c.dns_probes[0].scope = 'interno' } }
+        @{ Name = 'tipo de nombre DNS con mayúsculas'; Change = { param($c) $c.dns_probes[0].scope = 'Internal' } }
+        @{ Name = 'campo desconocido en un nombre DNS'; Change = { param($c) $c.dns_probes[0] | Add-Member -NotePropertyName server -NotePropertyValue 'x' } }
         @{ Name = 'campo desconocido'; Change = { param($c) $c | Add-Member -NotePropertyName command -NotePropertyValue 'x' } }
         @{ Name = 'campo que falta'; Change = { param($c) $c.PSObject.Properties.Remove('services') } }
         @{ Name = 'umbral crítico mayor que el de aviso'; Change = { param($c) $c.rules.disk_free_percent.critical = 50 } }

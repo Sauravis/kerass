@@ -8,9 +8,10 @@
     "mpssvc",
     "Winmgmt"
   ],
+  "external_access": "expected",
   "dns_probes": [
-    { "id": "probe-1", "name": "example.com" },
-    { "id": "probe-2", "name": "microsoft.com" }
+    { "id": "probe-1", "name": "example.com", "scope": "external" },
+    { "id": "probe-2", "name": "microsoft.com", "scope": "external" }
   ],
   "rules": {
   "disk_free_percent": { "warning": 10, "critical": 5 },

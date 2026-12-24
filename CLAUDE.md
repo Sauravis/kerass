@@ -7,9 +7,11 @@ La referencia funcional del proyecto es la visión:
 ## Estado actual
 
 - **Implementado:** fase 1, el agente de diagnóstico local en PowerShell (`agent/`).
-- **Fase 1 cerrada documentalmente.** Único entorno probado: Windows 10 Pro 22H2 (compilación 19045) y PowerShell 5.1.19041.6456, edición Desktop.
-- **No validado en Windows 11 ni PowerShell 7:** se hará en la fase 2. No afirmar lo contrario hasta tener resultados.
-- **Sin implementar:** las fases 2 a 5 y el panel. Los documentos de `docs/architecture/` describen un diseño, no funciones existentes.
+- **Fase 1 cerrada documentalmente.**
+- **Fase 2 cerrada documentalmente (D-33):** laboratorio montado y agente validado en Windows 10 22H2 con PowerShell 5.1 y 7.6.6. Resultados y limitaciones en `docs/AGENTE-POWERSHELL.md`.
+- **Pruebas automáticas:** 125 correctas en PowerShell 5.1; 124 correctas y 1 omitida en la 7.6.6, porque el disco virtual no admite una consulta.
+- **No validado en Windows 11:** aplazado hasta disponer de hardware compatible, sin eludir sus requisitos (D-32). No afirmar lo contrario hasta tener resultados.
+- **Sin implementar:** las fases 3 a 5 y el panel. La fase 3 no está autorizada. Los documentos de `docs/architecture/` describen un diseño, no funciones existentes.
 
 La hoja de ruta oficial tiene **cinco fases** y está en la visión. El diseño es trabajo preparatorio, no una fase. La fase 3 incluirá un servicio central mínimo, solo como orientación: no diseñarlo ni desarrollarlo hasta que se autorice. El panel no tiene fase asignada.
 

@@ -17,8 +17,10 @@ Describe 'Agente completo' {
     $data = Join-Path $TestDrive 'normal'
     $run = Invoke-TestAgent -Data $data
 
-    It 'termina bien y genera un informe conforme al contrato' {
+    It 'termina con código de salida 0' {
         $run.Code | Should Be 0
+    }
+    It 'genera un informe conforme al contrato' {
         Test-KerassContract ($run.Json | ConvertFrom-Json) | Should BeNullOrEmpty
     }
     It 'cubre todas las áreas' {
@@ -66,6 +68,37 @@ Describe 'Agente completo con problemas provocados por la configuración' {
         $rules -contains 'memory.low_available' | Should Be $true
         ($rules -contains 'dns.resolution_failed' -or $rules -contains 'network.disconnected') | Should Be $true
         @($report.checks | Where-Object { $_.error_code -eq 'SERVICE_NOT_FOUND' }).Count | Should Be 1
+    }
+}
+
+Describe 'Agente completo con nombres DNS internos' {
+    function Invoke-DnsScenario {
+        param([string]$Name, [object[]]$Probe)
+        $config = Get-Content (Join-Path $agentRoot 'config\agent.config.json') -Raw | ConvertFrom-Json
+        $config.cpu_samples = 1
+        $config.external_access = 'not_expected'
+        $config.dns_probes = $Probe
+        $path = Join-Path $TestDrive "$Name.json"
+        ConvertTo-Json $config -Depth 5 | Set-Content $path -Encoding UTF8
+        Invoke-TestAgent -Data (Join-Path $TestDrive $Name) -Config $path
+    }
+    $external = @{ id = 'probe-2'; name = 'externo-kerass.invalid'; scope = 'external' }
+
+    It 'un fallo interno es crítico aunque la red esté aislada, y el informe no revela los dominios' {
+        $run = Invoke-DnsScenario 'interno' @(@{ id = 'probe-1'; name = 'interno-kerass.invalid'; scope = 'internal' }, $external)
+        $report = $run.Json | ConvertFrom-Json
+        Test-KerassContract $report | Should BeNullOrEmpty
+        $report.overall_status | Should Be 'critical'
+        $rules = @($report.findings | ForEach-Object { $_.rule })
+        ($rules -contains 'dns.internal_failed' -or $rules -contains 'network.disconnected') | Should Be $true
+        $run.Json | Should Not Match 'kerass\.invalid|scope|external_access'
+        $run.Output | Should Not Match 'kerass\.invalid'
+    }
+    It 'un fallo externo se consulta y se registra, pero no genera hallazgos en una red aislada' {
+        $report = (Invoke-DnsScenario 'externo' @($external)).Json | ConvertFrom-Json
+        Test-KerassContract $report | Should BeNullOrEmpty
+        ($report.checks | Where-Object { $_.id -eq 'dns.resolve' }).values.resolved | Should Be $false
+        @($report.findings | Where-Object { $_.rule -like 'dns.*' -or $_.rule -eq 'network.no_internet' }).Count | Should Be 0
     }
 }
 
