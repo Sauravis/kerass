@@ -417,20 +417,6 @@ public sealed class IdentityTests
         return (device, installation, secret);
     }
 
-    private static Task<DeviceIdentity?> EnrollAsync(byte[] code, Guid installation, byte[] secret, NpgsqlDataSource? account = null) =>
-        IdentityAsync(account ?? AsApi, "SELECT organization, device FROM enroll_device($1, $2, $3)", code, installation, secret);
-
-    private static Task<DeviceIdentity?> AuthenticateAsync(byte[] secret) =>
-        IdentityAsync(AsApi, "SELECT organization, device FROM authenticate_agent($1)", secret);
-
-    private static async Task<DeviceIdentity?> IdentityAsync(NpgsqlDataSource account, string sql, params object[] values)
-    {
-        await using var command = account.CreateCommand(sql);
-        foreach (var value in values) { command.Parameters.Add(new() { Value = value }); }
-        await using var reader = await command.ExecuteReaderAsync(Stop);
-        return await reader.ReadAsync(Stop) ? new(reader.GetGuid(0), reader.GetGuid(1)) : null;
-    }
-
     private static Task<Guid> InstallationAsync(DeviceIdentity device) =>
         ReadAsync<Guid>(AsAdmin, device, "SELECT installation_id FROM devices WHERE id = $1", device.DeviceId);
 

@@ -8,6 +8,7 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 WORKDIR /src
 # Primero solo los archivos de proyecto: si no cambian, Docker reutiliza los paquetes ya descargados.
 COPY global.json Directory.Build.props Kerass.Server.slnx ./
+COPY src/Kerass.Admin/Kerass.Admin.csproj src/Kerass.Admin/
 COPY src/Kerass.Api/Kerass.Api.csproj src/Kerass.Api/
 COPY src/Kerass.Core/Kerass.Core.csproj src/Kerass.Core/
 COPY src/Kerass.Storage/Kerass.Storage.csproj src/Kerass.Storage/
@@ -25,9 +26,10 @@ ENV TESTINGPLATFORM_TELEMETRY_OPTOUT=1
 USER $APP_UID
 ENTRYPOINT ["sh", "-c", "code=0; for name in UnitTests IntegrationTests; do dotnet tests/Kerass.$name/bin/Release/net10.0/Kerass.$name.dll || code=1; done; exit $code"]
 
-# Etapa 3: preparar solo los archivos que necesita la API.
+# Etapa 3: preparar solo los archivos que necesita cada programa.
 FROM build AS publish
-RUN dotnet publish src/Kerass.Api/Kerass.Api.csproj -c Release --no-build -o /app
+RUN dotnet publish src/Kerass.Api/Kerass.Api.csproj -c Release --no-build -o /app \
+ && dotnet publish src/Kerass.Admin/Kerass.Admin.csproj -c Release --no-build -o /admin
 
 # Aparte: crea el certificado de desarrollo. Al estrenar el volumen, Docker copia el dueño y los permisos de esta carpeta.
 FROM sdk AS certificate
@@ -36,9 +38,16 @@ RUN install -d -o $APP_UID -g $APP_UID -m 700 /certificates
 USER $APP_UID
 ENTRYPOINT ["sh", "/create-certificate.sh"]
 
-# Etapa 4: imagen final, sin compilador, código fuente ni pruebas.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:e83845da0084bbd5e7ec2caf16a003804bfe8758096e83bb6490e3b4081f432b AS final
+# Etapa 4: imágenes finales, sin compilador, código fuente ni pruebas. Comparten la base, que solo se descarga una vez.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:e83845da0084bbd5e7ec2caf16a003804bfe8758096e83bb6490e3b4081f432b AS runtime
 WORKDIR /app
+
+FROM runtime AS admin
+COPY --from=publish /admin .
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Kerass.Admin.dll"]
+
+FROM runtime AS final
 COPY --from=publish /app .
 USER $APP_UID
 ENTRYPOINT ["dotnet", "Kerass.Api.dll"]

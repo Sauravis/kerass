@@ -145,6 +145,37 @@ services:
       - /var/lib/postgresql   # La imagen declara aquí un volumen: sin esto, cada contenedor dejaría uno vacío.
 
   # Lo siguiente solo se ejecuta cuando se pide expresamente.
+
+  # Herramienta de administración: dura lo que la orden. Solo recibe la contraseña de su cuenta.
+  admin:
+    image: kerass-admin:dev
+    profiles: ["admin"]
+    build:
+      context: ../server
+      additional_contexts:
+        contracts: ../contracts
+      target: admin
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Kerass: "Host=db;Database=kerass;Username=kerass_admin;Password=${KERASS_DB_ADMIN_PASSWORD:-};Maximum Pool Size=1;Timeout=5;Command Timeout=15;GSS Encryption Mode=Disable;Options=-c statement_timeout=10s -c lock_timeout=5s"
+    networks:
+      - data
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    cpus: 1.0
+    pids_limit: 100
+    logging:
+      driver: none   # Docker no debe guardar los códigos de alta que se muestran.
+
   tests:
     image: kerass-tests:dev
     profiles: ["test"]

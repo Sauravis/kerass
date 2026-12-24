@@ -540,7 +540,7 @@ flowchart LR
   | Bloque | Contenido | Estado |
   |---|---|---|
   | 4A | HTTPS en la API y, una vez comprobado, retirada de HTTP | **Validado y cerrado:** [solo HTTPS](../SERVIDOR.md#https), con 403 pruebas correctas de 403 |
-  | 4B | Migración, funciones, permisos y herramienta administrativa, en [cuatro bloques](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa): 4B.1 a 4B.4 | 4B.1 implementado y probado en bases desechables. El resto, sin autorizar |
+  | 4B | Migración, funciones, permisos y herramienta administrativa, en [cuatro bloques](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa): 4B.1 a 4B.4 | 4B.1 a 4B.3 implementados y probados en bases desechables. 4B.4, sin autorizar |
   | 4C | Alta, autenticación y límites | Sin autorizar |
   | 4D | Alta y credencial protegida en el agente, sin envío de informes | Sin autorizar |
 

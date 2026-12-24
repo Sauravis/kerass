@@ -1,0 +1,205 @@
+using System.Globalization;
+using Kerass.Storage;
+using Npgsql;
+
+namespace Kerass.Admin;
+
+// Interpreta una orden, la ejecuta y muestra el resultado. Los mensajes de error son propios: nunca repiten los de PostgreSQL ni lo escrito.
+public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextWriter error, bool outputIsRedirected)
+{
+    public const int Done = 0;
+    public const int Rejected = 1;
+    public const int BadUsage = 2;
+    public const int Unavailable = 3;
+
+    private const int DefaultAuditLimit = 50;
+    private const int MaxAuditLimit = 500;
+
+    private const string Help =
+        """
+        Órdenes:
+          organization create --name <nombre>
+          organization list
+          device create --organization <id> --alias <puesto>
+          device list   --organization <id>
+          device enroll --organization <id> --device <id>    Muestra un código de alta, una sola vez
+          device revoke --organization <id> --device <id>    Quita el acceso y anula el código pendiente
+          audit list    --organization <id> [--limit <1-500>]
+
+        El alias describe el puesto ("Recepción 2"), no a la persona.
+        """;
+
+    private readonly DeviceAdministration _administration = new(database);
+
+    public async Task<int> RunAsync(string[] args, CancellationToken cancellation)
+    {
+        try
+        {
+            if (args is [] or ["help"] or ["--help"])
+            {
+                await output.WriteLineAsync(Help);
+                return args is [] ? BadUsage : Done;
+            }
+            return await ExecuteAsync(args, cancellation);
+        }
+        catch (UsageException exception) { return await FailAsync(BadUsage, exception.Message + " Usa --help para ver las órdenes."); }
+        catch (NotFoundException exception) { return await FailAsync(Rejected, exception.Message); }
+        catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn or PostgresErrorCodes.InsufficientPrivilege)
+        {
+            return await FailAsync(Unavailable, "La base de datos no tiene la estructura esperada. Puede que falten migraciones.");
+        }
+        catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.QueryCanceled)
+        {
+            return await FailAsync(Unavailable, "La base de datos está ocupada. No se ha cambiado nada; inténtalo de nuevo.");
+        }
+        catch (PostgresException exception) { return await FailAsync(Unavailable, $"La base de datos ha rechazado la operación (código {exception.SqlState})."); }
+        // Si se corta justo al confirmar, no se sabe si llegó a guardarse.
+        catch (Exception exception) when (exception is NpgsqlException or TimeoutException)
+        {
+            return await FailAsync(Unavailable, "No se puede conectar con la base de datos, o se ha cortado la conexión. Comprueba el resultado antes de repetir un cambio.");
+        }
+    }
+
+    private Task<int> ExecuteAsync(string[] args, CancellationToken cancellation)
+    {
+        var command = string.Join(' ', args.Take(2));
+        var options = new Options(args.Skip(2).ToArray());
+        return command switch
+        {
+            "organization create" => CreateOrganizationAsync(options.Only("--name"), cancellation),
+            "organization list" => ListOrganizationsAsync(options.Only(), cancellation),
+            "device create" => CreateDeviceAsync(options.Only("--organization", "--alias"), cancellation),
+            "device list" => ListDevicesAsync(options.Only("--organization"), cancellation),
+            "device enroll" => EnrollAsync(options.Only("--organization", "--device"), cancellation),
+            "device revoke" => RevokeAsync(options.Only("--organization", "--device"), cancellation),
+            "audit list" => ListAuditAsync(options.Only("--organization", "--limit"), cancellation),
+            _ => throw new UsageException("Esa orden no existe."),
+        };
+    }
+
+    private async Task<int> CreateOrganizationAsync(Options options, CancellationToken cancellation)
+    {
+        var id = await _administration.CreateOrganizationAsync(options.Name("--name"), cancellation);
+        await output.WriteLineAsync($"Organización creada: {id}");
+        return Done;
+    }
+
+    private async Task<int> ListOrganizationsAsync(Options _, CancellationToken cancellation)
+    {
+        var organizations = await _administration.ListOrganizationsAsync(cancellation);
+        return await TableAsync("No hay organizaciones.", ["ID", "CREADA (UTC)", "NOMBRE"],
+            organizations.Select(item => new[] { item.Id.ToString(), Date(item.CreatedAt), item.Name }));
+    }
+
+    private async Task<int> CreateDeviceAsync(Options options, CancellationToken cancellation)
+    {
+        var id = await _administration.CreateDeviceAsync(options.Id("--organization"), options.Name("--alias"), cancellation);
+        await output.WriteLineAsync($"Equipo creado: {id}");
+        return Done;
+    }
+
+    private async Task<int> ListDevicesAsync(Options options, CancellationToken cancellation)
+    {
+        var devices = await _administration.ListDevicesAsync(options.Id("--organization"), cancellation);
+        return await TableAsync("No hay equipos en esa organización.", ["ID", "CREADO (UTC)", "ESTADO", "CÓDIGO VÁLIDO HASTA (UTC)", "ALIAS"],
+            devices.Select(item => new[] { item.Id.ToString(), Date(item.CreatedAt), Describe(item.State), item.CodeExpiresAt is { } until ? Date(until) : "-", item.Alias }));
+    }
+
+    private async Task<int> EnrollAsync(Options options, CancellationToken cancellation)
+    {
+        var (organization, device) = (options.Id("--organization"), options.Id("--device"));
+        // Antes de crear nada: en un archivo, el código quedaría guardado sin protección.
+        if (outputIsRedirected) { return await FailAsync(Rejected, "El código solo se muestra en una terminal, no en un archivo ni a otro programa. No se ha creado ninguno."); }
+
+        var issued = await _administration.IssueCodeAsync(organization, device, cancellation);
+        await output.WriteLineAsync($"Código de alta para \"{issued.Alias}\". Sirve una sola vez, hasta el {Date(issued.ExpiresAt)} UTC (15 minutos).");
+        if (issued.ReplacesCredential) { await output.WriteLineAsync("El equipo ya tiene acceso: su credencial actual servirá hasta que se use este código."); }
+        await output.WriteLineAsync($"No se volverá a mostrar:\n\n{issued.Code.Reveal()}\n");
+        return Done;
+    }
+
+    private async Task<int> RevokeAsync(Options options, CancellationToken cancellation)
+    {
+        var revoked = await _administration.RevokeAsync(options.Id("--organization"), options.Id("--device"), cancellation);
+        await output.WriteLineAsync(revoked
+            ? "Acceso retirado. El equipo necesitará un código nuevo para volver a conectarse."
+            : "El equipo no tenía credencial ni código pendiente. No se ha cambiado nada.");
+        return Done;
+    }
+
+    private async Task<int> ListAuditAsync(Options options, CancellationToken cancellation)
+    {
+        var entries = await _administration.ListAuditAsync(options.Id("--organization"), options.Number("--limit", DefaultAuditLimit, MaxAuditLimit), cancellation);
+        return await TableAsync("No hay entradas en esa organización.", ["FECHA (UTC)", "CUENTA", "ACCIÓN", "EQUIPO"],
+            entries.Select(item => new[] { Date(item.OccurredAt), item.Actor, item.Action, item.DeviceId?.ToString() ?? "-" }));
+    }
+
+    private async Task<int> TableAsync(string whenEmpty, string[] headers, IEnumerable<string[]> content)
+    {
+        var rows = content.Prepend(headers).ToList();
+        if (rows.Count == 1)
+        {
+            await output.WriteLineAsync(whenEmpty);
+            return Done;
+        }
+        var widths = headers.Select((_, column) => rows.Max(row => row[column].Length)).ToArray();
+        foreach (var row in rows) { await output.WriteLineAsync(string.Join("  ", row.Select((cell, column) => cell.PadRight(widths[column]))).TrimEnd()); }
+        return Done;
+    }
+
+    private async Task<int> FailAsync(int code, string message)
+    {
+        await error.WriteLineAsync(message);
+        return code;
+    }
+
+    private static string Date(DateTime value) => value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+    private static string Describe(DeviceState state) => state switch
+    {
+        DeviceState.NotEnrolled => "sin alta",
+        DeviceState.CodePending => "código pendiente",
+        DeviceState.Active => "activo",
+        DeviceState.Revoked => "revocado",
+        _ => throw new ArgumentOutOfRangeException(nameof(state)),
+    };
+
+    private sealed class UsageException(string message) : Exception(message);
+
+    // Opciones en parejas: --nombre valor.
+    private sealed class Options
+    {
+        private readonly Dictionary<string, string> _values = [];
+
+        public Options(string[] args)
+        {
+            for (var index = 0; index < args.Length; index += 2)
+            {
+                if (!args[index].StartsWith("--", StringComparison.Ordinal) || index + 1 == args.Length) { throw new UsageException("Las opciones se escriben como --nombre valor."); }
+                if (!_values.TryAdd(args[index], args[index + 1])) { throw new UsageException("Hay una opción repetida."); }
+            }
+        }
+
+        public Options Only(params string[] allowed) =>
+            _values.Keys.All(allowed.Contains) ? this : throw new UsageException("Esa orden no admite alguna de las opciones.");
+
+        public Guid Id(string option) =>
+            Guid.TryParseExact(Required(option), "D", out var id) ? id : throw new UsageException($"{option} debe ser un identificador como los que muestran las listas.");
+
+        public string Name(string option)
+        {
+            var name = Required(option);
+            return DeviceAdministration.IsValidName(name) ? name
+                : throw new UsageException($"{option} debe tener entre 1 y 100 caracteres visibles, sin espacios al principio ni al final.");
+        }
+
+        public int Number(string option, int whenMissing, int max)
+        {
+            if (!_values.TryGetValue(option, out var text)) { return whenMissing; }
+            return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= 1 && number <= max ? number
+                : throw new UsageException($"{option} debe ser un número entre 1 y {max}.");
+        }
+
+        private string Required(string option) => _values.TryGetValue(option, out var value) ? value : throw new UsageException($"Falta {option}.");
+    }
+}

@@ -195,7 +195,7 @@ El paso 2 es importante porque las conexiones se reutilizan: si el valor durase 
 |---|---|---|
 | `kerass_owner` | `migrate` | Crear y cambiar tablas |
 | `kerass_api` | La API | Leer su equipo, leer y añadir informes de ese equipo, y ejecutar las [dos funciones de identidad](#identidad-de-los-equipos). Ni modificar, ni borrar, ni cambiar tablas |
-| `kerass_admin` | Nadie todavía; será la herramienta de la entrega 4 | Listar las organizaciones y gestionar la indicada: emitir y cancelar códigos, revocar credenciales y leer la auditoría. Vaciar o borrar informes, no alterarlos |
+| `kerass_admin` | La [herramienta de administración](#herramienta-de-administración) | Listar las organizaciones y gestionar la indicada: emitir y cancelar códigos, revocar credenciales y leer la auditoría. Vaciar o borrar informes, no alterarlos |
 | `postgres` | Solo la creación inicial | Todo: es la cuenta de superusuario de PostgreSQL |
 
 Ninguna de las tres primeras puede saltarse la seguridad por filas, tampoco la propietaria.
@@ -204,7 +204,7 @@ Ninguna de las tres primeras puede saltarse la seguridad por filas, tampoco la p
 
 ### Identidad de los equipos
 
-> Bloque 4B.1, implementado el 24 de diciembre de 2026 ([D-44](architecture/DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)). **Solo existe en las bases de prueba:** no se ha aplicado al entorno del usuario, y ni la API ni ninguna herramienta lo usan todavía.
+> Bloque 4B.1, implementado el 24 de diciembre de 2026 ([D-44](architecture/DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)). **Solo existe en las bases de prueba:** no se ha aplicado al entorno del usuario, y la API no lo usa todavía.
 
 `0002_identity.sql` añade las tres tablas y dos funciones, que solo puede ejecutar `kerass_api`:
 
@@ -215,7 +215,40 @@ Ninguna de las tres primeras puede saltarse la seguridad por filas, tampoco la p
 
 - **Por qué funciones:** al presentar un secreto todavía no se sabe de qué organización es, y RLS no mostraría nada. Se ejecutan con los permisos de la propietaria (`SECURITY DEFINER`), pero sus políticas solo alcanzan el secreto presentado y su equipo.
 - **Todo o nada:** el alta gasta el código, asocia la instalación, cambia la credencial y anota la auditoría en una sola orden. Si algo falla, no queda nada hecho.
-- **En fila:** el alta bloquea primero la ficha del equipo. Las operaciones administrativas deberán hacer lo mismo, para no cruzarse ni bloquearse entre sí.
+- **En fila:** el alta bloquea primero la ficha del equipo. Las operaciones administrativas hacen lo mismo, para no cruzarse ni bloquearse entre sí.
+
+### Herramienta de administración
+
+> Bloques 4B.2 y 4B.3, implementados el 24 de diciembre de 2026. **No usar todavía en el entorno del usuario:** necesita la migración `0002`, que se aplicará en el bloque 4B.4.
+
+Un programa de consola que se ejecuta en un contenedor y termina con la orden:
+
+```powershell
+docker compose -f deploy/compose.yaml run --rm --build admin device list --organization <id>
+```
+
+`--build` solo hace falta la primera vez o si cambia el código.
+
+| Orden | Qué hace |
+|---|---|
+| `organization create --name <nombre>` | Crea una organización y muestra su identificador |
+| `organization list` | Lista todas las organizaciones |
+| `device create --organization <id> --alias <puesto>` | Crea la ficha de un equipo |
+| `device list --organization <id>` | Lista los equipos: sin alta, código pendiente, activo o revocado |
+| `device enroll --organization <id> --device <id>` | Anula el código anterior y muestra uno nuevo, una sola vez |
+| `device revoke --organization <id> --device <id>` | Quita el acceso y anula el código pendiente |
+| `audit list --organization <id> [--limit <1-500>]` | Muestra lo último que se ha hecho; 50 entradas si no se indica otra cosa |
+
+| Código de salida | Significa |
+|---|---|
+| 0 | Hecho |
+| 1 | Rechazado: no existe o no se permite |
+| 2 | Orden mal escrita |
+| 3 | Base de datos no disponible, ocupada o sin migrar |
+
+- **El código de alta no se guarda en ningún sitio.** La base recibe solo su huella y Docker no conserva la salida. Sí queda en la ventana de la terminal, y en la transcripción de PowerShell si está activada: conviene cerrarla después.
+- **No se puede redirigir:** si la salida va a un archivo o a otro programa, `device enroll` se niega antes de crear el código.
+- **Sin pistas:** un equipo de otra organización y uno que no existe reciben la misma respuesta. Los errores no repiten lo escrito ni los mensajes de PostgreSQL.
 
 ### Guardar un informe
 
@@ -271,7 +304,8 @@ flowchart LR
 | `server/src/Kerass.Api/DatabaseCheck.cs` | Comprobación de la base para `/health/ready` |
 | `server/src/Kerass.Api/appsettings.json` | Configuración: nombres admitidos y detalle de los registros |
 | `server/src/Kerass.Core/` | [Validador](#kerasscore-el-validador) de informes, sin HTTP ni base de datos |
-| `server/src/Kerass.Storage/` | [Guardado](#guardar-un-informe) en PostgreSQL |
+| `server/src/Kerass.Storage/` | Acceso a PostgreSQL: [guardado](#guardar-un-informe) de informes, operaciones administrativas y secretos |
+| `server/src/Kerass.Admin/` | [Herramienta de administración](#herramienta-de-administración): interpreta las órdenes y muestra el resultado |
 | `server/tests/Kerass.IntegrationTests/` | Pruebas de la API y de la base de datos |
 | `server/tests/Kerass.UnitTests/` | Pruebas del [contrato](CONTRATO.md#pruebas) y de `Kerass.Core`, sin API |
 | `server/Dockerfile` | Cómo se crean las imágenes |
@@ -327,8 +361,8 @@ Recibe los bytes de un informe y devuelve una lista de errores, vacía si es vá
 
 1. **build:** compila con el SDK. Recibe de `contracts/` solo el esquema, mediante un contexto adicional definido en `compose.yaml`.
 2. **test:** ejecuta las pruebas.
-3. **publish:** separa los archivos que necesita la API.
-4. **final:** parte de una imagen con solo lo necesario para ejecutar y copia esos archivos. No contiene compilador, código fuente ni pruebas.
+3. **publish:** separa los archivos que necesitan la API y la herramienta de administración.
+4. **final** y **admin:** parten de una imagen con solo lo necesario para ejecutar y copian esos archivos. No contiene compilador, código fuente ni pruebas.
 
 ### Versiones y dependencias
 
@@ -363,6 +397,31 @@ Las conexiones usan solo [HTTPS](#https), pero todavía **no hay autenticación*
 ## Resultados
 
 Los del contrato están en [su guía](CONTRATO.md#pruebas).
+
+### Herramienta de administración (bloques 4B.2 y 4B.3)
+
+Obtenidos el 24 de diciembre de 2026, siempre en bases desechables.
+
+| Comprobación | Resultado |
+|---|---|
+| Compilación | 0 errores y 0 avisos |
+| Pruebas automáticas | 498 de 498, sin omisiones: las 464 anteriores y 34 nuevas |
+| Veinte emisiones simultáneas para un equipo | Solo sirve un código |
+| Treinta altas cruzadas con una revocación | Nunca queda acceso, sin bloqueos mutuos |
+| Fallo al anotar la auditoría | No se hace la operación |
+| Registros de la base de pruebas | Sin códigos, contraseñas ni valores de las filas |
+
+Se repiten con el comando de pruebas, salvo la última. También fueron manuales, con el contenedor real y la base de pruebas:
+
+| Comprobación | Resultado |
+|---|---|
+| Todas las órdenes | Correctas; cerca de 1 segundo cada una |
+| `device enroll` sin terminal y con ella | Se niega en el primer caso; muestra el código en el segundo |
+| `docker logs` después de mostrar un código | Docker no puede leer nada |
+| Memoria máxima, en una consulta | 16 MiB de 128 |
+| Defectos introducidos a propósito en copias del código | 3 de 3 detectados |
+
+No se ha probado en una ventana de PowerShell manejada por una persona: queda para el bloque 4B.4.
 
 ### Base de datos de identidad (bloque 4B.1)
 
@@ -592,7 +651,7 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - Una validación en curso no se interrumpe si el cliente se va: termina en 2 segundos como máximo.
 - Los 60 informes simultáneos miden el pico de memoria; tampoco son una prueba de carga.
 - La API no tiene comprobación de salud automática de Docker (`healthcheck`); la base de datos, sí.
-- **La API no usa todavía el guardado:** se conectará en la entrega 5. Tampoco hay una herramienta para crear organizaciones y equipos, que llegará en la 4.
+- **La API no usa todavía el guardado:** se conectará en la entrega 5. La [herramienta de administración](#herramienta-de-administración) existe, pero no se puede usar en el entorno del usuario hasta el bloque 4B.4.
 - RLS no protege si un atacante controla la API por completo ([explicación](#aislamiento-entre-organizaciones-y-equipos)).
 - No hay limpieza automática, copia de seguridad ni cifrado propio de la base.
 - No se ha medido la base con muchos informes.

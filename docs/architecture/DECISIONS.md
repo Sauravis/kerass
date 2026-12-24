@@ -452,7 +452,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Límites:** quien puede usar Docker en el servidor controla KERASS, también la auditoría. Quien vea un código vigente puede usarlo antes que el equipo legítimo; se corrige revocando y emitiendo otro.
 
-**Situación:** 4B.1 [implementado y probado](../SERVIDOR.md#base-de-datos-de-identidad-bloque-4b1), solo en bases desechables. `0002_identity.sql` **no se ha aplicado al entorno del usuario**. 4B.2 a 4B.4, sin implementar ni autorizar.
+**Situación:** 4B.1 [implementado y probado](../SERVIDOR.md#base-de-datos-de-identidad-bloque-4b1), y 4B.2 y 4B.3, [también](../SERVIDOR.md#herramienta-de-administración-bloques-4b2-y-4b3), solo en bases desechables. `0002_identity.sql` **no se ha aplicado al entorno del usuario**. 4B.4, sin autorizar.
 
 ## 2. Requisitos técnicos aprobados
 
@@ -579,7 +579,7 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 |---|---|
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
-| Autorizar cada bloque restante de la entrega 4: 4B.2 a 4B.4 (D-44), 4C y 4D (D-43) | Empezar cada uno |
+| Autorizar cada bloque restante de la entrega 4: 4B.4 (D-44), 4C y 4D (D-43) | Empezar cada uno |
 | Elegir la dirección que usará el agente: `localhost` [tarda 2 segundos más](../SERVIDOR.md#localhost-o-127001) que `127.0.0.1` | Bloque 4D |
 | Decidir la cuenta de Windows del agente programado; determina quién puede leer la credencial (D-05, D-43) | Entrega 10 de la fase 3 |
 | Averiguar por qué se reinicia el worker de LEVIAIR. Observado el 24 de diciembre de 2026: 4 reinicios en unas 3 horas, sin falta de memoria en el contenedor. **Causa sin confirmar.** Es una incidencia independiente de KERASS; no se ha investigado ni modificado nada | Sin fecha; requiere autorización |

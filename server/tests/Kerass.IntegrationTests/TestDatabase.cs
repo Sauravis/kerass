@@ -29,6 +29,21 @@ internal static class TestDatabase
         return device;
     }
 
+    // Lo que hará la API en el bloque 4C. Devuelve null si el código o la credencial no sirven.
+    public static Task<DeviceIdentity?> EnrollAsync(byte[] code, Guid installation, byte[] secret, NpgsqlDataSource? account = null) =>
+        IdentityAsync(account ?? AsApi, "SELECT organization, device FROM enroll_device($1, $2, $3)", code, installation, secret);
+
+    public static Task<DeviceIdentity?> AuthenticateAsync(byte[] secret) =>
+        IdentityAsync(AsApi, "SELECT organization, device FROM authenticate_agent($1)", secret);
+
+    private static async Task<DeviceIdentity?> IdentityAsync(NpgsqlDataSource account, string sql, params object[] values)
+    {
+        await using var command = account.CreateCommand(sql);
+        foreach (var value in values) { command.Parameters.Add(new() { Value = value }); }
+        await using var reader = await command.ExecuteReaderAsync(Stop);
+        return await reader.ReadAsync(Stop) ? new(reader.GetGuid(0), reader.GetGuid(1)) : null;
+    }
+
     // Ejecuta una orden como una cuenta, indicando o no quién pregunta. Devuelve las filas afectadas.
     public static Task<int> RunAsync(NpgsqlDataSource account, DeviceIdentity? identity, string sql, params object[] values) =>
         InTransactionAsync(account, identity, sql, values, command => command.ExecuteNonQueryAsync(Stop));

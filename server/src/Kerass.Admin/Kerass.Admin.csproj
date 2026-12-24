@@ -1,0 +1,9 @@
+<!-- Herramienta de consola para administrar organizaciones y equipos. Sin paquetes propios. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Kerass.Storage/Kerass.Storage.csproj" />
+  </ItemGroup>
+</Project>
