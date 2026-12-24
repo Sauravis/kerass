@@ -27,7 +27,7 @@ builder.Services.AddSingleton(services => NpgsqlDataSource.Create(
 builder.Services.AddHealthChecks().AddCheck<DatabaseCheck>(DatabaseCheck.Name);
 
 // El validador se crea aquí, una sola vez: si no puede cargar el esquema, el servicio no arranca.
-builder.Services.AddReportReception(new ReportValidator().Validate);
+builder.Services.AddAgentServices(new ReportValidator().Validate);
 
 var app = builder.Build();
 
@@ -43,6 +43,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Name == DatabaseCheck.Name })
     .WithMetadata(new HttpMethodMetadata([HttpMethods.Get]));
 
+app.MapEnrollment();
 app.MapReportReception();
 
 app.Run();

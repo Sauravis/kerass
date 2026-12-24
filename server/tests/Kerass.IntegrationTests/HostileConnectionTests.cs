@@ -49,7 +49,7 @@ public sealed class HostileConnectionTests
 
         AssertStatus(status, await ExchangeAsync(api, request), Secret);
 
-        AssertStatus("200", await SendValidAsync(api));
+        AssertStatus("202", await SendValidAsync(api));
         Assert.DoesNotContain(api.Logs.All, line => line.Contains(Secret) || line.Contains("|Error|"));
     }
 
@@ -77,10 +77,10 @@ public sealed class HostileConnectionTests
         var answer = ReadAnswerAsync(client);
         await client.GetStream().WriteAsync(Encoding.Latin1.GetBytes(Post("Transfer-Encoding: chunked") + body + "0\r\n\r\n"), Stop);
 
-        AssertStatus("200", await answer);
+        AssertStatus("202", await answer);
     }
 
-    // Todos los permitidos en un minuto, del tamaño máximo y a la vez.
+    // El cupo de un equipo en un minuto, del tamaño máximo y a la vez.
     [Fact]
     public async Task Sesenta_informes_de_256_KiB_a_la_vez_se_atienden()
     {
@@ -88,7 +88,7 @@ public sealed class HostileConnectionTests
 
         var answers = await Task.WhenAll(Enumerable.Range(0, 60).Select(_ => SendValidAsync(api, ReportLimits.MaxBytes)));
 
-        Assert.All(answers, answer => AssertStatus("200", answer));
+        Assert.All(answers, answer => AssertStatus("202", answer));
         Assert.Equal(60, api.Logs.Reports.Length);
     }
 
@@ -112,7 +112,7 @@ public sealed class HostileConnectionTests
             await Task.Delay(50, Stop);
             answer = await SendValidAsync(api);
         }
-        AssertStatus("200", answer);
+        AssertStatus("202", answer);
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public sealed class HostileConnectionTests
         var answers = await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => ExchangeAsync(api, Post("Content-Length: 1000") + "{")));
 
         Assert.All(answers, answer => AssertStatus("408", answer));
-        AssertStatus("200", await SendValidAsync(api));
+        AssertStatus("202", await SendValidAsync(api));
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public sealed class HostileConnectionTests
         open.Set();
 
         Assert.Single(await api.Logs.WaitForReportAsync());
-        AssertStatus("200", await SendValidAsync(api));
+        AssertStatus("202", await SendValidAsync(api));
         Assert.DoesNotContain(api.Logs.All, line => line.Contains("|Error|") || line.Contains("|Critical|"));
     }
 
@@ -159,7 +159,7 @@ public sealed class HostileConnectionTests
     }
 
     internal static string Post(string headers, bool close = true) =>
-        $"POST {ReportReception.Route} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n{(close ? "Connection: close\r\n" : "")}{headers}\r\n\r\n";
+        $"POST {ReportReception.Route} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {TestApi.Credential}\r\nContent-Type: application/json\r\n{(close ? "Connection: close\r\n" : "")}{headers}\r\n\r\n";
 
     internal static async Task<string> ExchangeAsync(TestApi api, string request, int maxSeconds = 20)
     {
@@ -190,7 +190,7 @@ public sealed class RealBodyTimeoutTests
     [Fact]
     public async Task El_cuerpo_tiene_30_segundos_reales()
     {
-        using var api = Start(new ReceptionLimits());
+        using var api = Start(new AgentLimits());
         var start = Stopwatch.GetTimestamp();
 
         var answer = await HostileConnectionTests.ExchangeAsync(api, HostileConnectionTests.Post("Content-Length: 100") + "{", maxSeconds: 60);

@@ -16,7 +16,7 @@ namespace Kerass.IntegrationTests;
 // Las peticiones se escriben a mano para controlar cuándo llega cada byte.
 public sealed class KestrelTests
 {
-    private static readonly ReceptionLimits ShortTimeout = TestApi.ManyRequests with { BodyTimeout = TimeSpan.FromMilliseconds(500) };
+    private static readonly AgentLimits ShortTimeout = TestApi.ManyRequests with { BodyTimeout = TimeSpan.FromMilliseconds(500) };
 
     private static CancellationToken Stop => TestContext.Current.CancellationToken;
 
@@ -29,7 +29,7 @@ public sealed class KestrelTests
     }
 
     [Theory]
-    [InlineData(ReportLimits.MaxBytes, "200")]
+    [InlineData(ReportLimits.MaxBytes, "202")]
     [InlineData(ReportLimits.MaxBytes + 1, "413")]
     public async Task Limite_con_Content_Length(int size, string status)
     {
@@ -38,14 +38,14 @@ public sealed class KestrelTests
 
         await WriteAsync(client, $"Content-Length: {size}\r\n\r\n");
         // Si se anuncia demasiado, la respuesta llega sin enviar el cuerpo.
-        if (status == "200") { await client.GetStream().WriteAsync(Samples.Padded(size), Stop); }
+        if (status == "202") { await client.GetStream().WriteAsync(Samples.Padded(size), Stop); }
 
         AssertStatus(status, await ReadAnswerAsync(client));
     }
 
     // Kestrel cuenta también las marcas de cada trozo: por eso el caso admitido no llega justo al límite.
     [Theory]
-    [InlineData(ReportLimits.MaxBytes - 1024, "200")]
+    [InlineData(ReportLimits.MaxBytes - 1024, "202")]
     [InlineData(ReportLimits.MaxBytes + 1, "413")]
     public async Task Limite_sin_Content_Length(int size, string status)
     {
@@ -55,7 +55,7 @@ public sealed class KestrelTests
 
         await WriteAsync(client, $"Transfer-Encoding: chunked\r\n\r\n{size:x}\r\n");
         await client.GetStream().WriteAsync(Samples.Padded(size), Stop);
-        if (status == "200") { await WriteAsync(client, "\r\n0\r\n\r\n", first: false); }
+        if (status == "202") { await WriteAsync(client, "\r\n0\r\n\r\n", first: false); }
 
         AssertStatus(status, await answer);
     }
@@ -135,7 +135,7 @@ public sealed class KestrelTests
         Assert.Contains("\"code\":\"body_incomplete\"", answer);
     }
 
-    internal static TestApi Start(ReceptionLimits? limits = null, ValidateReport? validate = null)
+    internal static TestApi Start(AgentLimits? limits = null, ValidateReport? validate = null)
     {
         var api = new TestApi(limits, validate);
         api.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
@@ -153,7 +153,7 @@ public sealed class KestrelTests
 
     internal static async Task WriteAsync(TcpClient client, string text, bool first = true, bool close = true)
     {
-        var start = $"POST {ReportReception.Route} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n" + (close ? "Connection: close\r\n" : "");
+        var start = $"POST {ReportReception.Route} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {TestApi.Credential}\r\nContent-Type: application/json\r\n" + (close ? "Connection: close\r\n" : "");
         await client.GetStream().WriteAsync(Encoding.ASCII.GetBytes(first ? start + text : text), Stop);
     }
 

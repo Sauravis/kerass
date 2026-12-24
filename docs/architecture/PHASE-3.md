@@ -1,6 +1,6 @@
 # Fase 3: servicio central. Propuesta de diseño y hoja de trabajo
 
-> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una [ruta provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida un informe y no lo guarda (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento, todavía sin conectar a la ruta HTTP (D-42). **De la entrega 4, el bloque 4A está validado y cerrado:** la API [solo atiende HTTPS](../SERVIDOR.md#https) (D-43). El resto no está implementado. **3A está en progreso**; **3B está pendiente**, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente local existe, pero todavía no envía informes al servicio. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
+> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, implementado y probado, pendiente de revisión:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). El resto no está implementado. **3A está en progreso**; **3B está pendiente**, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente local existe, pero todavía no envía informes al servicio. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
 
 ## 1. Qué vamos a construir
 
@@ -87,7 +87,6 @@ Una **API REST** es un conjunto de direcciones web pensadas para programas. `POS
 |---|---|---|---|
 | `POST /api/v1/agent/enroll` | Agente nuevo | Token de alta | Cambiar el token por una credencial propia |
 | `POST /api/v1/agent/reports` | Agente dado de alta | Credencial | Entregar **un** informe |
-| `POST /api/v1/agent/reports/validate` | Pruebas en este equipo | Ninguna; solo `127.0.0.1` | **Provisional e implementada (D-39):** comprobar un informe ficticio sin guardarlo. Se retirará al llegar la definitiva |
 | `GET /health/live` | Docker | Ninguna; solo red interna | ¿El programa está en marcha? |
 | `GET /health/ready` | Docker | Ninguna; solo red interna | ¿Puede trabajar, incluida la base de datos? |
 
@@ -120,7 +119,7 @@ ASP.NET Core puede generar la descripción **OpenAPI** de estas rutas: un docume
 
 ## 4. Identidad y autenticación
 
-> Aprobada, con cambios, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos): el código de alta dura **15 minutos**, y no una hora; la credencial se busca directamente por su hash, sin identificador público ni comparación aparte. Si este apartado dice otra cosa, prevalece D-43. No está implementada.
+> Aprobada, con cambios, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos): el código de alta dura **15 minutos**, y no una hora; la credencial se busca directamente por su hash, sin identificador público ni comparación aparte. Si este apartado dice otra cosa, prevalece D-43. Está implementada en el servicio (bloque 4C); falta en el agente.
 
 Dos ideas distintas: **identificar** es decir quién eres; **autenticar** es demostrarlo.
 
@@ -154,7 +153,7 @@ mTLS, los certificados por agente, sigue previsto antes de la fase 4 o de cualqu
 
 ## 5. Validación del contrato
 
-El contrato actual **no cambia**. Está descrito en un **JSON Schema**, un archivo que dice qué campos, tipos y valores se admiten. Está implementado y probado desde el bloque 2A ([guía](../CONTRATO.md)), como exigía D-27 antes de conectar agente y servidor. El [validador](../SERVIDOR.md#kerasscore-el-validador) de `Kerass.Core` lo aplica desde el bloque 2B, y el servicio lo usa desde el 2C, **solo en una ruta provisional que no guarda nada.**
+El contrato actual **no cambia**. Está descrito en un **JSON Schema**, un archivo que dice qué campos, tipos y valores se admiten. Está implementado y probado desde el bloque 2A ([guía](../CONTRATO.md)), como exigía D-27 antes de conectar agente y servidor. El [validador](../SERVIDOR.md#kerasscore-el-validador) de `Kerass.Core` lo aplica desde el bloque 2B, y el servicio lo usa antes de guardar cada informe desde el 4C.
 
 La referencia es lo que el agente produce de verdad: la lista permitida de `agent/src/Kerass.Report.psm1`, sus reglas y sus pruebas. El esquema describe ese comportamiento, **no uno idealizado**. Por ejemplo, el agente garantiza que un porcentaje no es negativo, pero no comprueba que sea como máximo 100. Exigirlo en el esquema podría rechazar informes reales.
 
@@ -515,7 +514,7 @@ flowchart LR
   |---|---|---|
   | 2A | [JSON Schema](../CONTRATO.md), ejemplos inválidos y sus pruebas | Cerrado: implementado y probado, con [mejoras pendientes](../CONTRATO.md#mejoras-pendientes) |
   | 2B | [Validador](../SERVIDOR.md#kerasscore-el-validador) en `Kerass.Core`, sin tipos de C# del informe (D-38) | Completado y aprobado: [241 pruebas correctas de 241](../SERVIDOR.md#kerasscore-bloque-2b) |
-  | 2C | [Ruta HTTP provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida y no guarda (D-39) | Completado y aprobado: [299 pruebas correctas de 299](../SERVIDOR.md#recepción-http-bloque-2c) |
+  | 2C | Ruta HTTP provisional que validaba sin guardar (D-39), sustituida en el 4C | Completado y aprobado: [299 pruebas correctas de 299](../SERVIDOR.md#recepción-http-bloque-2c) |
   | 2D | [Casos hostiles](../SERVIDOR.md#casos-hostiles-bloque-2d) y registros sin datos (D-40) | Completado y aprobado: [354 pruebas correctas de 354](../SERVIDOR.md#casos-hostiles-bloque-2d) y prueba desde un móvil |
   | 2E | [Prueba con un informe real](../SERVIDOR.md#informe-real-bloque-2e) del agente (D-41) | Completado: 1 de 1 válido |
 
@@ -541,7 +540,7 @@ flowchart LR
   |---|---|---|
   | 4A | HTTPS en la API y, una vez comprobado, retirada de HTTP | **Validado y cerrado:** [solo HTTPS](../SERVIDOR.md#https), con 403 pruebas correctas de 403 |
   | 4B | Migración, funciones, permisos y herramienta administrativa, en [cuatro bloques](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa): 4B.1 a 4B.4 | Implementado, probado y [aplicado al entorno del usuario](../SERVIDOR.md#entorno-del-usuario-bloque-4b4) |
-  | 4C | Alta, autenticación y límites | Sin autorizar |
+  | 4C | Alta, autenticación, límites y guardado de informes ([D-45](DECISIONS.md#d-45-alta-recepción-guardada-e-integración-con-leviair)) | [Implementado y probado](../SERVIDOR.md#alta-y-recepción-guardada-bloque-4c), pendiente de revisión |
   | 4D | Alta y credencial protegida en el agente, sin envío de informes | Sin autorizar |
 
 - **Objetivo:** que cada equipo tenga una credencial propia y revocable.
@@ -551,6 +550,7 @@ flowchart LR
 
 ### Entrega 5. Recepción sin duplicados
 
+- **Estado:** el bloque 4C ha adelantado la ruta definitiva, el guardado y el conflicto 409 (D-45). Quedan la hora efectiva, el último estado y la consulta desde la herramienta.
 - **Objetivo:** recibir y guardar informes de forma fiable. Es el núcleo del servicio.
 - **Tareas:** conectar la ruta de informes al guardado de la entrega 3, conflicto 409, hora efectiva, último estado y consulta desde la herramienta.
 - **Aprenderás:** idempotencia, concurrencia y transacciones reales.

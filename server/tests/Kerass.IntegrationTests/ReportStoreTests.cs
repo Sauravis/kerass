@@ -26,11 +26,11 @@ public sealed class ReportStoreTests
     [MemberData(nameof(Valid))]
     public async Task Un_informe_valido_se_guarda_entero(string name)
     {
-        var device = await NewDeviceAsync();
-        var json = Samples.Bytes("examples", name);
+        var agent = await NewAgentAsync();
+        var (device, json) = (agent.Device, agent.Report(name));
         var report = JsonNode.Parse(json)!;
 
-        Assert.Equal(SaveResult.Saved, await SaveAsync(device, json));
+        Assert.Equal(SaveResult.Saved, await SaveAsync(agent, json));
 
         Assert.True(JsonNode.DeepEquals(report, JsonNode.Parse(await ReadAsync<string>(AsApi, device, "SELECT body::text FROM reports"))));
         Assert.Equal(SHA256.HashData(json), await ReadAsync<byte[]>(AsApi, device, "SELECT content_hash FROM reports"));
@@ -44,14 +44,14 @@ public sealed class ReportStoreTests
     [Fact]
     public async Task Un_reenvio_no_duplica_y_otro_contenido_es_un_conflicto()
     {
-        var device = await NewDeviceAsync();
-        var json = Report();
+        var agent = await NewAgentAsync();
+        var (device, json) = (agent.Device, agent.Report());
         // Los mismos datos con un espacio más: son otros bytes.
         byte[] other = [.. json, (byte)' '];
 
-        Assert.Equal(SaveResult.Saved, await SaveAsync(device, json));
-        Assert.Equal(SaveResult.AlreadySaved, await SaveAsync(device, json));
-        Assert.Equal(SaveResult.Conflict, await SaveAsync(device, other));
+        Assert.Equal(SaveResult.Saved, await SaveAsync(agent, json));
+        Assert.Equal(SaveResult.AlreadySaved, await SaveAsync(agent, json));
+        Assert.Equal(SaveResult.Conflict, await SaveAsync(agent, other));
 
         Assert.Equal(1L, await CountAsync(device));
         Assert.Equal(SHA256.HashData(json), await ReadAsync<byte[]>(AsApi, device, "SELECT content_hash FROM reports"));
@@ -60,11 +60,11 @@ public sealed class ReportStoreTests
     [Fact]
     public async Task Dos_equipos_pueden_usar_el_mismo_identificador_de_informe()
     {
-        var first = await NewDeviceAsync();
-        var second = await NewDeviceAsync(first.OrganizationId);
+        var first = await NewAgentAsync();
+        var second = await NewAgentAsync(first.Device.OrganizationId);
 
-        Assert.Equal(SaveResult.Saved, await SaveAsync(first, Report()));
-        Assert.Equal(SaveResult.Saved, await SaveAsync(second, Report()));
+        Assert.Equal(SaveResult.Saved, await SaveAsync(first, first.Report()));
+        Assert.Equal(SaveResult.Saved, await SaveAsync(second, second.Report()));
     }
 
     [Theory]
@@ -74,10 +74,11 @@ public sealed class ReportStoreTests
     {
         await using var wide = NpgsqlDataSource.Create(Connect("kerass_api", "prueba-api", pool: 10));
         var store = new ReportStore(wide);
-        var device = await NewDeviceAsync();
-        var bodies = Enumerable.Range(0, 20).Select(i => different ? [.. Report(), .. Encoding.ASCII.GetBytes(new string(' ', i))] : Report()).ToArray();
+        var agent = await NewAgentAsync();
+        var device = agent.Device;
+        var bodies = Enumerable.Range(0, 20).Select(i => different ? [.. agent.Report(), .. Encoding.ASCII.GetBytes(new string(' ', i))] : agent.Report()).ToArray();
 
-        var results = await Task.WhenAll(bodies.Select(json => Task.Run(() => store.SaveAsync(device, json, Validator.Validate(json), Stop), Stop)));
+        var results = await Task.WhenAll(bodies.Select(json => Task.Run(() => store.SaveAsync(agent.Credential.Hash(), json, Validator.Validate(json), Stop), Stop)));
 
         Assert.Single(results, SaveResult.Saved);
         Assert.Equal(19, results.Count(result => result == others));
@@ -89,7 +90,8 @@ public sealed class ReportStoreTests
     public async Task Un_guardado_interrumpido_no_deja_nada_y_se_puede_repetir()
     {
         await using var single = NpgsqlDataSource.Create(Connect("kerass_api", "prueba-api", pool: 1));
-        var device = await NewDeviceAsync();
+        var agent = await NewAgentAsync();
+        var (device, report) = (agent.Device, agent.Report());
         await using (var connection = await AsApi.OpenConnectionAsync(Stop))
         await using (var transaction = await connection.BeginTransactionAsync(Stop))
         {
@@ -97,39 +99,53 @@ public sealed class ReportStoreTests
                 $"""
                 SELECT set_config('kerass.organization_id', '{device.OrganizationId}', true), set_config('kerass.device_id', '{device.DeviceId}', true);
                 INSERT INTO reports (organization_id, device_id, report_id, content_hash, schema_version, collected_at, overall_status)
-                VALUES ('{device.OrganizationId}', '{device.DeviceId}', '{JsonNode.Parse(Report())!["report_id"]}', sha256('x'), '1.0', now(), 'ok')
+                VALUES ('{device.OrganizationId}', '{device.DeviceId}', '{JsonNode.Parse(report)!["report_id"]}', sha256('x'), '1.0', now(), 'ok')
                 """, connection);
             await hold.ExecuteNonQueryAsync(Stop);
 
             using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(1));
             await Assert.ThrowsAnyAsync<OperationCanceledException>(
-                () => new ReportStore(single).SaveAsync(device, Report(), Validator.Validate(Report()), cancel.Token));
+                () => new ReportStore(single).SaveAsync(agent.Credential.Hash(), report, Validator.Validate(report), cancel.Token));
         } // Sin confirmar: también se deshace.
 
         Assert.Equal(0L, await CountAsync(device));
-        Assert.Equal(SaveResult.Saved, await new ReportStore(single).SaveAsync(device, Report(), Validator.Validate(Report()), Stop));
+        Assert.Equal(SaveResult.Saved, await new ReportStore(single).SaveAsync(agent.Credential.Hash(), report, Validator.Validate(report), Stop));
     }
 
     [Fact]
-    public async Task Un_equipo_que_no_existe_no_guarda_nada()
+    public async Task Una_credencial_desconocida_o_revocada_no_guarda_nada()
     {
-        var device = new DeviceIdentity((await NewDeviceAsync()).OrganizationId, Guid.NewGuid());
+        var agent = await NewAgentAsync();
+        var stranger = agent with { Credential = Secret.NewAgentCredential() };
 
-        var error = await Assert.ThrowsAsync<PostgresException>(() => SaveAsync(device, Report()));
+        Assert.Equal(SaveResult.NotAuthorized, await SaveAsync(stranger, agent.Report()));
+        await new DeviceAdministration(AsAdmin).RevokeAsync(agent.Device.OrganizationId, agent.Device.DeviceId, Stop);
+        Assert.Equal(SaveResult.NotAuthorized, await SaveAsync(agent, agent.Report()));
 
-        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
-        Assert.Equal(0L, await CountAsync(device));
+        Assert.Equal(0L, await CountAsync(agent.Device));
+    }
+
+    [Fact]
+    public async Task Un_informe_de_otra_instalacion_no_se_guarda()
+    {
+        var agent = await NewAgentAsync();
+        var colleague = await NewAgentAsync(agent.Device.OrganizationId);
+
+        Assert.Equal(SaveResult.OtherInstallation, await SaveAsync(agent, colleague.Report()));
+
+        Assert.Equal(0L, await CountAsync(agent.Device));
+        Assert.Equal(0L, await CountAsync(colleague.Device));
     }
 
     [Fact]
     public async Task Un_informe_no_valido_no_llega_a_la_base()
     {
-        var device = await NewDeviceAsync();
+        var agent = await NewAgentAsync();
         var json = Samples.Bytes("invalid", "unknown-root-field");
 
-        await Assert.ThrowsAsync<ArgumentException>(() => SaveAsync(device, json));
+        await Assert.ThrowsAsync<ArgumentException>(() => SaveAsync(agent, json));
 
-        Assert.Equal(0L, await CountAsync(device));
+        Assert.Equal(0L, await CountAsync(agent.Device));
     }
 
     // Segunda barrera: la base rechaza datos incorrectos aunque el programa se equivoque.
@@ -190,9 +206,7 @@ public sealed class ReportStoreTests
         return (response.StatusCode, await response.Content.ReadAsStringAsync(Stop));
     }
 
-    private static byte[] Report() => Samples.Bytes("examples", "report-ok");
-
-    private static Task<SaveResult> SaveAsync(DeviceIdentity device, byte[] json) => Store.SaveAsync(device, json, Validator.Validate(json), Stop);
+    private static Task<SaveResult> SaveAsync(Agent agent, byte[] json) => Store.SaveAsync(agent.Credential.Hash(), json, Validator.Validate(json), Stop);
 
     private static Task<long> CountAsync(DeviceIdentity device) => ReadAsync<long>(AsApi, device, "SELECT count(*) FROM reports");
 }

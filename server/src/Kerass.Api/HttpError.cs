@@ -2,7 +2,7 @@ using Kerass.Core;
 
 namespace Kerass.Api;
 
-// Todos los errores de la ruta de informes, en un solo lugar: código HTTP, código propio y texto.
+// Todos los errores de las rutas de los agentes, en un solo lugar: código HTTP, código propio y texto.
 // Los textos son fijos: nunca incluyen nada recibido.
 internal sealed record HttpError(int Status, string Code, string Title)
 {
@@ -11,15 +11,23 @@ internal sealed record HttpError(int Status, string Code, string Title)
 
     public static readonly HttpError BodyIncomplete = new(400, "body_incomplete", "El cuerpo de la petición está incompleto o mal formado.");
     public static readonly HttpError JsonInvalid = new(400, "json_invalid", "El contenido no es un JSON correcto.");
-    public static readonly HttpError BodyTimeout = new(408, "body_timeout", "El informe ha tardado demasiado en llegar.");
+    // El mismo para una credencial ausente, desconocida o revocada, y para un código que no sirve: no se dice por qué.
+    public static readonly HttpError Unauthorized = new(401, "unauthorized", "La credencial o el código de alta no son válidos.");
+    public static readonly HttpError InstallationMismatch = new(403, "installation_mismatch", "El informe no es de la instalación dada de alta.");
+    public static readonly HttpError BodyTimeout = new(408, "body_timeout", "La petición ha tardado demasiado en llegar.");
+    public static readonly HttpError ReportConflict = new(409, "report_conflict", "Ya hay otro informe con ese identificador.");
+    public static readonly HttpError InstallationInUse = new(409, "installation_in_use", "Esa instalación ya pertenece a otro equipo.");
+    public static readonly HttpError EnrollmentTooLarge = new(413, "enrollment_too_large", "La petición de alta es demasiado grande.");
     public static readonly HttpError TooLarge = new(413, "report_too_large", "El informe supera 256 KiB.");
     public static readonly HttpError UnsupportedMediaType = new(415, "unsupported_media_type", "Solo se admite application/json, en UTF-8 y sin comprimir.");
     public static readonly HttpError VersionNotSupported = new(422, "version_not_supported", "La versión del informe no está admitida.");
     public static readonly HttpError TooManyItems = new(422, "too_many_items", "El informe tiene demasiados elementos.");
     public static readonly HttpError ReportInvalid = new(422, "report_invalid", "El informe no cumple el contrato.");
+    public static readonly HttpError EnrollmentInvalid = new(422, "enrollment_invalid", "La petición de alta no es correcta.");
     public static readonly HttpError TooManyRequests = new(429, "too_many_requests", "Demasiadas peticiones.");
     public static readonly HttpError Unexpected = new(500, "internal_error", "Error interno del servicio.");
     public static readonly HttpError ValidationTimeout = new(503, "validation_timeout", "No se ha podido terminar de comprobar el informe.");
+    public static readonly HttpError DatabaseUnavailable = new(503, "database_unavailable", "La base de datos no está disponible.");
     public static readonly HttpError Busy = new(503, "service_busy", "El servicio está ocupado.");
 
     // Una categoría nueva sin traducción lanza una excepción: una prueba recorre todas.
@@ -43,6 +51,8 @@ internal sealed record HttpError(int Status, string Code, string Title)
         {
             context.Response.Headers.RetryAfter = RetryAfterSeconds;
         }
+        // HTTP exige indicar cómo hay que identificarse.
+        if (Status == StatusCodes.Status401Unauthorized) { context.Response.Headers.WWWAuthenticate = "Bearer"; }
         // El resto del cuerpo no se va a leer: la conexión no se puede reutilizar.
         if (Status == StatusCodes.Status408RequestTimeout) { context.Response.Headers.Connection = "close"; }
 

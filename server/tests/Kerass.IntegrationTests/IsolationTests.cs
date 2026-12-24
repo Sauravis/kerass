@@ -76,16 +76,16 @@ public sealed class IsolationTests
     public async Task Reutilizar_una_conexion_no_arrastra_al_equipo_anterior()
     {
         await using var single = NpgsqlDataSource.Create(Connect("kerass_api", "prueba-api", pool: 1));
-        var first = await NewDeviceAsync();
-        var second = await NewDeviceAsync();
+        var (firstAgent, secondAgent) = (await NewAgentAsync(), await NewAgentAsync());
+        var (first, second) = (firstAgent.Device, secondAgent.Device);
         var process = await ReadAsync<int>(single, null, "SELECT pg_backend_pid()");
 
-        await SaveAsync(single, first);
+        await SaveAsync(single, firstAgent);
         Assert.Equal(0L, await ReadAsync<long>(single, null, "SELECT count(*) FROM reports"));
         // También después de una transacción que falla a medias.
         Assert.Equal(Denied, await ErrorOfAsync(single, first, AddReport, second.OrganizationId, second.DeviceId));
         Assert.Equal(0L, await ReadAsync<long>(single, null, "SELECT count(*) FROM reports"));
-        await SaveAsync(single, second);
+        await SaveAsync(single, secondAgent);
         Assert.Equal([second.DeviceId], await ReadAsync<Guid[]>(single, second, "SELECT array_agg(device_id) FROM reports"));
 
         Assert.Equal(process, await ReadAsync<int>(single, null, "SELECT pg_backend_pid()"));
@@ -171,14 +171,14 @@ public sealed class IsolationTests
 
     private static async Task<DeviceIdentity> DeviceWithReportAsync(Guid? organization = null)
     {
-        var device = await NewDeviceAsync(organization);
-        await SaveAsync(AsApi, device);
-        return device;
+        var agent = await NewAgentAsync(organization);
+        await SaveAsync(AsApi, agent);
+        return agent.Device;
     }
 
-    private static async Task SaveAsync(NpgsqlDataSource account, DeviceIdentity device)
+    private static async Task SaveAsync(NpgsqlDataSource account, Agent agent)
     {
-        var json = Samples.Bytes("examples", "report-ok");
-        Assert.Equal(SaveResult.Saved, await new ReportStore(account).SaveAsync(device, json, new ReportValidator().Validate(json), Stop));
+        var json = agent.Report();
+        Assert.Equal(SaveResult.Saved, await new ReportStore(account).SaveAsync(agent.Credential.Hash(), json, new ReportValidator().Validate(json), Stop));
     }
 }

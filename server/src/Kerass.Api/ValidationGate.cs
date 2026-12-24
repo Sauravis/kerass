@@ -4,7 +4,7 @@ namespace Kerass.Api;
 
 // Validar usa CPU. Se limita cuántos informes se validan a la vez, para que muchos juntos no se retrasen
 // unos a otros hasta agotar su plazo.
-internal sealed class ValidationGate(ValidateReport validate, ReceptionLimits limits)
+internal sealed class ValidationGate(ValidateReport validate, AgentLimits limits)
 {
     private readonly SemaphoreSlim slots = new(limits.ParallelValidations);
 

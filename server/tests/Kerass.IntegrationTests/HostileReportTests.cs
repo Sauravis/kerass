@@ -32,7 +32,7 @@ public sealed class HostileReportTests
         ["un exponente imposible"] = (() => Utf8(ReportOk[..^1] + $",\"{Secret}\":1e999999999}}"), 422, "report_invalid"),
         ["demasiadas comprobaciones"] = (() => Edit(report => Repeat(report, "checks", 201)), 422, "too_many_items"),
         ["demasiados hallazgos"] = (() => Edit(report => report["findings"] = new JsonArray([.. Enumerable.Range(0, 201).Select(_ => JsonValue.Create(Secret))])), 422, "too_many_items"),
-        ["saltos de línea para falsear registros"] = (() => Edit(report => report["schema_version"] = $"1.0\r\nInforme: resultado valid {Secret}"), 422, "version_not_supported"),
+        ["saltos de línea para falsear registros"] = (() => Edit(report => report["schema_version"] = $"1.0\r\nInforme: resultado accepted {Secret}"), 422, "version_not_supported"),
         ["un campo repetido"] = (() => Utf8($"{{\"{Secret}\":1,\"{Secret}\":2}}"), 400, "json_invalid"),
         ["contenido después del informe"] = (() => Utf8(ReportOk + Secret), 400, "json_invalid"),
         ["un byte nulo"] = (() => Utf8(ReportOk + "\0" + Secret), 400, "json_invalid"),
@@ -57,7 +57,7 @@ public sealed class HostileReportTests
 
         Assert.Equal((status, code), ((int)answer.Status, answer.Code));
         AssertHarmless(answer);
-        Assert.Equal(HttpStatusCode.OK, (await api.SendAsync(ReportOk)).Status);
+        Assert.Equal(HttpStatusCode.Accepted, (await api.SendAsync(ReportOk)).Status);
         AssertCleanLogs(api, 2);
     }
 
@@ -66,7 +66,7 @@ public sealed class HostileReportTests
     {
         using var api = new TestApi();
 
-        Assert.Equal(HttpStatusCode.OK, (await api.SendAsync(TestApi.Json(Edit(report => Repeat(report, "checks", ReportLimits.MaxChecks))))).Status);
+        Assert.Equal(HttpStatusCode.Accepted, (await api.SendAsync(TestApi.Json(Edit(report => Repeat(report, "checks", ReportLimits.MaxChecks))))).Status);
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public sealed class HostileReportTests
 
             var answer = await api.SendAsync(TestApi.Json(report));
 
-            var expected = errors.Count == 0 ? 200 : HttpError.For(errors[0].Kind).Status;
+            var expected = errors.Count == 0 ? 202 : HttpError.For(errors[0].Kind).Status;
             Assert.True(expected == (int)answer.Status, $"Informe {i}: {(int)answer.Status} en vez de {expected}");
             seen.Add(expected);
         }
@@ -113,25 +113,14 @@ public sealed class HostileReportTests
     {
         using var api = new TestApi();
 
-        for (var i = 0; i < 1_000; i++) { Assert.Equal("""{"status":"valid","stored":false}""", (await api.SendAsync(ReportOk)).Body); }
-    }
-
-    // Todavía no se detectan duplicados (D-39): esta prueba cambiará cuando se guarden los informes.
-    [Fact]
-    public async Task El_mismo_identificador_con_otro_contenido_tambien_es_valido()
-    {
-        using var api = new TestApi();
-        var other = Edit(report => report["collected_at"] = "2026-01-02T03:04:05Z");
-
-        Assert.Equal(HttpStatusCode.OK, (await api.SendAsync(ReportOk)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await api.SendAsync(TestApi.Json(other))).Status);
+        for (var i = 0; i < 1_000; i++) { Assert.Equal("""{"status":"accepted"}""", (await api.SendAsync(ReportOk)).Body); }
     }
 
     // Con ventanas fijas, el segundo grupo entraría entero al empezar la ventana siguiente.
     [Fact]
     public async Task El_cupo_no_admite_una_rafaga_doble_al_cambiar_de_ventana()
     {
-        using var api = new TestApi(TestApi.ManyRequests with { RequestsPerWindow = 5, Window = TimeSpan.FromSeconds(6) });
+        using var api = new TestApi(TestApi.ManyRequests with { ReportsPerWindow = 5, Window = TimeSpan.FromSeconds(6) });
 
         Assert.Equal(1, await AcceptedAsync(1));
         await Task.Delay(TimeSpan.FromSeconds(4.5), Stop);
@@ -152,7 +141,7 @@ public sealed class HostileReportTests
         async Task<int> AcceptedAsync(int count)
         {
             var accepted = 0;
-            for (var i = 0; i < count; i++) { if ((await api.SendAsync(ReportOk)).Status == HttpStatusCode.OK) { accepted++; } }
+            for (var i = 0; i < count; i++) { if ((await api.SendAsync(ReportOk)).Status == HttpStatusCode.Accepted) { accepted++; } }
             return accepted;
         }
     }
@@ -179,9 +168,9 @@ public sealed class HostileReportTests
         var accepted = await Task.WhenAll(inside);
 
         Assert.All(rejected, answer => Assert.Equal((503, "service_busy", 60), ((int)answer.Status, answer.Code, (int)answer.RetryAfter!.Value.TotalSeconds)));
-        Assert.All(accepted, answer => Assert.Equal(HttpStatusCode.OK, answer.Status));
+        Assert.All(accepted, answer => Assert.Equal(HttpStatusCode.Accepted, answer.Status));
         Assert.Equal(4, highest);
-        Assert.Equal(HttpStatusCode.OK, (await api.SendAsync("{}")).Status);
+        Assert.Equal(HttpStatusCode.Accepted, (await api.SendAsync("{}")).Status);
     }
 
     [Fact]
@@ -208,6 +197,7 @@ public sealed class HostileReportTests
 
         using var client = api.CreateClient();
         using var leave = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestApi.Credential);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.PostAsync(ReportReception.Route, TestApi.Json("{}"u8.ToArray()), leave.Token));
         Assert.Contains("resultado client_closed, 2 bytes", Assert.Single(await api.Logs.WaitForReportAsync()));
         open.Set();

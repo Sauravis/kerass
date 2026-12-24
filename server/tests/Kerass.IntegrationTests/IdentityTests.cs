@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using Kerass.Core;
 using Kerass.Storage;
 using Npgsql;
 using Xunit;
@@ -49,8 +48,8 @@ public sealed class IdentityTests
     public async Task Una_nueva_alta_sustituye_la_credencial_y_conserva_la_ficha_y_los_informes()
     {
         var (device, _, first) = await EnrolledAsync();
-        var json = Samples.Bytes("examples", "report-ok");
-        await new ReportStore(AsApi).SaveAsync(device, json, new ReportValidator().Validate(json), Stop);
+        Assert.Equal(1, await RunAsync(AsApi, device, "INSERT INTO reports (organization_id, device_id, report_id, content_hash, schema_version, collected_at, overall_status, body) " +
+            "VALUES ($1, $2, gen_random_uuid(), sha256('x'), '1.0', now(), 'ok', '{}')", device.OrganizationId, device.DeviceId));
         var (reinstalled, second) = (Guid.NewGuid(), NewHash());
 
         var code = await IssueAsync(device);

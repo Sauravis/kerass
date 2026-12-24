@@ -4,7 +4,7 @@ Un **contrato** es el acuerdo sobre la forma exacta del informe que genera el ag
 
 La definición formal es [`contracts/report.schema.json`](../contracts/report.schema.json), un **JSON Schema**: un archivo JSON que describe cómo deben ser otros archivos JSON. Este documento lo explica.
 
-> **Situación:** el esquema está implementado y probado (bloque 2A, cerrado documentalmente), y lo aplica el [validador de `Kerass.Core`](SERVIDOR.md#kerasscore-el-validador) (bloque 2B, completado y aprobado). El servicio lo usa en una [ruta provisional](SERVIDOR.md#recepción-de-informes-provisional) que **no guarda nada** (bloque 2C, completado y aprobado). El agente todavía no envía informes.
+> **Situación:** el esquema está implementado y probado (bloque 2A, cerrado documentalmente), y lo aplica el [validador de `Kerass.Core`](SERVIDOR.md#kerasscore-el-validador) (bloque 2B, completado y aprobado). El servicio lo usa al [recibir informes](SERVIDOR.md#recepción-de-informes), antes de guardarlos (bloque 4C). El agente todavía no envía informes.
 
 ## De dónde sale
 

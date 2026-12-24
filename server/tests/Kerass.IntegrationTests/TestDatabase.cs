@@ -1,3 +1,4 @@
+using System.Text;
 using Kerass.Storage;
 using Npgsql;
 using Xunit;
@@ -29,7 +30,20 @@ internal static class TestDatabase
         return device;
     }
 
-    // Lo que hará la API en el bloque 4C. Devuelve null si el código o la credencial no sirven.
+    // Un equipo dado de alta, con la credencial en claro: solo existe en estas pruebas.
+    public static async Task<Agent> NewAgentAsync(Guid? organization = null) => await EnrollAsync(await NewDeviceAsync(organization));
+
+    public static async Task<Agent> EnrollAsync(DeviceIdentity device)
+    {
+        var (installation, credential) = (Guid.NewGuid(), Secret.NewAgentCredential());
+        Assert.Equal(device, await EnrollAsync(await NewCodeAsync(device), installation, credential.Hash()));
+        return new(device, installation, credential);
+    }
+
+    public static async Task<byte[]> NewCodeAsync(DeviceIdentity device) =>
+        (await new DeviceAdministration(AsAdmin).IssueCodeAsync(device.OrganizationId, device.DeviceId, Stop)).Code.Hash();
+
+    // Las funciones de la base, sin pasar por el programa. Devuelve null si el código o la credencial no sirven.
     public static Task<DeviceIdentity?> EnrollAsync(byte[] code, Guid installation, byte[] secret, NpgsqlDataSource? account = null) =>
         IdentityAsync(account ?? AsApi, "SELECT organization, device FROM enroll_device($1, $2, $3)", code, installation, secret);
 
@@ -81,4 +95,11 @@ internal static class TestDatabase
         await transaction.CommitAsync(Stop);
         return result;
     }
+}
+
+internal sealed record Agent(DeviceIdentity Device, Guid Installation, Secret Credential)
+{
+    // Un ejemplo ficticio, con el identificador de esta instalación.
+    public byte[] Report(string name = "report-ok") => Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Samples.Bytes("examples", name))
+        .Replace("11111111-1111-4111-8111-111111111111", Installation.ToString(), StringComparison.Ordinal));
 }

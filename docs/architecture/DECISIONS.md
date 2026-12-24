@@ -8,7 +8,7 @@ Registro de decisiones de KERASS y referencia para resolver dudas: si otro docum
 | **Recomendada** | Propuesta razonada, **todavía sin aprobar** | Sección 3 |
 | **Pendiente** | Falta información o una elección | Sección 4 |
 
-Los números no cambian nunca, aunque cambie el estado. Si una decisión se sustituye, se conserva y se enlaza la nueva. Que una decisión esté aprobada no significa que esté implementada. **Solo están implementados la primera versión del agente PowerShell (fase 1), el [esqueleto del servicio central](../SERVIDOR.md) (entrega 1 de la fase 3A), el [contrato JSON Schema](../CONTRATO.md) (bloque 2A), su [validador en C#](../SERVIDOR.md#kerasscore-el-validador) (bloque 2B) una [ruta provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida informes sin guardarlos (bloque 2C) y la [base de datos](../SERVIDOR.md#base-de-datos), todavía sin conectar a esa ruta (entrega 3)**. El resto del servidor, el panel, la integración con LEVIAIR, las reparaciones y la IA son diseño.
+Los números no cambian nunca, aunque cambie el estado. Si una decisión se sustituye, se conserva y se enlaza la nueva. Que una decisión esté aprobada no significa que esté implementada. **Solo están implementados la primera versión del agente PowerShell (fase 1), el [esqueleto del servicio central](../SERVIDOR.md) (entrega 1 de la fase 3A), el [contrato JSON Schema](../CONTRATO.md) (bloque 2A), su [validador en C#](../SERVIDOR.md#kerasscore-el-validador) (bloque 2B), la [base de datos](../SERVIDOR.md#base-de-datos) (entrega 3), la [administración de equipos](../SERVIDOR.md#herramienta-de-administración) (bloque 4B) y el [alta y la recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (bloque 4C)**. El resto del servidor, el panel, la integración con LEVIAIR, las reparaciones y la IA son diseño.
 
 ## 1. Decisiones aprobadas
 
@@ -283,7 +283,7 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Errores:** *Problem Details* con código propio y lugar del error, sin nada de lo recibido. En los registros, solo resultado, tamaño y duración (ampliado en D-40 para los errores 500).
 - **Riesgos aceptados:** un solo cliente puede agotar el cupo de todos; cualquier programa de este equipo puede usar la ruta; y un informe que siempre agotara el plazo se reintentaría hasta caducar en la cola del agente.
 - **Consecuencia:** adelanta una parte de los límites y del formato de errores de la entrega 6. La ruta se retirará cuando exista la definitiva.
-- **Situación:** [implementado y probado](../SERVIDOR.md#recepción-de-informes-provisional). Bloque 2C completado y aprobado el 24 de diciembre de 2026.
+- **Situación:** bloque 2C completado y aprobado el 24 de diciembre de 2026. **Ruta retirada en el bloque 4C**, sustituida por la [definitiva](../SERVIDOR.md#recepción-de-informes) (D-45).
 
 ### D-40. Resistencia de la recepción HTTP
 
@@ -452,7 +452,36 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Límites:** quien puede usar Docker en el servidor controla KERASS, también la auditoría. Quien vea un código vigente puede usarlo antes que el equipo legítimo; se corrige revocando y emitiendo otro.
 
-**Situación:** 4B.1 [implementado y probado](../SERVIDOR.md#base-de-datos-de-identidad-bloque-4b1), y 4B.2 y 4B.3, [también](../SERVIDOR.md#herramienta-de-administración-bloques-4b2-y-4b3), en bases desechables. 4B.4 [aplicado al entorno del usuario](../SERVIDOR.md#entorno-del-usuario-bloque-4b4) el 24 de diciembre de 2026, tras comprobar una copia de seguridad. Falta que el usuario vea un código en su propia ventana de PowerShell.
+**Situación:** 4B.1 [implementado y probado](../SERVIDOR.md#base-de-datos-de-identidad-bloque-4b1), y 4B.2 y 4B.3, [también](../SERVIDOR.md#herramienta-de-administración-bloques-4b2-y-4b3), en bases desechables. 4B.4 [aplicado al entorno del usuario](../SERVIDOR.md#entorno-del-usuario-bloque-4b4) el 24 de diciembre de 2026, tras comprobar una copia de seguridad. El usuario ha comprobado el recorrido manualmente. **Bloque 4B cerrado.**
+
+### D-45. Alta, recepción guardada e integración con LEVIAIR
+
+*Aprobada el 24 de diciembre de 2026. Solo está autorizada la implementación de 4C.*
+
+**Bloque 4C**
+
+- Une el alta y la autenticación de D-43 con el guardado de informes, que era el núcleo de la entrega 5. Sin migraciones nuevas.
+- **Código y credencial** viajan en `Authorization: Bearer`. Un 401 no dice el motivo.
+- **Doble comprobación** de la credencial: antes de leer el informe y en la transacción que lo guarda.
+- **Límites:** 600 informes por minuto entre todos, 60 por equipo y 4 a la vez por equipo; 10 altas por minuto.
+- **Se retira la ruta provisional** de D-39, como estaba previsto.
+- **Aplazado:** último estado, hora efectiva y consulta de informes con la herramienta, previstos en la entrega 5.
+
+**Integración con LEVIAIR (bloque 3B, sin autorizar)**
+
+- La API de KERASS llama a la de LEVIAIR mediante un adaptador, desde una tarea propia, sin servicios nuevos ni cambios en LEVIAIR.
+- Cuenta técnica con rol `user` en LEVIAIR.
+- Una incidencia abierta por equipo, regla y objeto. Solo los hallazgos críticos crean ticket; KERASS no los cierra ni los comenta.
+- La incidencia y el encargo del ticket se guardan juntos. Una referencia única en el título permite buscar el ticket antes de reintentar.
+- No se envían el informe completo, identificadores internos, credenciales, direcciones IP, usuarios ni nombres DNS.
+- El contrato JSON no cambia.
+- **3B.1:** incidencias, encargos, adaptador y LEVIAIR simulado. **3B.2:** prueba con una copia desechable de LEVIAIR y activación. Usar el LEVIAIR real necesita una autorización aparte.
+
+**Orden:** 4C, 3B.1, 3B.2 y 4D. Cada uno necesita su autorización.
+
+**Límites:** lo que se sabe de LEVIAIR sale de leer su código; no se ha probado su API. Una petición cortada que LEVIAIR termine muy tarde podría duplicar un ticket.
+
+**Situación:** 4C [implementado y probado](../SERVIDOR.md#alta-y-recepción-guardada-bloque-4c) en bases desechables, pendiente de revisión y sin aplicar al entorno del usuario. Lo demás, sin implementar.
 
 ## 2. Requisitos técnicos aprobados
 
@@ -579,7 +608,7 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 |---|---|
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
-| Autorizar cada bloque restante de la entrega 4: 4C y 4D (D-43) | Empezar cada uno |
+| Autorizar los bloques siguientes: 3B.1, 3B.2 y 4D (D-45) | Empezar cada uno |
 | Elegir la dirección que usará el agente: `localhost` [tarda 2 segundos más](../SERVIDOR.md#localhost-o-127001) que `127.0.0.1` | Bloque 4D |
 | Decidir la cuenta de Windows del agente programado; determina quién puede leer la credencial (D-05, D-43) | Entrega 10 de la fase 3 |
 | Averiguar por qué se reinicia el worker de LEVIAIR. Observado el 24 de diciembre de 2026: 4 reinicios en unas 3 horas, sin falta de memoria en el contenedor. **Causa sin confirmar.** Es una incidencia independiente de KERASS; no se ha investigado ni modificado nada | Sin fecha; requiere autorización |

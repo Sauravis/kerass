@@ -1,8 +1,8 @@
 # Servicio central
 
-Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. Responde si está en marcha y, de forma provisional, [comprueba informes ficticios](#recepción-de-informes-provisional). Tiene una [base de datos](#base-de-datos) que separa organizaciones y equipos, pero **la API todavía no guarda los informes que recibe**: antes tiene que saber identificar a los agentes. Tampoco se comunica con LEVIAIR.
+Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. [Da de alta equipos](#alta-de-un-equipo) y [recibe y guarda sus informes](#recepción-de-informes) en una [base de datos](#base-de-datos) que separa organizaciones y equipos. **Solo se ha probado con datos ficticios:** el agente todavía no se comunica con él, ni él con LEVIAIR.
 
-De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, está validado y cerrado el bloque 4A: la API [solo atiende HTTPS](#https). El alta y las credenciales no están implementadas.
+De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). El 4C, alta y recepción guardada, está implementado y probado en bases desechables, pendiente de revisión. El 4D, el cambio en el agente, no está autorizado.
 
 Las reglas están en `Kerass.Core`, una biblioteca que [valida informes](#kerasscore-el-validador) según el [contrato](CONTRATO.md).
 
@@ -37,9 +37,6 @@ powershell -ExecutionPolicy Bypass -File .\deploy\Set-KerassCertificate.ps1
 curl.exe -i https://localhost:5443/health/live
 curl.exe -i https://localhost:5443/health/ready
 
-# Comprobar un informe de ejemplo
-curl.exe -i -H "Content-Type: application/json" --data-binary "@contracts/examples/report-ok.json" https://localhost:5443/api/v1/agent/reports/validate
-
 # Ver sus registros
 docker compose -f deploy/compose.yaml logs api
 
@@ -71,25 +68,55 @@ La primera vez se descargan las imágenes y los paquetes. Las pruebas terminan c
 
 **Por qué hay dos rutas de salud.** Si la base de datos se para, reiniciar la API no arregla nada: `live` sigue dando 200 y `ready` da 503. `ready` contesta en unos 2 segundos como máximo y se recupera sola. Tras reiniciar la base, la primera consulta puede dar todavía 503: la API descarta entonces la conexión antigua y abre otra.
 
-### Recepción de informes (provisional)
+### Alta de un equipo
 
-> Bloque 2C, completado y aprobado el 24 de diciembre de 2026. **Solo para datos ficticios:** no hay autenticación ni HTTPS.
+> Bloque 4C, implementado y probado con equipos ficticios ([D-45](architecture/DECISIONS.md#d-45-alta-recepción-guardada-e-integración-con-leviair)). El agente todavía no usa estas rutas.
 
-`POST /api/v1/agent/reports/validate` comprueba un informe y responde. No lo guarda, y repetirlo da el mismo resultado ([D-39](architecture/DECISIONS.md#d-39-recepción-http-provisional)).
+`POST /api/v1/agent/enroll` cambia un [código de alta](#herramienta-de-administración) por la credencial del equipo. El código va en la cabecera y el cuerpo solo lleva la instalación:
+
+```text
+Authorization: Bearer kerass_enroll_...
+Content-Type: application/json
+
+{"installation_id":"22222222-2222-4222-8222-222222222222"}
+```
+
+La respuesta es 201 con `{"credential":"kerass_agent_..."}`. **Es la única vez que se muestra:** si se pierde, hay que emitir otro código para la misma ficha.
+
+| Situación | Código HTTP | `code` | ¿Se gasta el código? |
+|---|---|---|---|
+| Código ausente, desconocido, usado, cancelado o caducado | 401, sin decir cuál | `unauthorized` | No |
+| La instalación ya pertenece a otra ficha de la organización | 409 | `installation_in_use` | No |
+| Más de 1 KiB | 413 | `enrollment_too_large` | No |
+| Otro campo, o un `installation_id` con otra forma | 422 | `enrollment_invalid` | No |
+| Más de 10 peticiones de alta en un minuto, entre todos | 429 | `too_many_requests` | No |
+
+Los demás errores son los mismos que al enviar un informe.
+
+### Recepción de informes
+
+> Empezó como ruta provisional sin autenticación (bloques 2C y 2D). El bloque 4C la ha sustituido: `/api/v1/agent/reports/validate` ya no existe.
+
+`POST /api/v1/agent/reports`, con `Authorization: Bearer <credencial>`, valida un informe y lo guarda.
 
 | Situación | Código HTTP | `code` |
 |---|---|---|
-| Informe válido | 200 | No lleva: responde `{"status":"valid","stored":false}` |
+| Informe guardado | 202 | No lleva: responde `{"status":"accepted"}` |
+| Ya estaba guardado, con los mismos bytes | 202 | No lleva: responde `{"status":"duplicate"}` |
 | JSON incorrecto | 400 | `json_invalid` |
 | Cuerpo incompleto o mal formado | 400 | `body_incomplete` |
+| Credencial ausente, desconocida o revocada | 401 | `unauthorized` |
+| El informe es de otra instalación | 403 | `installation_mismatch` |
 | Tarda más de 30 segundos en llegar | 408 | `body_timeout` |
+| Mismo `report_id` con otro contenido; se conserva el primero | 409 | `report_conflict` |
 | Más de 256 KiB | 413 | `report_too_large` |
 | No es `application/json` en UTF-8, o viene comprimido | 415 | `unsupported_media_type` |
 | Otra versión del contrato | 422 | `version_not_supported` |
 | Demasiados elementos | 422 | `too_many_items` |
 | No cumple el contrato, o contiene una fecha o un número imposibles | 422 | `report_invalid` |
-| Más de 60 peticiones en un minuto, entre todos | 429, con `Retry-After` | `too_many_requests` |
+| Supera un [cupo](#límites) | 429, con `Retry-After` | `too_many_requests` |
 | Error inesperado | 500 | `internal_error` |
+| La base de datos no responde | 503, con `Retry-After` | `database_unavailable` |
 | La validación agota su plazo | 503, con `Retry-After` | `validation_timeout` |
 | Ya se validan cuatro informes y no queda hueco en 2 segundos | 503, con `Retry-After` | `service_busy` |
 
@@ -99,7 +126,27 @@ La primera vez se descargan las imágenes y los paquetes. Las pruebas terminan c
 {"title":"El informe no cumple el contrato.","status":422,"code":"report_invalid","errors":[{"code":"unknown_field","path":""}]}
 ```
 
-**Recorrido de una petición:** cupo → tipo de contenido → lectura con límite de tamaño y de tiempo → turno para validar → `Kerass.Core` → respuesta.
+**Recorrido de una petición:** cupo común → tipo de contenido → credencial → cupo del equipo → lectura con límite de tamaño y de tiempo → turno para validar → `Kerass.Core` → credencial otra vez y guardado → respuesta.
+
+- **Sin credencial válida no se lee el informe.**
+- **La credencial se comprueba dos veces,** la segunda en la misma transacción que guarda. Si se revoca mientras llega un informe, ese informe tampoco se guarda. No hay caché.
+- **El 202 se envía después de confirmar la transacción.** Si la respuesta se pierde, reenviar los mismos bytes no duplica.
+- **El equipo sale de la credencial, nunca del informe.** El `installation_id` del informe solo se compara con el del alta.
+
+#### Límites
+
+| Límite | Valor |
+|---|---|
+| Informes por minuto, entre todos | 600 |
+| Informes por minuto, de un equipo | 60 |
+| Envíos a la vez, de un equipo | 4 |
+| Altas por minuto, entre todos | 10 |
+| Validaciones a la vez | 4 |
+| Conexiones a la vez | 100 |
+
+Un equipo averiado agota su cupo, no el de los demás. Los dos cupos comunes se cuentan antes de identificar a nadie, porque Docker oculta la dirección de origen: un programa de este equipo sí podría agotarlos.
+
+#### Detalles
 
 - **Dos barreras de tamaño.** Kestrel, el servidor web de .NET, corta lo que pasa de 256 KiB. Además, nuestra lectura nunca guarda más de un byte por encima. Kestrel cuenta también las marcas de los envíos por trozos (sin `Content-Length`), así que un informe enviado así puede rechazarse algo antes del límite.
 - **Dos plazos distintos.** Los 30 segundos son para recibir el cuerpo entero, y dan 408. Los dos segundos de `Kerass.Core` son para comprobarlo, y dan 503.
@@ -204,7 +251,7 @@ Ninguna de las tres primeras puede saltarse la seguridad por filas, tampoco la p
 
 ### Identidad de los equipos
 
-> Bloque 4B.1, implementado el 24 de diciembre de 2026 ([D-44](architecture/DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)). Aplicado al entorno del usuario en el bloque 4B.4. **La API no lo usa todavía:** llegará en el 4C.
+> Bloque 4B.1, implementado el 24 de diciembre de 2026 ([D-44](architecture/DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)). Aplicado al entorno del usuario en el bloque 4B.4. La API lo usa desde el bloque 4C.
 
 `0002_identity.sql` añade las tres tablas y dos funciones, que solo puede ejecutar `kerass_api`:
 
@@ -219,7 +266,7 @@ Ninguna de las tres primeras puede saltarse la seguridad por filas, tampoco la p
 
 ### Herramienta de administración
 
-> Bloques 4B.2 y 4B.3, implementados el 24 de diciembre de 2026. Disponible en el entorno del usuario desde el bloque 4B.4. Los códigos que emite todavía no se pueden canjear: la ruta de alta llegará en el 4C.
+> Bloques 4B.2 y 4B.3, implementados el 24 de diciembre de 2026. Disponible en el entorno del usuario desde el bloque 4B.4. Los códigos se canjean en la [ruta de alta](#alta-de-un-equipo).
 
 Un programa de consola que se ejecuta en un contenedor y termina con la orden:
 
@@ -254,15 +301,17 @@ docker compose -f deploy/compose.yaml run --rm --build admin device list --organ
 
 ### Guardar un informe
 
-`ReportStore`, en `Kerass.Storage`, guarda un informe ya validado. Lo usan solo las pruebas.
+`ReportStore`, en `Kerass.Storage`, guarda un informe ya validado. Recibe la huella de la credencial y la comprueba en la misma transacción.
 
 | Resultado | Cuándo |
 |---|---|
 | `Saved` | Es nuevo |
 | `AlreadySaved` | Ya estaba, con los mismos bytes: el agente lo ha reenviado |
 | `Conflict` | Mismo identificador con otro contenido. Se conserva el primero |
+| `NotAuthorized` | La credencial no existe o está revocada |
+| `OtherInstallation` | El informe es de una instalación distinta de la dada de alta |
 
-Para distinguir los dos últimos se guarda una **huella** SHA-256 de los bytes recibidos. No se pregunta antes si existe: dos envíos simultáneos recibirían ambos un «no». Se intenta insertar y la clave única decide.
+Para distinguir un reenvío de un conflicto se guarda una **huella** SHA-256 de los bytes recibidos. No se pregunta antes si existe: dos envíos simultáneos recibirían ambos un «no». Se intenta insertar y la clave única decide.
 
 ### Conservación
 
@@ -311,14 +360,18 @@ flowchart LR
 | `server/global.json` | Fija la versión del SDK de .NET |
 | `server/Directory.Build.props` | Ajustes comunes; los avisos del compilador cuentan como errores |
 | `server/src/Kerass.Api/Program.cs` | Punto de entrada: prepara la aplicación |
-| `server/src/Kerass.Api/ReportReception.cs` | Ruta de informes, cupo y registro |
+| `server/src/Kerass.Api/Enrollment.cs` | Ruta de alta |
+| `server/src/Kerass.Api/ReportReception.cs` | Ruta de informes |
+| `server/src/Kerass.Api/AgentRequest.cs` | Lo común a las dos: respuesta, registro, fallos y lectura de la credencial |
+| `server/src/Kerass.Api/AgentLimits.cs` | Valores de los límites y cupo de cada equipo |
+| `server/src/Kerass.Api/AgentServices.cs` | Conexión de las rutas con el validador y la base |
 | `server/src/Kerass.Api/RequestBody.cs` | Lectura del cuerpo con límite de tamaño y de tiempo |
 | `server/src/Kerass.Api/ValidationGate.cs` | Cuántos informes se validan a la vez |
 | `server/src/Kerass.Api/HttpError.cs` | Todos los errores HTTP, en un solo lugar |
 | `server/src/Kerass.Api/DatabaseCheck.cs` | Comprobación de la base para `/health/ready` |
 | `server/src/Kerass.Api/appsettings.json` | Configuración: nombres admitidos y detalle de los registros |
 | `server/src/Kerass.Core/` | [Validador](#kerasscore-el-validador) de informes, sin HTTP ni base de datos |
-| `server/src/Kerass.Storage/` | Acceso a PostgreSQL: [guardado](#guardar-un-informe) de informes, operaciones administrativas y secretos |
+| `server/src/Kerass.Storage/` | Acceso a PostgreSQL: alta y autenticación, [guardado](#guardar-un-informe) de informes, operaciones administrativas y secretos |
 | `server/src/Kerass.Admin/` | [Herramienta de administración](#herramienta-de-administración): interpreta las órdenes y muestra el resultado |
 | `server/tests/Kerass.IntegrationTests/` | Pruebas de la API y de la base de datos |
 | `server/tests/Kerass.UnitTests/` | Pruebas del [contrato](CONTRATO.md#pruebas) y de `Kerass.Core`, sin API |
@@ -406,11 +459,26 @@ El servicio usa un único paquete externo, `Npgsql`; `Kerass.Core` sigue sin nin
 
 La base de datos tiene las mismas medidas y, además, **ningún puerto publicado**: está en una red interna, sin salida a Internet, que solo comparte con la API y `migrate`. Sus registros omiten las filas, las órdenes y los valores que causan un error, porque podrían contener datos de un informe.
 
-Las conexiones usan solo [HTTPS](#https), pero todavía **no hay autenticación**. Es aceptable porque solo responde a este equipo y solo se usan datos ficticios. Las rutas de salud no exigen identificarse.
+Las conexiones usan solo [HTTPS](#https) y toda ruta exige una credencial, salvo el alta, que exige un código, y las de salud.
 
 ## Resultados
 
 Los del contrato están en [su guía](CONTRATO.md#pruebas).
+
+### Alta y recepción guardada (bloque 4C)
+
+Obtenidos el 24 de diciembre de 2026, solo con datos ficticios y bases desechables. **No se ha aplicado al entorno del usuario.** No añade ninguna migración.
+
+| Comprobación | Resultado |
+|---|---|
+| Todas las pruebas | 527 correctas de 527: 238 unitarias y 289 de integración |
+| Defectos introducidos a propósito en una copia | 9 detectados de 9: credencial en caché, sin comparar la instalación, sin límite de envíos a la vez, cupo común en vez de por equipo, credencial en los registros y otros cuatro |
+| Imagen definitiva, por HTTPS | 9 altas correctas; repetir un código da 401; un cliente que no confía en el certificado no conecta |
+| 540 informes con 8 envíos a la vez | 366 guardados y 174 rechazados con 429, por pasar de 4 envíos a la vez de un mismo equipo; 0,9 segundos |
+| Tiempo de respuesta en esa prueba | Mediana de 9 ms; el 95 %, en menos de 42 ms |
+| Memoria de la API | 18 MiB en reposo y 41 MiB después |
+| Memoria de PostgreSQL | 74 MiB antes y 94 MiB después, con sus datos en memoria |
+| Secretos o identificadores en los registros de la API y de PostgreSQL | Ninguno |
 
 ### Entorno del usuario (bloque 4B.4)
 
@@ -676,11 +744,14 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - No se ha medido por separado la memoria de la compilación, solo la RAM libre del equipo.
 - Solo se ha probado en este equipo.
 - `Kerass.Core` solo ha validado un informe real, de Windows 10 con PowerShell 5.1. No se ha probado con los de PowerShell 7 ni Windows 11.
-- El cupo y las conexiones son comunes: un solo cliente puede agotarlos y dejar fuera a los demás.
+- El cupo común y las conexiones los puede agotar un solo programa de este equipo, aunque no tenga credencial. Cada equipo identificado tiene además su propio cupo.
+- Los cupos están en memoria: reiniciar la API los pone a cero.
+- Un `report_id` en conflicto y los intentos de alta fallidos quedan en los registros técnicos, sin decir de qué equipo son, y no en la auditoría.
+- No se guarda cuál es el último estado de cada equipo ni se señalan los relojes equivocados. La herramienta tampoco muestra informes.
 - Una validación en curso no se interrumpe si el cliente se va: termina en 2 segundos como máximo.
 - Los 60 informes simultáneos miden el pico de memoria; tampoco son una prueba de carga.
 - La API no tiene comprobación de salud automática de Docker (`healthcheck`); la base de datos, sí.
-- **La API no usa todavía el guardado:** se conectará en la entrega 5. La [herramienta de administración](#herramienta-de-administración) ya crea organizaciones y equipos, pero los equipos no pueden darse de alta hasta el bloque 4C.
+- **Ningún agente real usa estas rutas:** el alta desde el agente es el bloque 4D, y el envío, una entrega posterior.
 - RLS no protege si un atacante controla la API por completo ([explicación](#aislamiento-entre-organizaciones-y-equipos)).
 - No hay limpieza automática, copias de seguridad automáticas ni cifrado propio de la base.
 - No se ha medido la base con muchos informes.

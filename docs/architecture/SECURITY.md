@@ -1,6 +1,6 @@
 # Modelo de seguridad
 
-> **Estado: diseño, con una parte implementada en la fase 1.** El agente local ya aplica el filtro de privacidad, el identificador aleatorio, la validación de la configuración y la ausencia de ejecución de texto. Todo lo relativo a servidor, credenciales, comunicaciones, panel y reparaciones es **diseño futuro**. Están **aprobados** la privacidad (D-19) y los requisitos de identidad estable (R-2), recuperación segura (R-5), ausencia de comandos arbitrarios (R-6) y límites de las reparaciones (R-7). Los mecanismos concretos son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md). Este documento no sustituye a una revisión de seguridad antes de un uso real.
+> **Estado: diseño, con una parte implementada en la fase 1.** El agente local ya aplica el filtro de privacidad, el identificador aleatorio, la validación de la configuración y la ausencia de ejecución de texto. En el servicio están implementados HTTPS, el aislamiento por filas, las credenciales por equipo, su revocación y los límites ([guía](../SERVIDOR.md)). Lo relativo al panel, a las reparaciones y a las credenciales dentro del agente es **diseño futuro**. Están **aprobados** la privacidad (D-19) y los requisitos de identidad estable (R-2), recuperación segura (R-5), ausencia de comandos arbitrarios (R-6) y límites de las reparaciones (R-7). Los mecanismos concretos son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md). Este documento no sustituye a una revisión de seguridad antes de un uso real.
 
 KERASS es un objetivo atractivo: quien controle un sistema capaz de actuar sobre muchos equipos podría controlarlos todos. Por eso las reparaciones llegan tarde en el plan y con barreras independientes.
 
@@ -225,7 +225,7 @@ Antes de ejecutar, el ejecutor comprueba todo lo siguiente y rechaza la orden si
 
 ## 8. Auditoría
 
-> Para la fase 3, [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa) aprueba una versión más sencilla, todavía sin implementar: la cuenta usada, sin persona ni IP; solo operaciones completadas; entradas inmutables y conservadas 1 año.
+> Para la fase 3, [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa) aprueba una versión más sencilla, ya implementada: la cuenta usada, sin persona ni IP; solo operaciones completadas; entradas inmutables y conservadas 1 año.
 
 Se registrarían altas y revocaciones de agentes, inicios de sesión, cambios de permisos y configuración, cambios de reglas, y todo el ciclo de las acciones, incluidos rechazos.
 

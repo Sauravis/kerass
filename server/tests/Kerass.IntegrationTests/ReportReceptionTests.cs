@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Kerass.IntegrationTests;
 
-// La ruta provisional de informes, con la API en memoria.
+// La ruta de informes, con la API en memoria y sin base de datos.
 public sealed class ReportReceptionTests
 {
     // Marca ficticia: no debe aparecer en ninguna respuesta ni en ningún registro.
@@ -18,18 +18,13 @@ public sealed class ReportReceptionTests
 
     [Theory]
     [MemberData(nameof(Valid))]
-    public async Task Un_informe_valido_responde_200_sin_guardarlo(string name)
+    public async Task Un_informe_valido_responde_202(string name)
     {
         using var api = new TestApi();
 
-        // Repetirlo da lo mismo: no se recuerda nada entre peticiones.
-        for (var i = 0; i < 2; i++)
-        {
-            var answer = await api.SendAsync(TestApi.Json(Samples.Bytes("examples", name)));
+        var answer = await api.SendAsync(TestApi.Json(Samples.Bytes("examples", name)));
 
-            Assert.Equal(HttpStatusCode.OK, answer.Status);
-            Assert.Equal("""{"status":"valid","stored":false}""", answer.Body);
-        }
+        Assert.Equal((HttpStatusCode.Accepted, """{"status":"accepted"}"""), (answer.Status, answer.Body));
     }
 
     [Theory]
@@ -156,7 +151,7 @@ public sealed class ReportReceptionTests
     {
         using var api = new TestApi();
 
-        Assert.Equal(HttpStatusCode.OK, (await api.SendAsync(TestApi.Json(Samples.Bytes("examples", "report-ok"), contentType))).Status);
+        Assert.Equal(HttpStatusCode.Accepted, (await api.SendAsync(TestApi.Json(Samples.Bytes("examples", "report-ok"), contentType))).Status);
     }
 
     // En memoria no interviene Kestrel: comprueba la segunda barrera, la de nuestra lectura.
@@ -167,7 +162,7 @@ public sealed class ReportReceptionTests
     {
         using var api = new TestApi();
 
-        Assert.Equal(HttpStatusCode.OK, (await api.SendAsync(Content(ReportLimits.MaxBytes))).Status);
+        Assert.Equal(HttpStatusCode.Accepted, (await api.SendAsync(Content(ReportLimits.MaxBytes))).Status);
         AssertProblem(await api.SendAsync(Content(ReportLimits.MaxBytes + 1)), 413, "report_too_large");
         AssertProblem(await api.SendAsync(Content(ReportLimits.MaxBytes * 4)), 413, "report_too_large");
 
@@ -211,11 +206,11 @@ public sealed class ReportReceptionTests
 
     // Con el límite real, sin sustituir.
     [Fact]
-    public async Task La_peticion_61_en_un_minuto_responde_429_con_espera()
+    public async Task La_peticion_601_en_un_minuto_entre_todos_responde_429_con_espera()
     {
-        using var api = new TestApi(new ReceptionLimits());
+        using var api = new TestApi(new AgentLimits());
 
-        for (var i = 0; i < 60; i++) { Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await api.SendAsync(new ByteArrayContent([]))).Status); }
+        for (var i = 0; i < 600; i++) { Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await api.SendAsync(new ByteArrayContent([]))).Status); }
         var answer = await api.SendAsync("{}");
 
         AssertProblem(answer, 429, "too_many_requests");
@@ -226,7 +221,7 @@ public sealed class ReportReceptionTests
     }
 
     [Fact]
-    public void El_plazo_de_recepcion_es_de_30_segundos() => Assert.Equal(TimeSpan.FromSeconds(30), new ReceptionLimits().BodyTimeout);
+    public void El_plazo_de_recepcion_es_de_30_segundos() => Assert.Equal(TimeSpan.FromSeconds(30), new AgentLimits().BodyTimeout);
 
     [Fact]
     public async Task La_ruta_solo_admite_POST()

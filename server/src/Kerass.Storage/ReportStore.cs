@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using Kerass.Core;
 using Npgsql;
 using NpgsqlTypes;
@@ -15,13 +16,18 @@ public enum SaveResult
     AlreadySaved,
     // Mismo identificador con otro contenido. Se conserva el primero.
     Conflict,
+    // La credencial no existe o está revocada.
+    NotAuthorized,
+    // El informe dice ser de una instalación distinta de la que se dio de alta.
+    OtherInstallation,
 }
 
-// Guarda informes en PostgreSQL. La API todavía no lo usa: falta identificar a los equipos (entrega 4).
+// Guarda informes en PostgreSQL. El equipo sale de la credencial, que se comprueba en la misma transacción que guarda:
+// revocarla mientras el informe está en camino también impide guardarlo.
 public sealed class ReportStore(NpgsqlDataSource database)
 {
     public async Task<SaveResult> SaveAsync(
-        DeviceIdentity device, ReadOnlyMemory<byte> json, ValidationResult validation, CancellationToken cancellation)
+        byte[] credentialHash, ReadOnlyMemory<byte> json, ValidationResult validation, CancellationToken cancellation)
     {
         if (!validation.IsValid) { throw new ArgumentException("Solo se guardan informes válidos.", nameof(validation)); }
 
@@ -29,7 +35,12 @@ public sealed class ReportStore(NpgsqlDataSource database)
         await using var connection = await database.OpenConnectionAsync(cancellation);
         await using var transaction = await connection.BeginTransactionAsync(cancellation);
 
+        // Salir antes de confirmar lo deshace todo.
+        var device = await AgentAccess.AuthenticateAsync(connection, credentialHash, cancellation);
+        if (device is null) { return SaveResult.NotAuthorized; }
         await SetIdentityAsync(connection, device, cancellation);
+        if (await ReadInstallationAsync(connection, device, cancellation) != InstallationIn(json)) { return SaveResult.OtherInstallation; }
+
         var result = SaveResult.Saved;
         if (!await InsertAsync(connection, device, hash, json, cancellation))
         {
@@ -50,6 +61,20 @@ public sealed class ReportStore(NpgsqlDataSource database)
         command.Parameters.Add(new() { Value = device.OrganizationId.ToString() });
         command.Parameters.Add(new() { Value = device.DeviceId.ToString() });
         await command.ExecuteNonQueryAsync(cancellation);
+    }
+
+    private static Guid InstallationIn(ReadOnlyMemory<byte> json)
+    {
+        using var report = JsonDocument.Parse(json);
+        return report.RootElement.GetProperty("agent").GetProperty("installation_id").GetGuid();
+    }
+
+    private static async Task<Guid?> ReadInstallationAsync(NpgsqlConnection connection, DeviceIdentity device, CancellationToken cancellation)
+    {
+        await using var command = new NpgsqlCommand("SELECT installation_id FROM devices WHERE organization_id = $1 AND id = $2", connection);
+        command.Parameters.Add(new() { Value = device.OrganizationId });
+        command.Parameters.Add(new() { Value = device.DeviceId });
+        return await command.ExecuteScalarAsync(cancellation) as Guid?;
     }
 
     // La clave única decide en un solo paso, también entre envíos simultáneos: el segundo espera a que termine el primero.
