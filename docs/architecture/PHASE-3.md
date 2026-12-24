@@ -15,7 +15,7 @@ La hoja de ruta aprobada (D-23) llama a la fase 3 «Integración con LEVIAIR», 
 | Bloque | Contenido | En este documento |
 |---|---|---|
 | **3A** | Servicio central: recibir, validar y guardar | Sí |
-| **3B** | Integración con LEVIAIR para crear tickets | No. Tiene su propio diseño ([D-45](DECISIONS.md#d-45-alta-recepción-guardada-e-integración-con-leviair) y [D-46](DECISIONS.md#d-46-incidencias-y-envío-de-tickets)) |
+| **3B** | Integración con LEVIAIR para crear tickets | No. Tiene su propio diseño ([D-45](DECISIONS.md#d-45-alta-recepción-guardada-e-integración-con-leviair) [D-46](DECISIONS.md#d-46-incidencias-y-envío-de-tickets) y [D-47](DECISIONS.md#d-47-prueba-con-una-copia-aislada-de-leviair)) |
 
 La fase 3 no se considerará terminada hasta completar también el bloque 3B.
 
@@ -593,7 +593,7 @@ flowchart LR
 - **Aprenderás:** cuentas de servicio, tareas programadas, cortafuegos y redes virtuales.
 - **Criterios de aceptación:** el cliente del laboratorio informa durante 24 horas; una parada del servidor no pierde informes; el fallo de DNS interno llega al servidor; se documenta lo que no se haya probado.
 
-Con esto se cerraría el bloque 3A. Del 3B queda el 3B.2, que empieza verificando la [API de LEVIAIR](OVERVIEW.md#leviair-pendiente-de-verificar).
+Con esto se cerraría el bloque 3A. Del 3B queda el 3B.3, la conexión con el LEVIAIR real. El 3B.2 ya ha verificado su API con una [copia aislada](../PRUEBA-LEVIAIR.md).
 
 ## 13. Dependencias y riesgos
 

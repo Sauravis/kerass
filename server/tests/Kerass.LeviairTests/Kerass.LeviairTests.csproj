@@ -1,0 +1,19 @@
+<!-- Pruebas con la copia aislada de LEVIAIR (bloque 3B.2). No está en la solución ni en la batería normal: necesitan la copia.
+     Se compilan con deploy/leviair-copy/Dockerfile. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="[10.0.16]" />
+    <PackageReference Include="xunit.v3" Version="[4.0.4]" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Las mismas ayudas que usan las pruebas normales. -->
+    <Compile Include="../Kerass.IntegrationTests/TestApi.cs;../Kerass.IntegrationTests/TestDatabase.cs;../Kerass.IntegrationTests/TestIncidents.cs" LinkBase="Shared" />
+    <ProjectReference Include="../Kerass.LeviairSimulator/Kerass.LeviairSimulator.csproj" />
+    <ProjectReference Include="../../src/Kerass.Admin/Kerass.Admin.csproj" />
+    <ProjectReference Include="../../src/Kerass.Api/Kerass.Api.csproj" />
+    <ProjectReference Include="../../src/Kerass.Storage/Kerass.Storage.csproj" />
+  </ItemGroup>
+</Project>

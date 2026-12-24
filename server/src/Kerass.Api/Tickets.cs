@@ -3,6 +3,9 @@ using Kerass.Itsm;
 using Kerass.Storage;
 using Npgsql;
 
+// Las pruebas con la copia de LEVIAIR usan TicketSender. Aquí y no en el proyecto: así no hay que restaurar los paquetes otra vez.
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Kerass.LeviairTests")]
+
 namespace Kerass.Api;
 
 // La plataforma de tickets, si hay alguna. Sin configuración, KERASS sigue las incidencias y no crea encargos (D-46).

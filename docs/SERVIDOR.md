@@ -183,7 +183,9 @@ Al guardar un informe nuevo, en la misma transacción:
 
 ## Tickets
 
-> Bloque 3B.1. Solo se ha probado con un simulador. **`compose.yaml` no incluye esta configuración**, así que el entorno del usuario no puede enviar nada. Activarla corresponde al bloque 3B.2, sin autorizar.
+> Bloque 3B.1, probado con un simulador y, en 3B.2, con una [copia aislada de LEVIAIR](PRUEBA-LEVIAIR.md). **`compose.yaml` no incluye esta configuración**, así que el entorno del usuario no puede enviar nada. Conectar con el LEVIAIR real corresponde al bloque 3B.3, sin autorizar.
+>
+> LEVIAIR crea estos tickets con prioridad **P3 (media)**, aunque el problema sea crítico: la cuenta de KERASS no puede elegirla. Se acepta de forma provisional.
 
 Una incidencia **crítica** crea un **encargo**: una fila que dice «falta crear este ticket». Se guarda junto con la incidencia, así que no se pierde si KERASS se apaga. Una tarea de la propia API revisa los encargos cada 10 segundos y los envía de uno en uno. Los informes no esperan a LEVIAIR: si está apagado, se siguen guardando.
 
@@ -222,7 +224,7 @@ Sin ninguna, hay incidencias pero no encargos. Con solo algunas, la API no arran
 
 ### El simulador
 
-`server/tests/Kerass.LeviairSimulator` imita las cuatro peticiones que usa KERASS: iniciar sesión, consultarla, buscar y crear. También provoca fallos: cortes, respuestas perdidas, lentas o ilegibles y sesiones caducadas. **Está escrito leyendo el código de LEVIAIR; no demuestra que el de verdad se comporte igual.** No forma parte de la imagen de la API.
+`server/tests/Kerass.LeviairSimulator` imita las cuatro peticiones que usa KERASS: iniciar sesión, consultarla, buscar y crear. También provoca fallos: cortes, respuestas perdidas, lentas o ilegibles y sesiones caducadas. Está escrito leyendo el código de LEVIAIR. En 3B.2, las mismas pruebas dieron el mismo resultado [con el simulador y con la copia](PRUEBA-LEVIAIR.md). No forma parte de la imagen de la API.
 
 ## HTTPS
 
@@ -856,7 +858,7 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - Los cupos están en memoria: reiniciar la API los pone a cero.
 - Un `report_id` en conflicto y los intentos de alta fallidos quedan en los registros técnicos, sin decir de qué equipo son, y no en la auditoría.
 - El último estado de cada equipo se guarda, pero ninguna orden lo muestra. Tampoco se señalan los relojes equivocados ni se muestran los informes.
-- **La integración solo se ha probado con el simulador.** Si LEVIAIR cambia o se comporta de otra forma, se verá en el bloque 3B.2.
+- **La integración no se ha probado con el LEVIAIR real,** sino con un simulador y con una [copia de su código](PRUEBA-LEVIAIR.md#limitaciones).
 - Si LEVIAIR terminase de crear un ticket más de 2 minutos después de cortarse la conexión, podría haber un duplicado. KERASS lo señala si encuentra varios con la misma referencia, pero no los borra.
 - Una incidencia no se cierra sola si el equipo deja de enviar informes, si desaparece el disco o si la regla no se reconoce. Se puede cerrar a mano.
 - La integración atiende a una sola organización.

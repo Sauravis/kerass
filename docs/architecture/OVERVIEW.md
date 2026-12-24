@@ -1,6 +1,6 @@
 # Arquitectura de KERASS: visión general
 
-> **Estado: diseño del sistema completo.** De todo lo descrito, solo están implementados **la primera versión del agente local (fase 1), el esqueleto del servicio central (entrega 1 de la fase 3A), el [contrato JSON Schema](../CONTRATO.md) (bloque 2A) y su [validador](../SERVIDOR.md#kerasscore-el-validador) (bloque 2B) la [base de datos](../SERVIDOR.md#base-de-datos) con aislamiento (entrega 3), y el [HTTPS](../SERVIDOR.md#https) de la API (bloque 4A), la [identidad de los equipos](../SERVIDOR.md#identidad-de-los-equipos) (bloque 4B) y el [alta con recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (bloque 4C) y las [incidencias con tickets](../SERVIDOR.md#incidencias) hacia un LEVIAIR simulado (bloque 3B.1)**. El agente se ha probado solo en Windows 10, con PowerShell 5.1 y 7.6.6; la validación en Windows 11 está aplazada (D-32). El servicio identifica equipos y guarda sus informes, **probado solo con datos ficticios**: ningún agente real lo usa todavía. Lo que existe se describe en la [guía del agente](../AGENTE-POWERSHELL.md) y en la [guía del servicio](../SERVIDOR.md). Están **aprobadas** las decisiones sobre el agente (D-03, D-04, D-17 a D-19, D-24 a D-28 y D-31 a D-33), los requisitos R-1 a R-7 y, para la fase 3, el monolito modular (D-01), .NET 10 (D-06), PostgreSQL 18 (D-07), Docker Compose (D-15) y D-34 a D-46. La compatibilidad básica de .NET 10 y PostgreSQL 18 está [comprobada en el equipo de desarrollo](PHASE-3.md#prueba-en-marcha-de-net-10-y-postgresql-18). El resto de la arquitectura es una **recomendación**. Las cifras son valores iniciales que habrá que ajustar con mediciones.
+> **Estado: diseño del sistema completo.** De todo lo descrito, solo están implementados **la primera versión del agente local (fase 1), el esqueleto del servicio central (entrega 1 de la fase 3A), el [contrato JSON Schema](../CONTRATO.md) (bloque 2A) y su [validador](../SERVIDOR.md#kerasscore-el-validador) (bloque 2B) la [base de datos](../SERVIDOR.md#base-de-datos) con aislamiento (entrega 3), y el [HTTPS](../SERVIDOR.md#https) de la API (bloque 4A), la [identidad de los equipos](../SERVIDOR.md#identidad-de-los-equipos) (bloque 4B) y el [alta con recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (bloque 4C) y las [incidencias con tickets](../SERVIDOR.md#incidencias) hacia un LEVIAIR simulado (bloque 3B.1) y hacia una [copia aislada](../PRUEBA-LEVIAIR.md) de su código (bloque 3B.2)**. El agente se ha probado solo en Windows 10, con PowerShell 5.1 y 7.6.6; la validación en Windows 11 está aplazada (D-32). El servicio identifica equipos y guarda sus informes, **probado solo con datos ficticios**: ningún agente real lo usa todavía. Lo que existe se describe en la [guía del agente](../AGENTE-POWERSHELL.md) y en la [guía del servicio](../SERVIDOR.md). Están **aprobadas** las decisiones sobre el agente (D-03, D-04, D-17 a D-19, D-24 a D-28 y D-31 a D-33), los requisitos R-1 a R-7 y, para la fase 3, el monolito modular (D-01), .NET 10 (D-06), PostgreSQL 18 (D-07), Docker Compose (D-15) y D-34 a D-47. La compatibilidad básica de .NET 10 y PostgreSQL 18 está [comprobada en el equipo de desarrollo](PHASE-3.md#prueba-en-marcha-de-net-10-y-postgresql-18). El resto de la arquitectura es una **recomendación**. Las cifras son valores iniciales que habrá que ajustar con mediciones.
 
 La referencia funcional es la [visión del proyecto](../VISION.md). Este documento explica cómo se organizaría el sistema. Los detalles están en:
 
@@ -415,14 +415,17 @@ flowchart LR
 - **Sin duplicados:** se envía una referencia propia y se guarda la relación entre incidencia y ticket. Si la plataforma no permite detectar repeticiones, un corte justo después de crear el ticket podría duplicarlo. Hay que comprobarlo en cada una.
 - **Independencia:** KERASS funciona completo sin ningún ITSM configurado.
 
-### LEVIAIR: pendiente de verificar
+### LEVIAIR: qué se ha verificado
 
-**No se ha comprobado que la API de LEVIAIR permita esta integración.** Su README describe una API con sesión mediante cookie y token CSRF, un esquema pensado para navegadores. El bloque 3B.1 se ha hecho [leyendo su código](DECISIONS.md#d-46-incidencias-y-envío-de-tickets) y con un simulador. Antes de conectar con el real, en 3B.2, hay que confirmar:
+Comprobado en 3B.2 con una [copia aislada](../PRUEBA-LEVIAIR.md) de su código, no con la instalación real:
 
-1. ¿Existe autenticación entre servicios (clave de API o cuenta técnica)?
-2. ¿Puede una cuenta técnica crear tickets, y con qué permisos mínimos?
-3. ¿Qué campos son obligatorios y cómo se corresponden categorías y prioridades?
-4. ¿Se puede guardar una referencia externa y buscar por ella?
+1. **Autenticación:** no hay claves de API. KERASS inicia sesión con una cuenta técnica, mediante cookie y token CSRF.
+2. **Permisos:** basta el rol `user`, que crea tickets y solo ve los suyos.
+3. **Campos:** tipo, título, descripción y categoría. La prioridad la decide LEVIAIR y siempre es P3.
+4. **Referencia:** no hay un campo propio; va en el título y se puede buscar.
+
+Sin verificar, porque KERASS todavía no lo necesita:
+
 5. ¿Se puede relacionar un equipo de KERASS con el inventario de LEVIAIR?
 6. ¿Cómo se conocen los cambios de estado: webhook o consulta periódica?
 

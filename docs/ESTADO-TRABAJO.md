@@ -1,17 +1,43 @@
 # Estado del trabajo
 
-> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado ese día tras la validación final. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
+> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado ese día al cerrar 3B.2. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
 
 ## En resumen
 
 - **Bloque 3B.1** (incidencias y envío de tickets): implementado y **validado con el simulador, aprobado y cerrado**.
-- **Git:** 3B.1 está en un commit local de `main`, posterior a `ba9704b`. Hay 6 commits locales sin publicar.
+- **Bloque 3B.2** (prueba con una copia aislada de LEVIAIR): **completado, probado y aprobado**. [Guía y resultados](PRUEBA-LEVIAIR.md).
+- **Bloque 3B.3** (conexión con el LEVIAIR real): **pendiente y sin autorizar.** La fase 3 no está terminada: también faltan 4D y las entregas siguientes de 3A.
+- **Git:** los seis commits de 4B, 4C y 3B.1 ya están publicados en `main`, hasta `e0acb1d`. 3B.2 está en un commit local posterior, sin publicar.
 - **La base real no ha cambiado:** sigue en la migración `0002`.
-- **LEVIAIR real nunca se ha conectado.** El único destino probado es un simulador.
+- **LEVIAIR real nunca se ha conectado.** Solo se han usado un simulador y una copia de su código.
 
 > **No ejecutar `docker compose up` con `deploy/compose.yaml`, ni arrancar `kerass-migrate-1`.** Aplicarían `0003` y `0004` a la base real. Antes hacen falta una copia de seguridad comprobada y autorización (D-44).
 
+## Bloque 3B.2
+
+| Comprobación | Resultado |
+|---|---|
+| Integración con la copia | 69 pruebas correctas de 69 |
+| Pruebas de siempre | 667 correctas de 667 |
+| Defectos introducidos a propósito | 10 detectados de 10 |
+| Base MySQL de la copia, con todas las ejecuciones | 129 tickets ficticios y 129 referencias distintas |
+| Recorrido final, con reinicios | 6 encargos, 6 tickets y 0 duplicados |
+
+**Limitaciones pendientes**
+
+- Los tickets críticos llegan a LEVIAIR como **P3 (media)**. Se acepta de forma provisional.
+- Se ha probado el código de un commit en modo desarrollo, no la instalación real, el correo ni la carga.
+- Para 3B.3 falta decidir cómo llegará KERASS al LEVIAIR real, su cuenta técnica y su categoría, y aplicar `0003` y `0004` a la base real con una copia de seguridad.
+
+**Recursos conservados.** Todo está detenido y nada se ha borrado. Eliminarlo necesita autorización:
+
+- 26 contenedores, 2 redes y 2 volúmenes, con el prefijo `kerass-leviair-copia`.
+- 3 imágenes: `kerass-api`, `kerass-leviair-proxy` y `kerass-leviair-tests`, con la etiqueta `3b2-prueba`.
+- La carpeta `%LOCALAPPDATA%\KERASS-leviair-copia`, con claves y certificados ficticios. No debe entrar en Git.
+
 ## Bloque 3B.1
+
+> Desde aquí, este documento es un historial de 3B.1. Sus contenedores e imágenes de prueba ya se borraron y sus commits están publicados. Para repetir un recorrido conviene usar los scripts de [3B.2](PRUEBA-LEVIAIR.md#cómo-ejecutarla).
 
 | Entrega | Contenido | Estado |
 |---|---|---|
@@ -23,7 +49,7 @@ El funcionamiento está en la [guía del servicio](SERVIDOR.md#incidencias) y la
 
 ## Archivos de 3B.1
 
-21 modificados y 20 nuevos, contando este documento. Están en un único commit local. No hay cambios en `agent/` ni en `contracts/`.
+21 modificados y 20 nuevos, contando este documento. Están en el commit `e0acb1d`, ya publicado. No hay cambios en `agent/` ni en `contracts/`.
 
 **Modificados**
 
@@ -181,9 +207,9 @@ Tarda unos 5 minutos: la reserva de un envío interrumpido caduca a los 2 minuto
 
 1. Base real y LEVIAIR: comprobados tras la validación, sin cambios.
 2. Revisión del usuario: hecha. Los [resultados](SERVIDOR.md#incidencias-y-tickets-bloque-3b1) están anotados.
-3. Pendiente, con autorización: publicar los commits, limpieza de los recursos `kerass-tests-*` y aplicación de `0003` y `0004` a la base real.
+3. Hecho después: publicación de los commits y limpieza de los recursos de 3B.1. Pendiente, con autorización: aplicación de `0003` y `0004` a la base real.
 
-**Sin autorizar:** los bloques 3B.2 y 4D, conectar con el LEVIAIR real, y hacer commits, push, etiquetas o releases.
+**Sin autorizar:** los bloques 3B.3 y 4D, conectar con el LEVIAIR real, y hacer commits, push, etiquetas o releases.
 
 ## Anexo: scripts del recorrido por HTTPS
 

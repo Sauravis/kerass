@@ -1,0 +1,8 @@
+<!-- Frontera entre KERASS y la copia de LEVIAIR (bloque 3B.2). Solo para pruebas: ninguna imagen definitiva lo incluye.
+     No está en la solución: solo lo compila deploy/leviair-copy/Dockerfile. -->
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <!-- Comparte con el simulador los nombres de los fallos: así las mismas pruebas sirven para los dos. -->
+    <ProjectReference Include="../Kerass.LeviairSimulator/Kerass.LeviairSimulator.csproj" />
+  </ItemGroup>
+</Project>
