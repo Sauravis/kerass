@@ -1,6 +1,6 @@
 # Prueba con una copia de LEVIAIR
 
-> Bloque 3B.2, probado y cerrado el 24 de diciembre de 2026 ([D-47](architecture/DECISIONS.md#d-47-prueba-con-una-copia-aislada-de-leviair)). **KERASS no se ha conectado al LEVIAIR real.** Esa conexión es el bloque [3B.3](INTEGRACION-LEVIAIR.md): solo está preparada su entrega 1, también contra esta copia.
+> Bloque 3B.2, probado y cerrado el 24 de diciembre de 2026 ([D-47](architecture/DECISIONS.md#d-47-prueba-con-una-copia-aislada-de-leviair)). **En esta prueba KERASS no se conectó al LEVIAIR real.** Eso se hizo después, en el bloque [3B.3](INTEGRACION-LEVIAIR.md).
 >
 > Los resultados son los de aquel día. Después, el límite por hora y las pausas cambiaron (D-48), y las pruebas y el recorrido se adaptaron.
 

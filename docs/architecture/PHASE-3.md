@@ -593,7 +593,7 @@ flowchart LR
 - **Aprenderás:** cuentas de servicio, tareas programadas, cortafuegos y redes virtuales.
 - **Criterios de aceptación:** el cliente del laboratorio informa durante 24 horas; una parada del servidor no pierde informes; el fallo de DNS interno llega al servidor; se documenta lo que no se haya probado.
 
-Con esto se cerraría el bloque 3A. Del 3B quedan las entregas 2 a 5 del 3B.3, la [conexión con el LEVIAIR real](../INTEGRACION-LEVIAIR.md). El 3B.2 ya ha verificado su API con una [copia aislada](../PRUEBA-LEVIAIR.md).
+Con esto se cerraría el bloque 3A. Del 3B están aprobados 3B.1, 3B.2 y 3B.3; la [conexión con el LEVIAIR real](../INTEGRACION-LEVIAIR.md) está desconectada y en pausa. El 3B.2 ya ha verificado su API con una [copia aislada](../PRUEBA-LEVIAIR.md).
 
 ## 13. Dependencias y riesgos
 

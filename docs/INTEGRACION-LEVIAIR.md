@@ -1,6 +1,6 @@
 # Conexión con LEVIAIR
 
-> **Entrega 1 de 5 del bloque 3B.3** ([D-48](architecture/DECISIONS.md#d-48-conexión-con-el-leviair-real)), implementada y probada el 24 de diciembre de 2026 **solo contra la [copia aislada](PRUEBA-LEVIAIR.md)**. No está activada: KERASS real sigue detenido, sin estas migraciones y sin conexión con el LEVIAIR real. Los pasos que tocan los entornos reales necesitan una autorización para cada entrega.
+> **Bloque 3B.3** ([D-48](architecture/DECISIONS.md#d-48-conexión-con-el-leviair-real)), ejecutado, aprobado y cerrado el 24 de diciembre de 2026. La conexión con el LEVIAIR real [se probó](#en-los-entornos-reales) con **un único ticket ficticio**. Después se desconectó: **KERASS está detenido, el envío en pausa y los dos sistemas separados.** Volver a conectarlos necesita autorización.
 
 ## Cómo se conectan
 
@@ -55,9 +55,9 @@ docker @c run --rm admin ticket release --organization <org> --ticket <id>   # A
 
 ## Instalación
 
-> **Sin autorizar.** Es el procedimiento previsto para las entregas 2 a 4, probado con la copia.
+> Los pasos 1 a 3 ya están hechos. Para **volver a conectar** bastan los pasos 4 a 7, con autorización. Los números de entrega son los de D-48.
 
-1. **Actualizar KERASS** (entrega 2): copia de seguridad comprobada, migraciones `0003` a `0005` e imágenes nuevas. Sin integración.
+1. **Actualizar KERASS** (entrega 2): copia de seguridad comprobada, migraciones `0003` a `0005` e imágenes nuevas, sin integración.
 2. **Preparar LEVIAIR** (entrega 3): una cuenta con rol `user` y la categoría «Monitorización». Las crea su administrador.
 3. **Guardar la cuenta.** Pide la contraseña sin mostrarla y la escribe en `deploy/.env`, que solo pueden leer el usuario actual, los administradores y el sistema:
 
@@ -73,16 +73,18 @@ docker @c run --rm admin ticket release --organization <org> --ticket <id>   # A
    ```
 
 6. **Comprobar** con `itsm-check`. El envío sigue en pausa.
-7. **Reanudar** (entrega 4), con un único ticket ficticio.
+7. **Reanudar** (entrega 4). La primera vez se hizo con un único ticket ficticio.
+
+Para **desconectar**: `itsm pause`, `docker network disconnect kerass-leviair-enlace leviair-nginx-1` y `docker @c stop`. Conviene no dejar el enlace puesto: si alguien borrase esa red con LEVIAIR parado, su nginx podría no arrancar.
 
 ### Configuración
 
 | Dato en `deploy/.env` | Contenido |
 |---|---|
 | `KERASS_ITSM_ORGANIZATION_ID` | Organización de KERASS que crea tickets |
-| `KERASS_ITSM_EMAIL` y `KERASS_ITSM_PASSWORD` | Cuenta técnica. La contraseña no admite comillas simples ni barras invertidas |
+| `KERASS_ITSM_EMAIL` y `KERASS_ITSM_PASSWORD` | Cuenta técnica. La contraseña no admite comillas simples ni barras invertidas. Mejor solo letras sin tilde y números |
 | `KERASS_ITSM_CATEGORY_ID` | Número de la categoría |
-| `KERASS_ITSM_MAX_PER_HOUR` | De 1 a 20; 2 si no se indica |
+| `KERASS_ITSM_MAX_PER_HOUR` | De 1 a 20; 2 si no se indica. En el entorno del usuario está en 1 desde la prueba |
 
 `Set-KerassItsm.ps1 -MaxPerHour <n>` cambia el límite, y con `-Remove` retira todos estos datos. Los cambios se aplican al recrear la API con `docker @c up -d`.
 
@@ -116,7 +118,34 @@ docker @c run --rm admin ticket release --organization <org> --ticket <id>   # A
 
 ## Resultados
 
-Del 24 de diciembre de 2026, con datos ficticios y sin tocar los entornos reales.
+Del 24 de diciembre de 2026, siempre con datos ficticios.
+
+### En los entornos reales
+
+Las entregas 2 a 5, sobre el KERASS del usuario y el LEVIAIR real, en el mismo equipo.
+
+| Entrega | Comprobación | Resultado |
+|---|---|---|
+| 2 | Copia de seguridad, restaurada en una base desechable | Estructura, permisos, cuentas y datos idénticos |
+| 2 | `0003`, `0004` y `0005`: ensayo y después base real | Correctas; los datos anteriores no cambian |
+| 2 | API nueva por HTTPS, también tras reiniciar | `live` y `ready` responden 200 |
+| 3 | El proxy alcanza nginx | Sí, y solo a él: ni MySQL, PHP, Node, Mailpit, Internet o la base de KERASS |
+| 3 | TLS y rutas | Se rechazan otro certificado, otro nombre y TLS 1.1; 14 rutas no permitidas reciben 404 |
+| 3 | `itsm check` | El primer intento fue rechazado (401). Con una contraseña nueva, correcto, con la categoría «Monitorización» |
+| 4 | Un ticket, tras aprobar su texto exacto | **INC-000011**, creado en un solo intento; el envío estuvo activo unos 9 segundos |
+| 4 | Otros dos informes con el mismo problema | Una sola incidencia y ningún encargo nuevo |
+| 4 | Respuesta perdida, **simulada** en una base desechable y con un proxy que no puede crear | Encuentra INC-000011 y no intenta crear otro |
+| 5 | Reinicio de la API | Sigue en pausa, sin peticiones a LEVIAIR |
+| 5 | Acceso del equipo ficticio | Retirado: su credencial se reconocía antes y ya no |
+| 5 | Desconexión y parada | El proxy deja de alcanzar LEVIAIR, que sigue funcionando sin haberse reiniciado |
+
+- **La causa del primer rechazo no se confirmó.** LEVIAIR responde igual ante cualquier credencial incorrecta. La contraseña rechazada tenía caracteres no ASCII y la nueva, no.
+- **Lo que queda en LEVIAIR:** la cuenta técnica, la categoría, el ticket INC-000011, en estado «nuevo», y los inicios de sesión en su auditoría.
+- **Lo que queda en KERASS:** 3 informes ficticios, 1 incidencia abierta, 1 encargo enviado y 14 entradas de auditoría.
+
+### Con la copia de LEVIAIR
+
+Entrega 1, sin tocar los entornos reales.
 
 | Comprobación | Resultado |
 |---|---|
@@ -144,7 +173,14 @@ Dos cambios respecto a 3B.1: el límite pasa de 20 a 2 tickets por hora, y al re
 
 ## Limitaciones
 
-- No se ha probado con la instalación real de LEVIAIR.
+- **Con el LEVIAIR real solo se ha creado un ticket.** El límite por hora, los cortes y las muertes del proceso solo se han probado con la copia, y la pérdida de respuesta se simuló cambiando una base desechable.
+- LEVIAIR funciona en modo desarrollo y en el mismo equipo. No se ha probado entre dos máquinas ni con carga.
+- **Ningún agente real envía informes:** el ticket salió de un informe ficticio enviado a mano.
+- **Rol de la cuenta:** `user`, confirmado por el usuario, que la creó. KERASS no lo comprueba.
+- **Correo de LEVIAIR:** sus contenedores `php` y `worker` están configurados para enviarlo a Mailpit, comprobado solo leyendo el 24 de diciembre de 2026. No se ha comprobado la entrega de ningún correo.
+- **INC-000011 queda abierto.** Si nadie lo atiende, incumplirá sus plazos y puede generar avisos.
+- **La incidencia ficticia sigue abierta en KERASS:** otro informe de ese equipo con el mismo problema no creará un ticket hasta cerrarla.
+- La contraseña de LEVIAIR está sin cifrar en `deploy/.env` y en la configuración del contenedor de la API, aunque esté detenido.
 - Con muchos encargos retenidos, autorizarlos uno a uno es lento. No hay una orden para todos, a propósito.
 - El proxy depende de que LEVIAIR conserve esas cinco rutas. Si cambian, responderá 404 y el envío fallará, sin crear nada.
 - Nada avisa de que el certificado va a caducar.

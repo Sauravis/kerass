@@ -1,10 +1,10 @@
 # Servicio central
 
-Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. [Da de alta equipos](#alta-de-un-equipo) y [recibe y guarda sus informes](#recepción-de-informes) en una [base de datos](#base-de-datos) que separa organizaciones y equipos. **Solo se ha probado con datos ficticios:** el agente todavía no se comunica con él, ni él con LEVIAIR.
+Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. [Da de alta equipos](#alta-de-un-equipo) y [recibe y guarda sus informes](#recepción-de-informes) en una [base de datos](#base-de-datos) que separa organizaciones y equipos. **Solo se ha probado con datos ficticios:** el agente todavía no se comunica con él.
 
-De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y sin aplicar al entorno del usuario. El 4D, el cambio en el agente, no está autorizado.
+De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3. El 4D, el cambio en el agente, no está autorizado.
 
-Del bloque 3B, la integración con LEVIAIR, está implementado el 3B.1: [incidencias](#incidencias) y [tickets](#tickets). Se ha probado con bases desechables y un **LEVIAIR simulado**, y está aprobado. La [conexión con el LEVIAIR real](INTEGRACION-LEVIAIR.md) está preparada y desactivada. **Nunca se ha conectado.**
+Del bloque 3B, la integración con LEVIAIR, está implementado el 3B.1: [incidencias](#incidencias) y [tickets](#tickets). Se ha probado con bases desechables y un **LEVIAIR simulado**, y está aprobado. La [conexión con el LEVIAIR real](INTEGRACION-LEVIAIR.md) se probó en 3B.3 con un único ticket ficticio y está **desconectada y en pausa**.
 
 Las reglas están en `Kerass.Core`, una biblioteca que [valida informes](#kerasscore-el-validador) según el [contrato](CONTRATO.md).
 
@@ -161,7 +161,7 @@ Un equipo averiado agota su cupo, no el de los demás. Los dos cupos comunes se 
 
 ## Incidencias
 
-> Bloque 3B.1, implementado y probado con datos ficticios ([D-46](architecture/DECISIONS.md#d-46-incidencias-y-envío-de-tickets)). No está aplicado al entorno del usuario.
+> Bloque 3B.1, implementado y probado con datos ficticios ([D-46](architecture/DECISIONS.md#d-46-incidencias-y-envío-de-tickets)). Aplicado al entorno del usuario en la entrega 2 de 3B.3.
 
 Un informe es una foto de un momento. Una **incidencia** es el problema que continúa entre una foto y otra: cien informes con el disco C: lleno son una sola incidencia. La identifican el equipo, la regla y el objeto, por ejemplo `disk.low_space` en `C:`.
 
@@ -183,7 +183,7 @@ Al guardar un informe nuevo, en la misma transacción:
 
 ## Tickets
 
-> Bloque 3B.1, probado con un simulador y, en 3B.2, con una [copia aislada de LEVIAIR](PRUEBA-LEVIAIR.md). **`compose.yaml` no incluye esta configuración**, así que el entorno del usuario no puede enviar nada. La [conexión con el LEVIAIR real](INTEGRACION-LEVIAIR.md) es el bloque 3B.3: su entrega 1 está preparada y probada con la copia, sin activar.
+> Bloque 3B.1, probado con un simulador y, en 3B.2, con una [copia aislada de LEVIAIR](PRUEBA-LEVIAIR.md). **`compose.yaml` no incluye esta configuración**, así que el entorno del usuario no puede enviar nada. La [conexión con el LEVIAIR real](INTEGRACION-LEVIAIR.md) es el bloque 3B.3: se probó con un único ticket ficticio y está desconectada y en pausa.
 >
 > LEVIAIR crea estos tickets con prioridad **P3 (media)**, aunque el problema sea crítico: la cuenta de KERASS no puede elegirla. Se acepta de forma provisional.
 
@@ -304,7 +304,7 @@ PostgreSQL 18 en un contenedor propio. Escriben en ella las rutas de alta e info
 
 Una **migración** es un cambio de estructura en un archivo numerado de `deploy/db/migrations/`. El servicio `migrate` aplica las que faltan, cada una entera o nada, y termina. Una migración aplicada no se modifica: se añade otra.
 
-> **`0003_incidents.sql` y `0004_tickets.sql` no están aplicadas en la base del usuario.** `docker compose up` las aplicaría. Antes hacen falta una [copia de seguridad](#copia-de-seguridad) comprobada y autorización (D-44).
+> **La base del usuario está al día, con `0001` a `0005`.** `docker compose up` aplicaría cualquier migración nueva. Antes hacen falta una [copia de seguridad](#copia-de-seguridad) comprobada y autorización (D-44).
 
 ### Aislamiento entre organizaciones y equipos
 
@@ -561,7 +561,7 @@ Los del contrato están en [su guía](CONTRATO.md#pruebas).
 
 ### Incidencias y tickets (bloque 3B.1)
 
-Obtenidos el 24 de diciembre de 2026, solo con datos ficticios, bases desechables y el simulador. **No se ha aplicado al entorno del usuario ni se ha conectado al LEVIAIR real.**
+Obtenidos el 24 de diciembre de 2026, solo con datos ficticios, bases desechables y el simulador. En aquel momento no se aplicó al entorno del usuario ni se conectó al LEVIAIR real; eso llegó en [3B.3](INTEGRACION-LEVIAIR.md#en-los-entornos-reales).
 
 | Comprobación | Resultado |
 |---|---|
@@ -587,7 +587,7 @@ La RAM libre del equipo no bajó de 5,6 GiB en la validación. Al compilar, con 
 
 ### Alta y recepción guardada (bloque 4C)
 
-Obtenidos el 24 de diciembre de 2026, solo con datos ficticios y bases desechables. **No se ha aplicado al entorno del usuario.** Aprobado. No añade ninguna migración.
+Obtenidos el 24 de diciembre de 2026, solo con datos ficticios y bases desechables. Aplicado al entorno del usuario más tarde, en la entrega 2 de 3B.3. Aprobado. No añade ninguna migración.
 
 | Comprobación | Resultado |
 |---|---|
@@ -868,7 +868,7 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - Los cupos están en memoria: reiniciar la API los pone a cero.
 - Un `report_id` en conflicto y los intentos de alta fallidos quedan en los registros técnicos, sin decir de qué equipo son, y no en la auditoría.
 - El último estado de cada equipo se guarda, pero ninguna orden lo muestra. Tampoco se señalan los relojes equivocados ni se muestran los informes.
-- **La integración no se ha probado con el LEVIAIR real,** sino con un simulador y con una [copia de su código](PRUEBA-LEVIAIR.md#limitaciones).
+- **Con el LEVIAIR real solo se ha creado un ticket ficticio.** Los fallos se han probado con un simulador y con una [copia de su código](PRUEBA-LEVIAIR.md#limitaciones). Ver las [limitaciones de la conexión](INTEGRACION-LEVIAIR.md#limitaciones).
 - Si LEVIAIR terminase de crear un ticket más de 2 minutos después de cortarse la conexión, podría haber un duplicado. KERASS lo señala si encuentra varios con la misma referencia, pero no los borra.
 - Una incidencia no se cierra sola si el equipo deja de enviar informes, si desaparece el disco o si la regla no se reconoce. Se puede cerrar a mano.
 - La integración atiende a una sola organización.

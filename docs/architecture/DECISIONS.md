@@ -8,7 +8,7 @@ Registro de decisiones de KERASS y referencia para resolver dudas: si otro docum
 | **Recomendada** | Propuesta razonada, **todavía sin aprobar** | Sección 3 |
 | **Pendiente** | Falta información o una elección | Sección 4 |
 
-Los números no cambian nunca, aunque cambie el estado. Si una decisión se sustituye, se conserva y se enlaza la nueva. Que una decisión esté aprobada no significa que esté implementada. **Solo están implementados la primera versión del agente PowerShell (fase 1), el [esqueleto del servicio central](../SERVIDOR.md) (entrega 1 de la fase 3A), el [contrato JSON Schema](../CONTRATO.md) (bloque 2A), su [validador en C#](../SERVIDOR.md#kerasscore-el-validador) (bloque 2B), la [base de datos](../SERVIDOR.md#base-de-datos) (entrega 3), la [administración de equipos](../SERVIDOR.md#herramienta-de-administración) (bloque 4B) y el [alta y la recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (bloque 4C) y las [incidencias](../SERVIDOR.md#incidencias) con envío de tickets a un LEVIAIR simulado (bloque 3B.1)**. El resto del servidor, el panel, la conexión con el LEVIAIR real, las reparaciones y la IA son diseño.
+Los números no cambian nunca, aunque cambie el estado. Si una decisión se sustituye, se conserva y se enlaza la nueva. Que una decisión esté aprobada no significa que esté implementada. **Solo están implementados la primera versión del agente PowerShell (fase 1), el [esqueleto del servicio central](../SERVIDOR.md) (entrega 1 de la fase 3A), el [contrato JSON Schema](../CONTRATO.md) (bloque 2A), su [validador en C#](../SERVIDOR.md#kerasscore-el-validador) (bloque 2B), la [base de datos](../SERVIDOR.md#base-de-datos) (entrega 3), la [administración de equipos](../SERVIDOR.md#herramienta-de-administración) (bloque 4B) y el [alta y la recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (bloque 4C) y las [incidencias](../SERVIDOR.md#incidencias) con envío de tickets (bloque 3B.1) y su [conexión con LEVIAIR](../INTEGRACION-LEVIAIR.md) (bloque 3B.3), probada con un único ticket ficticio y en pausa**. El resto del servidor, el panel, las reparaciones y la IA son diseño.
 
 ## 1. Decisiones aprobadas
 
@@ -481,7 +481,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Límites:** lo que se sabe de LEVIAIR sale de leer su código; no se ha probado su API. Una petición cortada que LEVIAIR termine muy tarde podría duplicar un ticket.
 
-**Situación:** 4C [implementado y probado](../SERVIDOR.md#alta-y-recepción-guardada-bloque-4c) en bases desechables, aprobado y sin aplicar al entorno del usuario. 3B.1, en [D-46](#d-46-incidencias-y-envío-de-tickets). Lo demás, sin implementar.
+**Situación:** 4C [implementado y probado](../SERVIDOR.md#alta-y-recepción-guardada-bloque-4c) en bases desechables, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3 (D-48). 3B.1, en [D-46](#d-46-incidencias-y-envío-de-tickets). Lo demás, sin implementar.
 
 ### D-46. Incidencias y envío de tickets
 
@@ -506,7 +506,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Pendiente para 3B.2** (resuelto en D-47 y D-48): cómo llega la API a LEVIAIR desde su contenedor, porque `127.0.0.1` es allí el propio contenedor; la cuenta técnica y la categoría; y probar con una copia desechable.
 
-**Situación:** [implementado](../SERVIDOR.md#incidencias-y-tickets-bloque-3b1) y validado con la imagen definitiva y el simulador, también matando la API durante un envío. Sin aplicar al entorno del usuario. **Bloque 3B.1 aprobado y cerrado** el 24 de diciembre de 2026.
+**Situación:** [implementado](../SERVIDOR.md#incidencias-y-tickets-bloque-3b1) y validado con la imagen definitiva y el simulador, también matando la API durante un envío. Aplicado al entorno del usuario en la entrega 2 de 3B.3 (D-48). **Bloque 3B.1 aprobado y cerrado** el 24 de diciembre de 2026.
 
 ### D-47. Prueba con una copia aislada de LEVIAIR
 
@@ -539,7 +539,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Entregas, cada una con su autorización:** 1, preparación con la copia; 2, actualizar KERASS real sin integración; 3, conexión en pausa, con la cuenta y la red de enlace; 4, activación controlada; 5, cierre.
 
-**Situación:** entrega 1 [implementada y probada](../INTEGRACION-LEVIAIR.md#resultados) contra la copia, y aprobada. Los entornos reales no se han tocado. Entregas 2 a 5, sin autorizar.
+**Situación el 24 de diciembre de 2026:** **bloque 3B.3 aprobado y cerrado**, con sus cinco entregas [ejecutadas](../INTEGRACION-LEVIAIR.md#en-los-entornos-reales). Se creó un único ticket ficticio, INC-000011, con el límite en 1 por hora. Al terminar se desconectó la red de enlace y se detuvo KERASS, con el envío en pausa. Volver a conectarlos o reanudar necesita autorización.
 
 ## 2. Requisitos técnicos aprobados
 
@@ -666,7 +666,8 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 |---|---|
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
-| Autorizar los bloques siguientes: entregas 2 a 5 de 3B.3 (D-48) y 4D (D-45) | Empezar cada uno |
+| Autorizar el bloque 4D (D-45) | Empezarlo |
+| Volver a conectar con LEVIAIR y reanudar el envío (D-48) | Cuando el agente envíe informes |
 | Elegir la dirección que usará el agente: `localhost` [tarda 2 segundos más](../SERVIDOR.md#localhost-o-127001) que `127.0.0.1` | Bloque 4D |
 | Decidir la cuenta de Windows del agente programado; determina quién puede leer la credencial (D-05, D-43) | Entrega 10 de la fase 3 |
 | Decidir un máximo de reintentos para un informe que siempre agote el plazo de validación (D-39) | Entrega 9 de la fase 3 |
