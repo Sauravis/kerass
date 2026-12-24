@@ -1,3 +1,4 @@
+using System.Security.Authentication;
 using Kerass.Api;
 using Kerass.Core;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -10,6 +11,7 @@ builder.WebHost.ConfigureKestrel(options =>
 {
     // No anunciar en cada respuesta qué servidor web se usa.
     options.AddServerHeader = false;
+    options.ConfigureHttpsDefaults(https => https.SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13);
     // Primera barrera de tamaño. La segunda está en RequestBody.
     options.Limits.MaxRequestBodySize = ReportLimits.MaxBytes;
     // Sin esto, bastaría con abrir conexiones y no terminar nunca de pedir nada: el cupo solo cuenta peticiones.

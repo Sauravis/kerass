@@ -2,6 +2,8 @@
 
 Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. Responde si está en marcha y, de forma provisional, [comprueba informes ficticios](#recepción-de-informes-provisional). Tiene una [base de datos](#base-de-datos) que separa organizaciones y equipos, pero **la API todavía no guarda los informes que recibe**: antes tiene que saber identificar a los agentes. Tampoco se comunica con LEVIAIR.
 
+De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, está validado y cerrado el bloque 4A: la API [solo atiende HTTPS](#https). El alta y las credenciales no están implementadas.
+
 Las reglas están en `Kerass.Core`, una biblioteca que [valida informes](#kerasscore-el-validador) según el [contrato](CONTRATO.md).
 
 Es un entorno de desarrollo local, no una instalación de producción.
@@ -27,12 +29,15 @@ docker compose -f deploy/compose.yaml --profile test rm -sf tests-db tests-migra
 # Arrancar la base de datos, aplicar las migraciones y arrancar el servicio
 docker compose -f deploy/compose.yaml up -d --build
 
+# Solo la primera vez: ver el certificado y confiar en él (más abajo, en "Confianza en Windows")
+powershell -ExecutionPolicy Bypass -File .\deploy\Set-KerassCertificate.ps1
+
 # Comprobar que está en marcha y que puede trabajar
-curl.exe -i http://127.0.0.1:5080/health/live
-curl.exe -i http://127.0.0.1:5080/health/ready
+curl.exe -i https://localhost:5443/health/live
+curl.exe -i https://localhost:5443/health/ready
 
 # Comprobar un informe de ejemplo
-curl.exe -i -H "Content-Type: application/json" --data-binary "@contracts/examples/report-ok.json" http://127.0.0.1:5080/api/v1/agent/reports/validate
+curl.exe -i -H "Content-Type: application/json" --data-binary "@contracts/examples/report-ok.json" https://localhost:5443/api/v1/agent/reports/validate
 
 # Ver sus registros
 docker compose -f deploy/compose.yaml logs api
@@ -104,6 +109,58 @@ La primera vez se descargan las imágenes y los paquetes. Las pruebas terminan c
 - **Registros.** Una línea por petición con resultado, bytes leídos y duración. De un error 500 se añaden el tipo de excepción y el método donde ocurrió, nunca el mensaje, que podría citar el informe.
 - **Arranque.** El esquema se carga una vez, al empezar. Si no se puede cargar, el servicio no arranca.
 
+## HTTPS
+
+> Bloque 4A, implementado el 24 de diciembre de 2026 ([D-43](architecture/DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos)). **La API solo atiende HTTPS**, en `https://localhost:5443`. No hay puerto HTTP ni redirección: una redirección llegaría cuando la credencial ya se hubiera enviado sin cifrar. Un usuario de Windows que no confíe en el certificado no puede conectar.
+
+**Qué hace un certificado.** Demuestra al cliente que habla con el servidor correcto. Este es *autofirmado*: ninguna entidad conocida lo respalda, así que cada equipo decide si confía en él. No hay que saltarse el error con opciones como `-k`: con ellas, cualquiera podría hacerse pasar por el servidor.
+
+El servicio `certificate` lo crea al arrancar, si no existe, con `dotnet dev-certs` y sin red. La clave privada solo está en el volumen `kerass_certificates`; la API lo monta en solo lectura. Si falta el certificado, la API no arranca.
+
+| Característica | Valor comprobado |
+|---|---|
+| Uso | Solo autenticación de servidor |
+| ¿Autoridad certificadora? | **No**: no puede firmar otros certificados |
+| Nombres | `localhost`, `127.0.0.1`, `::1` y los de desarrollo que añade .NET: `*.dev.localhost`, `*.dev.internal`, `host.docker.internal` y `host.containers.internal` |
+| Validez | Un año: del 24 de diciembre de 2026 al 24 de diciembre de 2027. **No se renueva solo** |
+| Clave y firma | RSA de 2.048 bits, SHA-256 |
+
+### Confianza en Windows
+
+> Instalada el 24 de diciembre de 2026 en el equipo de desarrollo, solo para el usuario actual. Si se crea otro certificado, hay que retirar este y confiar en el nuevo.
+
+```powershell
+# Ver el certificado y sus huellas, sin cambiar nada
+powershell -ExecutionPolicy Bypass -File .\deploy\Set-KerassCertificate.ps1
+
+# Confiar en él. Requiere la huella SHA-256 completa
+powershell -ExecutionPolicy Bypass -File .\deploy\Set-KerassCertificate.ps1 -Action Install -Sha256 HUELLA
+
+# Dejar de confiar
+powershell -ExecutionPolicy Bypass -File .\deploy\Set-KerassCertificate.ps1 -Action Remove -Sha256 HUELLA
+```
+
+- **Dónde:** solo en `Cert:\CurrentUser\Root`, las raíces de confianza del usuario actual. No necesita administrador.
+- **Qué:** solo la parte pública. El script se niega si el certificado es una autoridad, incluye la clave privada, no está vigente o contiene un nombre no previsto.
+- **Retirada:** solo el certificado con esa huella. No necesita Docker, así que funciona aunque se borre KERASS. Conviene anotar la huella.
+- **Si el script no estuviera disponible:** abrir `certmgr.msc`, entrar en *Entidades de certificación raíz de confianza*, *Certificados*, y eliminar `localhost` tras comprobar su huella.
+
+### `localhost` o `127.0.0.1`
+
+**En este equipo, la primera conexión a `localhost` tarda unos 2 segundos más.** No es HTTPS: ocurre igual con HTTP.
+
+`localhost` tiene dos direcciones: `::1` (IPv6) y `127.0.0.1` (IPv4). Windows prueba primero la IPv6, donde KERASS no escucha a propósito, e insiste unos 2 segundos antes de rendirse. Después usa la IPv4, que responde en milisegundos. IPv6 no está averiado: un puerto IPv4 sin servicio tarda lo mismo.
+
+| Medición, el 24 de diciembre de 2026 | `localhost` | `127.0.0.1` |
+|---|---|---|
+| PowerShell 5.1, un proceso por petición | 2,14 a 2,16 s | 0,10 a 0,12 s |
+| `curl.exe` | 0,24 a 0,25 s | 0,01 a 0,02 s |
+| PowerShell 5.1, siguientes peticiones del mismo proceso | 4 a 8 ms | 4 ms |
+
+`curl.exe` pierde menos porque prueba la segunda dirección sin esperar a que falle la primera.
+
+**Afectará al agente,** porque cada ejecución es un proceso nuevo. La solución más sencilla es que use `https://127.0.0.1:5443`, que el certificado también cubre. Se decidirá en el bloque 4D; no se ha cambiado nada.
+
 ## Base de datos
 
 > Entrega 3, completada y aprobada el 24 de diciembre de 2026. Decisiones en [D-42](architecture/DECISIONS.md#d-42-base-de-datos-y-aislamiento).
@@ -170,7 +227,7 @@ Para distinguir los dos últimos se guarda una **huella** SHA-256 de los bytes r
 
 ```mermaid
 flowchart LR
-    W["Windows<br/>127.0.0.1:5080"] --> A["Contenedor api<br/>puerto 8080"]
+    W["Windows<br/>127.0.0.1:5443"] -->|"HTTPS"| A["Contenedor api<br/>puerto 8443"]
     C --> B[("Contenedor db<br/>sin puerto")]
     M["Contenedor migrate"] --> B
     T["Contenedor tests<br/>red interna"] -.->|"API en memoria"| C["Kerass.Api"]
@@ -201,6 +258,8 @@ flowchart LR
 | `server/Dockerfile` | Cómo se crean las imágenes |
 | `server/.dockerignore` | Qué no se copia a ellas |
 | `deploy/compose.yaml` | Cómo se ejecutan los contenedores |
+| `server/create-certificate.sh` | Creación del [certificado de desarrollo](#https) |
+| `deploy/Set-KerassCertificate.ps1` | [Confianza de Windows](#confianza-en-windows) en el certificado |
 | `deploy/New-KerassEnv.ps1` y `.env.example` | Contraseñas locales |
 | `deploy/db/init/` | Creación de las cuentas y de la base, una sola vez |
 | `deploy/db/migrate.sh` y `migrations/` | Migraciones |
@@ -279,11 +338,33 @@ El servicio usa un único paquete externo, `Npgsql`; `Kerass.Core` sigue sin nin
 
 La base de datos tiene las mismas medidas y, además, **ningún puerto publicado**: está en una red interna, sin salida a Internet, que solo comparte con la API y `migrate`. Sus registros omiten las filas, las órdenes y los valores que causan un error, porque podrían contener datos de un informe.
 
-Todavía **no hay HTTPS** ni autenticación. Es aceptable porque solo responde a este equipo y solo se usan datos ficticios. La ruta de salud se reservará a la red interna cuando exista el proxy, en la entrega 7.
+Las conexiones usan solo [HTTPS](#https), pero todavía **no hay autenticación**. Es aceptable porque solo responde a este equipo y solo se usan datos ficticios. Las rutas de salud no exigen identificarse.
 
 ## Resultados
 
 Los del contrato están en [su guía](CONTRATO.md#pruebas).
+
+### HTTPS (bloque 4A)
+
+Obtenidos el 24 de diciembre de 2026.
+
+| Comprobación | Resultado |
+|---|---|
+| Pruebas automáticas | 403 de 403, sin omisiones: las 396 anteriores y 7 nuevas |
+| `curl.exe` y PowerShell 5.1, sin confiar en el certificado | Rechazan la conexión |
+| `curl.exe` confiando en él solo para esa orden (`--cacert`) | 200, con la verificación activa |
+| Script de confianza: requisitos, huellas y retirada selectiva, en un almacén en memoria | 27 de 27 |
+| Instalación en `CurrentUser\Root` | Se añadió un solo certificado, el indicado. `LocalMachine` no cambió |
+| PowerShell 5.1 y `curl.exe`, después de instalarlo | 200, sin ignorar errores |
+| Chrome, después de instalarlo | `Healthy`, sin advertencias. Prueba hecha por el usuario |
+| HTTP en el 5080, después de retirarlo | Conexión rechazada: nadie escucha |
+| HTTP enviado al 5443 | Sin respuesta |
+| Acceso por las demás direcciones del equipo | No conecta |
+| Clave privada | Solo en el volumen; no está en las imágenes, los registros ni el repositorio |
+| Recrear el contenedor | Conserva el certificado |
+| Entorno completo desde parado, con `up -d --build` | Certificado conservado, migración «ya aplicada», y `live` y `ready` con 200 por HTTPS |
+
+Tras retirar HTTP se repitieron las 403 pruebas y las de PowerShell 5.1, `curl.exe` y Chrome. La retirada del certificado en el almacén real no se ha probado. Con la base de datos apagada, `ready` respondió 503, como corresponde. PowerShell 7 no se ha probado porque no está instalado en este equipo.
 
 ### Base de datos (entrega 3)
 
@@ -371,10 +452,10 @@ El último resultado confirma lo que ya aceptaba D-39: sin autenticación, cualq
 **Hecha el 24 de diciembre de 2026: el móvil no pudo acceder, como se esperaba.** Los pasos se conservan para repetirla si cambia la configuración de red. Comprueba que otro dispositivo de la misma red no puede entrar. No hay que abrir puertos ni cambiar el cortafuegos.
 
 1. Arrancar el servicio: `docker compose -f deploy/compose.yaml up -d --build api`.
-2. En este equipo, abrir `http://127.0.0.1:5080/health/live`. Debe mostrar `Healthy`.
+2. En este equipo, abrir `https://localhost:5443/health/live`. Debe mostrar `Healthy`.
 3. Averiguar la dirección IPv4 de este equipo con `ipconfig`, en el adaptador conectado al router.
 4. Conectar el móvil a esa misma red por wifi, con los datos móviles y la VPN desactivados.
-5. En el navegador del móvil, abrir `http://DIRECCIÓN:5080/health/live`. **Lo correcto es que no cargue.** Si aparece `Healthy`, u otra respuesta del servicio, el puerto está expuesto.
+5. En el navegador del móvil, abrir `https://DIRECCIÓN:5443/health/live`. **Lo correcto es que no cargue.** Si aparece un aviso de certificado, `Healthy` u otra respuesta del servicio, el puerto está expuesto. La prueba de esa fecha se hizo con el puerto HTTP que había entonces; con el 5443 no se ha repetido.
 6. Detener el servicio: `docker compose -f deploy/compose.yaml --profile test down`.
 
 Que no cargue no indica si lo impide Docker, el cortafuegos o el propio router. No hay que anotar la dirección en el repositorio.

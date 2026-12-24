@@ -327,6 +327,48 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Límite:** RLS protege de errores del programa, no de una API completamente controlada por un atacante.
 - **Situación:** [implementada y probada](../SERVIDOR.md#base-de-datos-entrega-3), con 396 pruebas correctas de 396. Entrega 3 completada y aprobada el 24 de diciembre de 2026, con [limitaciones pendientes](../SERVIDOR.md#limitaciones).
 
+### D-43. Identidad y credenciales de los equipos
+
+*Aprobada el 24 de diciembre de 2026, para la entrega 4.*
+
+**Alta y credenciales**
+
+- **Alta manual:** una herramienta de consola, ejecutada en el servidor, emite un código para cada equipo.
+- **Código:** 256 bits aleatorios, un solo uso y 15 minutos. Vinculado a una organización **y a una ficha de equipo**. Se consume de forma atómica.
+- **Identidad:** el `installation_id` aleatorio que ya crea el agente. Nunca nombre del equipo, usuario, IP, MAC ni número de serie.
+- **Credencial:** individual, de 256 bits, sin caducidad automática. Una activa por equipo como máximo. Aprueba para la fase 3 la recomendación D-11; el paso a mTLS sigue pendiente.
+- **Servidor:** guarda solo hashes SHA-256. La organización y el equipo salen del código o de la credencial, nunca de lo que diga el agente.
+- **Verificación:** en cada petición y sin caché, así que revocar tiene efecto inmediato. Toda ruta exige credencial salvo salud y alta; también la provisional de D-39.
+- **Renovación:** una nueva alta sobre la misma ficha, que revoca la credencial anterior en la misma transacción. Sin renovación automática.
+- **Reinstalación:** conserva la ficha y el historial. **Nunca se crea una ficha nueva automáticamente.**
+
+**Permisos**
+
+- **API:** solo puede ejecutar dos funciones de PostgreSQL, una para el alta y otra para autenticar. No accede a las tablas de códigos y credenciales.
+- **Administración:** usa `kerass_admin`. Emite códigos y revoca, pero no crea credenciales ni lee hashes. Puede listar todas las organizaciones, **solo con identificador, nombre y fecha**. Amplía lo que D-42 permitía a esa cuenta.
+
+**Comunicaciones**
+
+- **HTTPS adelantado** de la entrega 7 a la 4, atendido **directamente por la API, sin Caddy**. Con un proxy, la credencial viajaría sin cifrar entre él y la API.
+- **Sin HTTP ni redirección** al terminar el bloque 4A. Antes de retirar HTTP hay que comprobar HTTPS y la confianza en el certificado.
+- **Certificado de desarrollo:** se confiará en él solo para el usuario actual de Windows, con autorización previa cuando llegue ese paso.
+- **Alcance:** la API sigue solo en `127.0.0.1`. La primera prueba de integración del agente será en el Windows anfitrión. No se abrirá a la red para probar desde una máquina virtual.
+
+**Agente**
+
+- **Cambio autorizado:** en el bloque 4D, exclusivamente el alta y el almacenamiento protegido de la credencial. **Sin envío de informes.**
+- **Protección:** DPAPI ligado a la cuenta que ejecuta el agente, y permisos restringidos en el archivo. Sin necesidad de ser administrador.
+
+**Por qué:** un código por equipo evita una clave común, cuya filtración comprometería a todos. Las dos funciones impiden que una API comprometida cree credenciales sin un código válido.
+
+**Alternativas descartadas:** Caddy, que deja un tramo sin cifrar y añade una pieza; DPAPI de ámbito de máquina, que cualquier usuario del equipo podría descifrar; renovación automática, que exige estados intermedios sin necesidad actual.
+
+**Límites:** una credencial robada sirve desde otro equipo hasta revocarla. Si el agente pasa a otra cuenta de Windows, habrá que darlo de alta de nuevo. Quien puede usar Docker en el servidor controla KERASS.
+
+**Orden:** 4A, HTTPS; 4B, base de datos y herramienta administrativa; 4C, alta y autenticación; 4D, agente. Cada bloque necesita su propia autorización.
+
+**Situación:** diseño aprobado. Bloque 4A validado y cerrado: la API solo atiende HTTPS. [Está verificado en PowerShell 5.1, `curl.exe` y Chrome](../SERVIDOR.md#https), con el certificado instalado solo para el usuario actual. Lo demás, sin implementar.
+
 ## 2. Requisitos técnicos aprobados
 
 El **qué** está aprobado; el **cómo** es una recomendación que puede ajustarse.
@@ -374,6 +416,8 @@ El **qué** está aprobado; el **cómo** es una recomendación que puede ajustar
 - **Consecuencia:** más trabajo en la fase 4 y ninguna reparación desatendida.
 
 #### D-11. Credencial por agente y evolución a mTLS
+
+> El secreto individual está aprobado en [D-43](#d-43-identidad-y-credenciales-de-los-equipos). El paso a mTLS sigue siendo una recomendación.
 
 - **Recomendación:** secreto individual al crear el servicio central (fase 3) y certificados antes de la fase 4 o de un uso real.
 - **Alternativas:** clave compartida, que compromete todo si se filtra; mTLS desde el primer día, que añade gestión de certificados antes de tener algo que proteger.
@@ -442,7 +486,7 @@ Resueltas. Se conserva el resumen como historial:
 
 ### Panel y alcance del servicio central
 
-El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-42; el resto se decidirá antes de la entrega correspondiente.
+El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-43; el resto se decidirá antes de la entrega correspondiente.
 
 ### Para fases posteriores
 
@@ -450,12 +494,14 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 |---|---|
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
-| Autorizar la entrega 4, identidad de los equipos | Empezar a implementarla |
+| Autorizar cada bloque restante de la entrega 4: 4B, 4C y 4D (D-43) | Empezar cada uno |
+| Elegir la dirección que usará el agente: `localhost` [tarda 2 segundos más](../SERVIDOR.md#localhost-o-127001) que `127.0.0.1` | Bloque 4D |
+| Decidir la cuenta de Windows del agente programado; determina quién puede leer la credencial (D-05, D-43) | Entrega 10 de la fase 3 |
 | Averiguar por qué se reinicia el worker de LEVIAIR. Observado el 24 de diciembre de 2026: 4 reinicios en unas 3 horas, sin falta de memoria en el contenedor. **Causa sin confirmar.** Es una incidencia independiente de KERASS; no se ha investigado ni modificado nada | Sin fecha; requiere autorización |
 | Decidir un máximo de reintentos para un informe que siempre agote el plazo de validación (D-39) | Entrega 9 de la fase 3 |
 | Autorizar las [mejoras pendientes del contrato](../CONTRATO.md#mejoras-pendientes); una exige modificar el agente | Sin fecha |
-| Probar HTTPS con Caddy | Entrega 7 de la fase 3 |
-| Revisar el resto del diseño del servicio central ([decisiones P-11 y P-14 a P-18](PHASE-3.md#14-decisiones)) | La entrega que se indica en cada una |
+| Certificado con el nombre del servidor para el laboratorio y, si hiciera falta, un proxy como Caddy | Entrega 10 de la fase 3 |
+| Revisar el resto del diseño del servicio central ([decisiones P-15 a P-18](PHASE-3.md#14-decisiones)) | La entrega que se indica en cada una |
 | Asignar fase al panel | Sin fecha |
 | Verificar la API de LEVIAIR ([lista](OVERVIEW.md#leviair-pendiente-de-verificar)) | Bloque 3B |
 | Retención de incidencias y auditoría | Fase 3 |

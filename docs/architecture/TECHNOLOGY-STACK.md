@@ -14,7 +14,7 @@
 | Base de datos | PostgreSQL 18 | **Aprobado**; compatibilidad básica comprobada, sin usar todavía | MySQL 8.4 |
 | Cola de trabajos | Tabla en PostgreSQL | Recomendado, solo si hace falta (D-01) | RabbitMQ o Redis |
 | Panel | React, TypeScript y Vite | Recomendado | Blazor |
-| Proxy y TLS | Caddy | Recomendado | Nginx |
+| Proxy y TLS | Ninguno en desarrollo: HTTPS directo en la API | **Aprobado** (D-43); [en uso](../SERVIDOR.md#https) | Caddy, Nginx |
 | Entorno local | Docker Compose, con el agente fuera de Docker | **Aprobado**; en uso para la API y sus pruebas | Todo instalado en Windows |
 
 Criterios usados, por orden: seguridad, adecuación al problema, valor de aprendizaje según la visión, facilidad de mantenimiento por una persona y consumo de recursos.
@@ -124,13 +124,12 @@ flowchart TB
         NAV["Navegador"]
     end
     subgraph DOC["Docker Compose"]
-        PX["Caddy"] --> API["API"]
-        API --> DB[("PostgreSQL")]
+        API["API"] --> DB[("PostgreSQL")]
         WK["Worker"] --> DB
     end
-    AG --> PX
-    SIM --> PX
-    NAV --> PX
+    AG --> API
+    SIM --> API
+    NAV --> API
 ```
 
 El agente se ejecuta en Windows porque dentro de un contenedor describiría el contenedor, no el equipo.
@@ -140,9 +139,8 @@ El agente se ejecuta en Windows porque dentro de un contenedor describiría el c
 | PostgreSQL | 512 MB |
 | API | 512 MB |
 | Worker | 256 MB |
-| Caddy | 64 MB |
 | Servidor de desarrollo de Vite | 512 MB |
-| **Total** | **Unos 1,9 GB**, más Docker/WSL |
+| **Total** | **Unos 1,8 GB**, más Docker/WSL |
 
 Son estimaciones que habrá que medir con el servicio completo. El esqueleto de la API, que casi no hace nada, usa 21,5 MB en reposo, con un límite de 256 MB. El bloque 3A no incluye el worker ni el panel. En disco, reservar unos 10 GB para imágenes, SDK y datos sería prudente.
 
@@ -204,7 +202,7 @@ kerass/
 ├── server/      API, worker y módulos
 ├── web/         Panel
 ├── contracts/   OpenAPI, JSON Schema e informes de ejemplo
-├── deploy/      Docker Compose y proxy
+├── deploy/      Docker Compose, certificado y base de datos
 └── docs/
 ```
 
@@ -216,6 +214,5 @@ La compatibilidad básica de .NET 10 y PostgreSQL 18 ya está comprobada: compil
 - **.NET 10 en Windows 10 22H2:** la [lista oficial](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md) no incluye la edición Pro. No afecta al servidor en contenedores; habrá que tenerlo en cuenta para el agente de la fase 4.
 - **PostgreSQL 18:** carga estimada, aislamiento entre organizaciones y control de duplicados, con datos simulados.
 - **Docker Compose:** arrancar juntos la API, PostgreSQL y el proxy. Solo se ha probado con la API y sus pruebas.
-- **Caddy:** HTTPS en este equipo.
 - **Windows 11:** comportamiento del agente, cuando haya hardware compatible (D-32).
 - **Consumo real** de la pila una vez exista.

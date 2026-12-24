@@ -46,14 +46,24 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      certificate:
+        condition: service_completed_successfully
     environment:
+      # Solo HTTPS. El valor vacío anula el puerto HTTP que trae la imagen de .NET.
+      # Si falta el certificado, la API no arranca.
+      ASPNETCORE_HTTP_PORTS: ""
+      ASPNETCORE_HTTPS_PORTS: "8443"
+      Kestrel__Certificates__Default__Path: /certificates/kerass.pem
+      Kestrel__Certificates__Default__KeyPath: /certificates/kerass.key
       ConnectionStrings__Kerass: "Host=db;Database=kerass;Username=kerass_api;Password=${KERASS_DB_API_PASSWORD:-};Maximum Pool Size=10;Timeout=2;Command Timeout=5;GSS Encryption Mode=Disable"
     networks:
       - default
       - data
     ports:
-      # Solo accesible desde este equipo. Puerto 5080 fuera, 8080 dentro del contenedor.
-      - "127.0.0.1:5080:8080"
+      # Solo accesible desde este equipo. Puerto 5443 fuera, 8443 dentro del contenedor.
+      - "127.0.0.1:5443:8443"
+    volumes:
+      - certificates:/certificates:ro
     restart: "no"          # No arranca sola al abrir Docker Desktop.
     read_only: true        # El programa no puede modificar su propio contenedor.
     tmpfs:
@@ -71,6 +81,32 @@ services:
       options:
         max-size: "5m"
         max-file: "2"
+
+  # Crea el certificado de desarrollo si no existe, y termina. Sin red.
+  certificate:
+    image: kerass-certificate:dev
+    build:
+      context: ../server
+      target: certificate
+    network_mode: none
+    restart: "no"
+    read_only: true
+    environment:
+      HOME: /tmp
+      DOTNET_CLI_HOME: /tmp
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    tmpfs:
+      - /tmp
+    volumes:
+      - certificates:/certificates
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 100
 
   # Sin puerto publicado: solo la alcanzan los contenedores de la red "data".
   db:
@@ -175,3 +211,5 @@ networks:
 
 volumes:
   database:
+  # Contiene la clave privada del certificado de desarrollo.
+  certificates:

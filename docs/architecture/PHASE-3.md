@@ -1,6 +1,6 @@
 # Fase 3: servicio central. Propuesta de diseño y hoja de trabajo
 
-> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una [ruta provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida un informe y no lo guarda (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento, todavía sin conectar a la ruta HTTP (D-42). El resto no está implementado. **3A está en progreso**; **3B está pendiente**, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente local existe, pero todavía no envía informes al servicio. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
+> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una [ruta provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida un informe y no lo guarda (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento, todavía sin conectar a la ruta HTTP (D-42). **De la entrega 4, el bloque 4A está validado y cerrado:** la API [solo atiende HTTPS](../SERVIDOR.md#https) (D-43). El resto no está implementado. **3A está en progreso**; **3B está pendiente**, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente local existe, pero todavía no envía informes al servicio. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
 
 ## 1. Qué vamos a construir
 
@@ -39,10 +39,9 @@ Las tecnologías están aprobadas: ASP.NET Core con .NET 10 (D-06), PostgreSQL 1
 
 ```mermaid
 flowchart LR
-    AG["Agente Windows"] -->|"HTTPS"| PX
+    AG["Agente Windows"] -->|"HTTPS"| API
     subgraph DOC["Docker Compose"]
-        PX["Caddy<br/>TLS"] -->|"HTTP interno"| API["API<br/>ASP.NET Core"]
-        API --> DB[("PostgreSQL 18")]
+        API["API<br/>ASP.NET Core"] --> DB[("PostgreSQL 18")]
         ADM["Herramienta de<br/>administracion"] --> DB
     end
     PER["Administrador"] -->|"consola local"| ADM
@@ -50,8 +49,7 @@ flowchart LR
 
 | Pieza | Qué hace | Por qué existe |
 |---|---|---|
-| **Caddy** | Recibe la conexión cifrada y la pasa a la API | Es un *proxy inverso*: la única puerta de entrada. La API no gestiona certificados |
-| **API** | Identifica al agente, valida el informe y lo guarda | Es el corazón del servicio |
+| **API** | Atiende HTTPS directamente, identifica al agente, valida el informe y lo guarda | Es el corazón del servicio |
 | **PostgreSQL** | Guarda equipos, credenciales e informes | Ofrece transacciones y claves únicas, la base del control de duplicados |
 | **Herramienta de administración** | Programa de consola: dar de alta equipos, revocarlos, consultar y limpiar | Evita crear una API de administración con usuarios y contraseñas antes de tener panel |
 
@@ -121,6 +119,8 @@ Los errores usan el formato estándar *Problem Details* (RFC 9457), con un códi
 ASP.NET Core puede generar la descripción **OpenAPI** de estas rutas: un documento que explica la API a personas y herramientas. Se guardaría una copia en `contracts/`.
 
 ## 4. Identidad y autenticación
+
+> Aprobada, con cambios, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos): el código de alta dura **15 minutos**, y no una hora; la credencial se busca directamente por su hash, sin identificador público ni comparación aparte. Si este apartado dice otra cosa, prevalece D-43. No está implementada.
 
 Dos ideas distintas: **identificar** es decir quién eres; **autenticar** es demostrarlo.
 
@@ -297,19 +297,21 @@ SECURITY.md exige, [antes de recibir informes](SECURITY.md#10-controles-mínimos
 
 ### Comunicaciones
 
-TLS cifra la conexión y demuestra al agente que habla con el servidor correcto. En desarrollo, Caddy puede crear una [autoridad certificadora local](https://caddyserver.com/docs/running).
+> Aprobado en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) e implementado en el bloque 4A: **la API atiende HTTPS directamente**, con un certificado de desarrollo, y se publica solo en `127.0.0.1`.
+
+TLS cifra la conexión y demuestra al agente que habla con el servidor correcto. En desarrollo se usa un certificado propio, que [se crea al arrancar](../SERVIDOR.md#https).
 
 - El agente validará siempre el certificado. No habrá una opción para ignorarlo.
 - Usará TLS 1.2 o superior y solo direcciones `https://`. No seguirá redirecciones, para no entregar la credencial a otro sitio.
-- Un puerto publicado solo en `127.0.0.1`, distinto de los de LEVIAIR (8080, 8025 y 3307). PostgreSQL y la API no se publican.
+- Un puerto publicado solo en `127.0.0.1`, distinto de los de LEVIAIR (8080, 8025 y 3307). Es el 5443 de la API; PostgreSQL no se publica.
 
-**Riesgo que hay que conocer:** para que Windows confíe en esa autoridad hay que instalar su certificado raíz. Quien consiguiera su clave privada podría suplantar otros sitios ante ese equipo. La clave se queda en un volumen de Docker, no se copia ni se sube a Git, y el certificado se retira al terminar. Instalarlo modifica el equipo y requerirá tu autorización.
+**Riesgo que hay que conocer:** para que Windows confíe en ese certificado hay que instalar su parte pública. No es una autoridad: no puede firmar certificados para otros sitios. Quien consiguiera su clave privada sí podría hacerse pasar por este servicio ante ese usuario. La clave se queda en un volumen de Docker, no se copia ni se sube a Git, y el certificado se retira al terminar. Instalarlo modifica el equipo y requerirá tu autorización.
 
 ### Límites
 
 | Límite | Valor inicial |
 |---|---|
-| Tamaño del informe | 256 KB, en Caddy y en la API |
+| Tamaño del informe | 256 KB, en la API |
 | Informes por equipo | 60 por minuto |
 | Intentos de alta | 10 por minuto |
 | Duración de una petición | 30 segundos |
@@ -351,7 +353,7 @@ La cola y los reintentos **no existen todavía** en el agente. Su diseño está 
 | Unitarias | Validación, hora efectiva, hash | xUnit, sin base de datos |
 | De contrato | Esquema y servidor coinciden en los mismos ejemplos | Informes ficticios |
 | De integración | Duplicados, transacciones, permisos y RLS | La API contra **PostgreSQL real** |
-| De extremo a extremo | Agente, Caddy, API y base de datos juntos | Equipo Windows |
+| De extremo a extremo | Agente, API y base de datos juntos | Equipo Windows |
 | De carga | Las cifras estimadas | Simulador con datos ficticios |
 
 Se usa PostgreSQL real porque una base simulada no reproduce claves únicas concurrentes ni RLS, que es justo lo delicado.
@@ -400,7 +402,6 @@ kerass/
 │       └── Kerass.IntegrationTests/
 ├── deploy/
 │   ├── compose.yaml            Servicio y pruebas
-│   ├── Caddyfile
 │   └── .env.example
 └── docs/
 ```
@@ -470,7 +471,7 @@ La imagen de PostgreSQL 18 [guarda los datos en otra carpeta](https://hub.docker
 | Una API ASP.NET Core en funcionamiento | [Comprobado](../SERVIDOR.md#resultados) después, en la entrega 1 |
 | Docker Compose: los contenedores se iniciaron uno a uno | [Comprobado](../SERVIDOR.md#resultados) después, en la entrega 1 |
 | Entity Framework Core | No se usará (D-42) |
-| HTTPS mediante Caddy | Antes de la entrega 7, en una prueba propia. La imagen no se ha descargado |
+| HTTPS mediante Caddy | No se usará por ahora (D-43). La imagen no se ha descargado |
 | Comportamiento bajo carga | Entrega 8 |
 | Integración con LEVIAIR | Bloque 3B |
 
@@ -534,6 +535,15 @@ flowchart LR
 
 ### Entrega 4. Identidad de los equipos
 
+- **Estado:** diseño aprobado en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos), con el bloque 4A validado y cerrado. Se divide en cuatro bloques, cada uno con su autorización:
+
+  | Bloque | Contenido | Estado |
+  |---|---|---|
+  | 4A | HTTPS en la API y, una vez comprobado, retirada de HTTP | **Validado y cerrado:** [solo HTTPS](../SERVIDOR.md#https), con 403 pruebas correctas de 403 |
+  | 4B | Migración, funciones, permisos y herramienta administrativa | Sin autorizar |
+  | 4C | Alta, autenticación y límites | Sin autorizar |
+  | 4D | Alta y credencial protegida en el agente, sin envío de informes | Sin autorizar |
+
 - **Objetivo:** que cada equipo tenga una credencial propia y revocable.
 - **Tareas:** herramienta de administración (crear, listar, emitir token y revocar), ruta de alta, autenticación y auditoría.
 - **Aprenderás:** autenticación frente a autorización, hash, secretos aleatorios y revocación.
@@ -556,9 +566,9 @@ flowchart LR
 ### Entrega 7. HTTPS
 
 - **Objetivo:** cifrar la comunicación y comprobar la identidad del servidor.
-- **Tareas:** añadir Caddy, la autoridad local y el procedimiento para confiar en ella y retirarla.
-- **Aprenderás:** TLS, certificados, autoridad certificadora y proxy inverso.
-- **Criterios de aceptación:** un cliente que confía en la autoridad conecta; otro que no confía, falla; solo hay un puerto publicado; se cumplen todos los controles que SECURITY.md exige antes de recibir informes.
+- **Cambio (D-43):** el HTTPS de desarrollo se adelanta a la entrega 4, sin Caddy. Aquí queda comprobar que se cumplen todos los controles exigidos antes de recibir informes reales.
+- **Aprenderás:** TLS, certificados y confianza.
+- **Criterios de aceptación:** un cliente que confía en el certificado conecta; otro que no confía, falla; solo hay un puerto publicado; se cumplen todos los controles que SECURITY.md exige antes de recibir informes.
 
 ### Entrega 8. Operación y validación técnica
 
@@ -568,6 +578,8 @@ flowchart LR
 - **Criterios de aceptación:** una copia se restaura en una base vacía y se comprueba; la limpieza conserva el último informe de cada equipo; se simulan 50 equipos con siete días de datos y se anotan memoria, espacio y tiempos.
 
 ### Entrega 9. Envío desde el agente
+
+- **Cambio (D-43):** el alta y la credencial protegida con DPAPI se adelantan al bloque 4D. Aquí quedan la cola, los reintentos y el envío.
 
 - **Objetivo:** conectar el agente real sin perder el modo local.
 - **Tareas:** alta, credencial protegida con DPAPI (el cifrado propio de Windows), cola limitada, reintentos y envío manual. **Requiere autorización expresa para modificar el agente.**
@@ -627,15 +639,15 @@ Con esto se cerraría el bloque 3A. El 3B empezaría verificando la [API de LEVI
 | P-8 | Biblioteca de JSON Schema para las pruebas | Aprobada: `JsonSchema.Net` 8.0.5, solo para pruebas (D-37) |
 | P-9 | Entity Framework Core o solo SQL | Aprobado solo SQL, con `Npgsql` (D-42) |
 | P-10 | Organizaciones y RLS desde el principio (D-12) | Aprobada (D-42) |
+| P-11 | Credencial por agente (D-11) y administración solo por consola | Aprobada (D-43) |
 | P-12 | Identificadores aleatorios (D-20) | Aprobada (D-42) |
 | P-13 | Registro contra duplicados (D-22), sin particiones | Aprobado en la misma tabla de informes (D-42) |
+| P-14 | Confiar en la autoridad certificadora local | Aprobado de otra forma (D-43): sin autoridad, solo un certificado de desarrollo para el usuario actual y con autorización previa |
 
 ### Pendientes, cada una antes de su entrega
 
 | N.º | Decisión | Antes de | Recomendación |
 |---|---|---|---|
-| P-11 | Credencial por agente (D-11) y administración solo por consola | Entrega 4 | Sí |
-| P-14 | Confiar en la autoridad certificadora local | Entrega 7 | Sí, de forma temporal |
 | P-15 | Plazos de conservación | Entrega 8 | Los del apartado 7 |
 | P-16 | Modificar el agente: envío (D-02) y cola (D-21) | Entrega 9 | Módulo separado y desactivado por defecto |
 | P-17 | Cómo conectar el laboratorio con el servidor | Entrega 10 | Estudiar una red interna de Hyper-V limitada a un puerto |

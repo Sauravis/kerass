@@ -1,7 +1,9 @@
 # Cada imagen se fija por su huella (sha256): la etiqueta sola podría apuntar mañana a otro contenido.
 
 # Etapa 1: compilar.
-FROM mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:5545bf4f5f5188257bfb050ddc66001bb2307f92d198d637108ffd9e397ec644 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:5545bf4f5f5188257bfb050ddc66001bb2307f92d198d637108ffd9e397ec644 AS sdk
+
+FROM sdk AS build
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 WORKDIR /src
 # Primero solo los archivos de proyecto: si no cambian, Docker reutiliza los paquetes ya descargados.
@@ -26,6 +28,13 @@ ENTRYPOINT ["sh", "-c", "code=0; for name in UnitTests IntegrationTests; do dotn
 # Etapa 3: preparar solo los archivos que necesita la API.
 FROM build AS publish
 RUN dotnet publish src/Kerass.Api/Kerass.Api.csproj -c Release --no-build -o /app
+
+# Aparte: crea el certificado de desarrollo. Al estrenar el volumen, Docker copia el dueño y los permisos de esta carpeta.
+FROM sdk AS certificate
+COPY create-certificate.sh /
+RUN install -d -o $APP_UID -g $APP_UID -m 700 /certificates
+USER $APP_UID
+ENTRYPOINT ["sh", "/create-certificate.sh"]
 
 # Etapa 4: imagen final, sin compilador, código fuente ni pruebas.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:e83845da0084bbd5e7ec2caf16a003804bfe8758096e83bb6490e3b4081f432b AS final

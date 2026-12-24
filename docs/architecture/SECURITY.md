@@ -116,7 +116,9 @@ sequenceDiagram
     S->>S: Registra el alta en la auditoria
 ```
 
-El token pertenece a una organización y caduca (propuesta: 1 hora). No debería pasarse como argumento de un comando, porque quedaría en registros.
+> Diseño aprobado para la fase 3 en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos): el código dura **15 minutos** y pertenece a una organización y a una ficha de equipo.
+
+El token pertenece a una organización y caduca (propuesta inicial: 1 hora). No debería pasarse como argumento de un comando, porque quedaría en registros.
 
 ### Credencial
 
@@ -160,7 +162,7 @@ Un agente solo puede enviar sus informes, leer su configuración, recoger sus ó
 **Comunicaciones**
 
 - TLS 1.2 como mínimo y 1.3 cuando esté disponible.
-- El agente valida siempre el certificado. **No existirá una opción para ignorar errores**, tampoco en desarrollo: se usará una autoridad local de confianza.
+- El agente valida siempre el certificado. **No existirá una opción para ignorar errores**, tampoco en desarrollo: se usa un certificado propio en el que Windows confía (D-43).
 - PostgreSQL no se expone fuera de la red interna.
 
 **Secretos**
