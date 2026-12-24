@@ -141,6 +141,8 @@ services:
       - data
     volumes:
       - ./db:/db:ro
+    tmpfs:
+      - /var/lib/postgresql   # La imagen declara aquí un volumen: sin esto, cada contenedor dejaría uno vacío.
 
   # Lo siguiente solo se ejecuta cuando se pide expresamente.
   tests:
@@ -188,7 +190,7 @@ services:
   tests-migrate:
     <<: *postgres
     profiles: ["test"]
-    entrypoint: ["sh", "/db/migrate.sh"]
+    entrypoint: ["sh", "/db/tests/migrate-with-data.sh"]
     depends_on:
       tests-db:
         condition: service_healthy
@@ -197,10 +199,14 @@ services:
       PGDATABASE: kerass
       PGUSER: kerass_owner
       PGPASSWORD: prueba-propietaria
+      KERASS_DB_API_PASSWORD: prueba-api
+      KERASS_DB_ADMIN_PASSWORD: prueba-administracion
     networks:
       - test
     volumes:
       - ./db:/db:ro
+    tmpfs:
+      - /var/lib/postgresql
 
 networks:
   # "internal": sin salida a Internet ni entrada desde fuera.

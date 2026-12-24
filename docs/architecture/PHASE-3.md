@@ -229,7 +229,7 @@ El valor original se conserva. Un reloj incorrecto no es motivo para rechazar un
 
 ## 7. Modelo de datos
 
-> La entrega 3 ha creado `organizations`, `devices` y `reports`, con lo aprobado en [D-42](DECISIONS.md#d-42-base-de-datos-y-aislamiento). Las tablas de códigos, credenciales y auditoría, sin implementar, están definidas en [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa), que prevalece sobre las tres filas de abajo. Las columnas del último estado y la hora efectiva son propuesta para la entrega 5.
+> La entrega 3 ha creado `organizations`, `devices` y `reports`, con lo aprobado en [D-42](DECISIONS.md#d-42-base-de-datos-y-aislamiento). Las tablas de códigos, credenciales y auditoría, creadas en el bloque 4B.1, están definidas en [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa), que prevalece sobre las tres filas de abajo. Las columnas del último estado y la hora efectiva son propuesta para la entrega 5.
 
 ```mermaid
 erDiagram
@@ -540,7 +540,7 @@ flowchart LR
   | Bloque | Contenido | Estado |
   |---|---|---|
   | 4A | HTTPS en la API y, una vez comprobado, retirada de HTTP | **Validado y cerrado:** [solo HTTPS](../SERVIDOR.md#https), con 403 pruebas correctas de 403 |
-  | 4B | Migración, funciones, permisos y herramienta administrativa, en [cuatro bloques](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa): 4B.1 a 4B.4 | Diseño aprobado (D-44). Sin implementar ni autorizar |
+  | 4B | Migración, funciones, permisos y herramienta administrativa, en [cuatro bloques](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa): 4B.1 a 4B.4 | 4B.1 implementado y probado en bases desechables. El resto, sin autorizar |
   | 4C | Alta, autenticación y límites | Sin autorizar |
   | 4D | Alta y credencial protegida en el agente, sin envío de informes | Sin autorizar |
 

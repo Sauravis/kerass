@@ -26,7 +26,8 @@ powershell -ExecutionPolicy Bypass -File .\deploy\New-KerassEnv.ps1
 docker compose -f deploy/compose.yaml run --rm --build tests
 docker compose -f deploy/compose.yaml --profile test rm -sf tests-db tests-migrate
 
-# Arrancar la base de datos, aplicar las migraciones y arrancar el servicio
+# Arrancar la base de datos, aplicar las migraciones pendientes y arrancar el servicio.
+# AVISO: en el entorno del usuario no se debe ejecutar hasta autorizar el bloque 4B.4 (D-44): aplicaría 0002_identity.sql
 docker compose -f deploy/compose.yaml up -d --build
 
 # Solo la primera vez: ver el certificado y confiar en él (más abajo, en "Confianza en Windows")
@@ -172,6 +173,9 @@ PostgreSQL 18 en un contenedor propio. Solo contiene datos si se añaden a mano:
 | `organizations` | Organizaciones | Nombre obligatorio |
 | `devices` | Equipos | Cada uno, de una organización; `installation_id` no se repite dentro de ella |
 | `reports` | Informes: unas columnas para buscar y el informe completo en `body` | Un solo informe por equipo e identificador; no puede apuntar a un equipo de otra organización; estado y huella con valores posibles |
+| `enrollment_codes` | Códigos de alta, solo su huella | Uno abierto por equipo; 15 minutos y un solo uso |
+| `agent_credentials` | Credenciales de los agentes, solo su huella | Una activa por equipo; revocar no tiene marcha atrás |
+| `audit_log` | Qué cuenta hizo qué y cuándo | Solo se añaden filas |
 | `schema_migrations` | Qué migraciones se han aplicado | Solo la ve la cuenta propietaria |
 
 Una **migración** es un cambio de estructura en un archivo numerado de `deploy/db/migrations/`. El servicio `migrate` aplica las que faltan, cada una entera o nada, y termina. Una migración aplicada no se modifica: se añade otra.
@@ -190,13 +194,28 @@ El paso 2 es importante porque las conexiones se reutilizan: si el valor durase 
 | Cuenta | La usa | Puede |
 |---|---|---|
 | `kerass_owner` | `migrate` | Crear y cambiar tablas |
-| `kerass_api` | La API | Leer su equipo, y leer y añadir informes de ese equipo. Ni modificar, ni borrar, ni cambiar tablas |
-| `kerass_admin` | Nadie todavía; será la herramienta de la entrega 4 | Gestionar una organización; vaciar o borrar informes, no alterarlos |
+| `kerass_api` | La API | Leer su equipo, leer y añadir informes de ese equipo, y ejecutar las [dos funciones de identidad](#identidad-de-los-equipos). Ni modificar, ni borrar, ni cambiar tablas |
+| `kerass_admin` | Nadie todavía; será la herramienta de la entrega 4 | Listar las organizaciones y gestionar la indicada: emitir y cancelar códigos, revocar credenciales y leer la auditoría. Vaciar o borrar informes, no alterarlos |
 | `postgres` | Solo la creación inicial | Todo: es la cuenta de superusuario de PostgreSQL |
 
 Ninguna de las tres primeras puede saltarse la seguridad por filas, tampoco la propietaria.
 
 > **Qué no evita.** RLS protege de errores del programa. Quien controlase por completo la API podría indicar otra organización, porque es la API quien dice en nombre de quién actúa.
+
+### Identidad de los equipos
+
+> Bloque 4B.1, implementado el 24 de diciembre de 2026 ([D-44](architecture/DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)). **Solo existe en las bases de prueba:** no se ha aplicado al entorno del usuario, y ni la API ni ninguna herramienta lo usan todavía.
+
+`0002_identity.sql` añade las tres tablas y dos funciones, que solo puede ejecutar `kerass_api`:
+
+| Función | Recibe | Devuelve |
+|---|---|---|
+| `enroll_device` | Huella del código, `installation_id` y huella de la credencial nueva | Organización y equipo, o nada si el código no sirve |
+| `authenticate_agent` | Huella de la credencial | Organización y equipo, o nada si no existe o está revocada |
+
+- **Por qué funciones:** al presentar un secreto todavía no se sabe de qué organización es, y RLS no mostraría nada. Se ejecutan con los permisos de la propietaria (`SECURITY DEFINER`), pero sus políticas solo alcanzan el secreto presentado y su equipo.
+- **Todo o nada:** el alta gasta el código, asocia la instalación, cambia la credencial y anota la auditoría en una sola orden. Si algo falla, no queda nada hecho.
+- **En fila:** el alta bloquea primero la ficha del equipo. Las operaciones administrativas deberán hacer lo mismo, para no cruzarse ni bloquearse entre sí.
 
 ### Guardar un informe
 
@@ -263,6 +282,7 @@ flowchart LR
 | `deploy/New-KerassEnv.ps1` y `.env.example` | Contraseñas locales |
 | `deploy/db/init/` | Creación de las cuentas y de la base, una sola vez |
 | `deploy/db/migrate.sh` y `migrations/` | Migraciones |
+| `deploy/db/tests/` | Base de prueba con datos anteriores, para comprobar la actualización |
 
 `Program.cs` tiene las dos partes de cualquier aplicación ASP.NET Core: primero se registran los **servicios** que necesita y después se definen las **rutas** que atiende.
 
@@ -343,6 +363,30 @@ Las conexiones usan solo [HTTPS](#https), pero todavía **no hay autenticación*
 ## Resultados
 
 Los del contrato están en [su guía](CONTRATO.md#pruebas).
+
+### Base de datos de identidad (bloque 4B.1)
+
+Obtenidos el 24 de diciembre de 2026, siempre en bases desechables.
+
+| Comprobación | Resultado |
+|---|---|
+| Compilación | 0 errores y 0 avisos |
+| Pruebas automáticas | 464 de 464, sin omisiones: las 403 anteriores, tres de ellas adaptadas, y 61 nuevas |
+| Actualización desde `0001` con datos ficticios | Los datos siguen iguales; repetirla no cambia nada |
+| Veinte altas simultáneas con un código | Una credencial y 19 rechazos |
+| Alta y revocación a la vez, en ambos órdenes | No queda ningún acceso abierto |
+| Fallo al crear la credencial o al anotar la auditoría | No se gasta el código ni cambia la credencial anterior |
+| Modificar o borrar la auditoría | Rechazado, también a la propietaria |
+| Registros de la base de pruebas | Sin contraseñas ni valores de las filas |
+
+Se repiten con el comando de pruebas, salvo la última. También fueron manuales:
+
+| Comprobación | Resultado |
+|---|---|
+| Instalación desde cero | Correcta |
+| Error al final de `0002` | La base queda como estaba, solo con `0001` |
+| Defectos introducidos a propósito en copias de `0002` | 7 de 7 detectados; el séptimo, quitar el bloqueo de la ficha, tras mejorar una prueba |
+| Volúmenes sin nombre tras las pruebas | Ninguno nuevo |
 
 ### HTTPS (bloque 4A)
 

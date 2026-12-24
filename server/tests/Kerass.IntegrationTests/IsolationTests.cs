@@ -36,9 +36,10 @@ public sealed class IsolationTests
         await DeviceWithReportAsync();
 
         foreach (var table in new[] { "devices", "reports" }) { Assert.Equal(0L, await ReadAsync<long>(AsApi, null, $"SELECT count(*) FROM {table}")); }
-        foreach (var table in new[] { "organizations", "devices", "reports" })
+        // La administración sí puede listar las organizaciones (D-43): es lo único que ve sin indicar una.
+        foreach (var table in new[] { "organizations", "devices", "reports", "enrollment_codes", "agent_credentials", "audit_log" })
         {
-            Assert.Equal(0L, await ReadAsync<long>(AsAdmin, null, $"SELECT count(*) FROM {table}"));
+            if (table != "organizations") { Assert.Equal(0L, await ReadAsync<long>(AsAdmin, null, $"SELECT count(*) FROM {table}")); }
             // Tampoco la propietaria de las tablas.
             Assert.Equal(0L, await ReadAsync<long>(AsOwner, null, $"SELECT count(*) FROM {table}"));
         }
@@ -98,6 +99,15 @@ public sealed class IsolationTests
     [InlineData("DELETE FROM devices")]
     [InlineData("SELECT * FROM organizations")]
     [InlineData("SELECT * FROM schema_migrations")]
+    [InlineData("SELECT count(*) FROM enrollment_codes")]
+    [InlineData("SELECT count(*) FROM agent_credentials")]
+    [InlineData("SELECT count(*) FROM audit_log")]
+    [InlineData("INSERT INTO agent_credentials (secret_hash) VALUES (sha256('x'))")]
+    [InlineData("UPDATE agent_credentials SET revoked_at = NULL")]
+    [InlineData("UPDATE enrollment_codes SET used_at = NULL")]
+    [InlineData("INSERT INTO audit_log (action) VALUES ('device.enrolled')")]
+    [InlineData("DELETE FROM audit_log")]
+    [InlineData("SELECT presented_hash()")]
     [InlineData("INSERT INTO reports (received_at) VALUES (now())")]
     [InlineData("CREATE TABLE intrusa (id int)")]
     [InlineData("CREATE TEMP TABLE intrusa (id int)")]
@@ -123,7 +133,9 @@ public sealed class IsolationTests
         var mine = await DeviceWithReportAsync();
         var stranger = await DeviceWithReportAsync();
 
-        Assert.Equal([mine.OrganizationId], await ReadAsync<Guid[]>(AsAdmin, mine, "SELECT array_agg(id) FROM organizations"));
+        // Las organizaciones se pueden listar, pero solo se cambia la indicada.
+        Assert.Equal(1, await RunAsync(AsAdmin, mine, "UPDATE organizations SET name = 'Renombrada'"));
+        Assert.Equal("Ficticia", await ReadAsync<string>(AsAdmin, null, "SELECT name FROM organizations WHERE id = $1", stranger.OrganizationId));
         Assert.Equal([mine.DeviceId], await ReadAsync<Guid[]>(AsAdmin, mine, "SELECT array_agg(id) FROM devices"));
         Assert.Equal(Denied, await ErrorOfAsync(AsAdmin, mine, "INSERT INTO organizations (name) VALUES ('Otra')"));
         Assert.Equal(Denied, await ErrorOfAsync(AsAdmin, mine, "INSERT INTO devices (organization_id, alias) VALUES ($1, 'x')", stranger.OrganizationId));
@@ -145,7 +157,7 @@ public sealed class IsolationTests
     [Fact]
     public async Task Todas_las_tablas_tienen_seguridad_por_filas_y_ninguna_cuenta_puede_saltarsela()
     {
-        Assert.Equal(["devices", "organizations", "reports"], await ReadAsync<string[]>(AsOwner, null,
+        Assert.Equal(["agent_credentials", "audit_log", "devices", "enrollment_codes", "organizations", "reports"], await ReadAsync<string[]>(AsOwner, null,
             "SELECT array_agg(relname::text ORDER BY relname) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND relrowsecurity AND relforcerowsecurity"));
         Assert.Equal(["schema_migrations"], await ReadAsync<string[]>(AsOwner, null,
             "SELECT array_agg(relname::text) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p', 'v', 'm') AND NOT (relrowsecurity AND relforcerowsecurity)"));
