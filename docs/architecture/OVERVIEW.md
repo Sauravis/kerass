@@ -1,6 +1,6 @@
 # Arquitectura de KERASS: visión general
 
-> **Estado: diseño del sistema completo.** De todo lo descrito, **solo está implementada la primera versión del agente local (fase 1)**, probada solo en Windows 10, con PowerShell 5.1 y 7.6.6; la validación en Windows 11 está aplazada (D-32). Su comportamiento real está en la [guía del agente](../AGENTE-POWERSHELL.md). Están **aprobadas** las decisiones sobre el agente (D-03, D-04, D-17 a D-19, D-24 a D-28 y D-31 a D-33) y los requisitos R-1 a R-7. El resto de la arquitectura es una **recomendación**, incluidos .NET 10 y PostgreSQL 18, pendientes de validación definitiva. Las cifras son valores iniciales que habrá que ajustar con mediciones.
+> **Estado: diseño del sistema completo.** De todo lo descrito, solo están implementados **la primera versión del agente local (fase 1) y el esqueleto del servicio central (entrega 1 de la fase 3A)**. El agente se ha probado solo en Windows 10, con PowerShell 5.1 y 7.6.6; la validación en Windows 11 está aplazada (D-32). El servicio solo responde si está en marcha: **no recibe informes ni usa base de datos**. Lo que existe se describe en la [guía del agente](../AGENTE-POWERSHELL.md) y en la [guía del servicio](../SERVIDOR.md). Están **aprobadas** las decisiones sobre el agente (D-03, D-04, D-17 a D-19, D-24 a D-28 y D-31 a D-33), los requisitos R-1 a R-7 y, para la fase 3, el monolito modular (D-01), .NET 10 (D-06), PostgreSQL 18 (D-07), Docker Compose (D-15) y D-34 a D-36. La compatibilidad básica de .NET 10 y PostgreSQL 18 está [comprobada en el equipo de desarrollo](PHASE-3.md#prueba-en-marcha-de-net-10-y-postgresql-18). El resto de la arquitectura es una **recomendación**. Las cifras son valores iniciales que habrá que ajustar con mediciones.
 
 La referencia funcional es la [visión del proyecto](../VISION.md). Este documento explica cómo se organizaría el sistema. Los detalles están en:
 
@@ -10,10 +10,11 @@ La referencia funcional es la [visión del proyecto](../VISION.md). Este documen
 | [AGENT.md](AGENT.md) | Agente de Windows: datos, permisos y evolución |
 | [SECURITY.md](SECURITY.md) | Límites de confianza, credenciales, auditoría y actualizaciones |
 | [DECISIONS.md](DECISIONS.md) | Qué está aprobado, qué es recomendación y qué queda pendiente |
+| [PHASE-3.md](PHASE-3.md) | Propuesta de diseño y entregas de la fase 3 |
 
 ## 1. Resumen
 
-KERASS sería un **monolito modular** con agentes que siempre inician la comunicación:
+KERASS sería un **monolito modular** con agentes que siempre inician la comunicación. Este es el diseño del sistema completo; el bloque 3A empieza [sin worker ni cola](PHASE-3.md#diferencias-con-el-diseño-preparatorio), que solo se añadirán si hacen falta (D-01):
 
 - Un **agente** en cada equipo recopila datos y los envía por HTTPS.
 - Un **servidor central**, con una sola base de código y dos procesos (API y worker), valida, almacena y analiza.
@@ -31,9 +32,10 @@ Tres principios ordenan el diseño:
 
 | Aprobado | Recomendado, sin aprobar |
 |---|---|
-| Agente PowerShell para recopilar y diagnosticar; C#/.NET para la ejecución controlada | Monolito modular con API y worker |
-| Compatibilidad con PowerShell 5.1 y 7 (probada en la 5.1 y la 7.6.6) | Backend con ASP.NET Core y .NET 10 |
-| Windows 11 principal (validación aplazada, D-32); Windows 10 22H2 heredado y limitado | PostgreSQL 18 para datos y cola |
+| Agente PowerShell para recopilar y diagnosticar; C#/.NET para la ejecución controlada | Worker y cola de trabajos, cuando hagan falta |
+| Compatibilidad con PowerShell 5.1 y 7 (probada en la 5.1 y la 7.6.6) | Caddy como proxy y Entity Framework Core para acceder a los datos |
+| Windows 11 principal (validación aplazada, D-32); Windows 10 22H2 heredado y limitado | Particiones, separación de organizaciones y modelo de datos |
+| Servidor: monolito modular, ASP.NET Core con .NET 10, PostgreSQL 18 y Docker Compose | Credencial por agente y forma del alta |
 | Primera versión: CPU, RAM, disco, servicios, conectividad y DNS | Panel en React y TypeScript |
 | Sin nombres de usuario, líneas de comandos ni contenido de eventos | Intervalos, umbrales y retenciones |
 | Contrato común, identidad estable, reintentos, control de duplicados y límites de las reparaciones | La forma concreta de cumplir esos requisitos |
@@ -70,7 +72,7 @@ flowchart LR
     WK -.->|"adaptador"| IA
 ```
 
-Las líneas discontinuas son conexiones de las fases 3, 4 y 5. La fase 3 incluirá un servicio central mínimo, cuyo diseño detallado [está por estudiar](DECISIONS.md#d-29-servicio-central-mínimo-en-la-fase-3); lo que sigue es material preparatorio. El panel no tiene fase asignada. Hoy solo existe el agente, sin cola ni envío.
+Las líneas discontinuas son conexiones de las fases 3, 4 y 5. La fase 3 incluirá un servicio central mínimo, cuya [propuesta de diseño](PHASE-3.md) concreta y reduce lo que sigue, que es material preparatorio. El panel no tiene fase asignada. Hoy existen el agente, sin cola ni envío, y el esqueleto del servicio; **todavía no se comunican**.
 
 | Componente | Responsabilidad | Lo que no hace |
 |---|---|---|
@@ -443,10 +445,10 @@ Ninguno de estos pasos se daría antes de medir el problema.
 |---|---|---|
 | 1. Agente local PowerShell | Recopiladores, filtro de privacidad, reglas simples e informe JSON en un archivo local | Implementada y cerrada documentalmente |
 | 2. Laboratorio virtual | Windows Server, Active Directory y equipos cliente donde validar el agente | Cerrada documentalmente: [validado](../AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2) en Windows 10; Windows 11, aplazado (D-32) |
-| 3. Integración con LEVIAIR | JSON Schema, servicio central mínimo y adaptador de LEVIAIR, tras verificar su API | Sin empezar |
+| 3. Integración con LEVIAIR | JSON Schema, servicio central mínimo y adaptador de LEVIAIR, tras verificar su API | **3A, en progreso:** [entrega 1](../SERVIDOR.md) completada; la 2, pendiente y sin autorizar. **3B (LEVIAIR), sin empezar.** La fase no termina hasta completar 3B |
 | 4. Reparaciones controladas | Agente C#/.NET, ejecutor, catálogo, firma y aprobaciones | Sin empezar |
 | 5. Inteligencia artificial | Adaptador de IA, solo asesoramiento | Sin empezar |
 
-**Por decidir:** el panel no tiene fase asignada. Tampoco está decidido [qué partes del diseño de servidor](DECISIONS.md#panel-y-alcance-del-servicio-central) entrarán en el servicio mínimo de la fase 3.
+**Por decidir:** el panel no tiene fase asignada. El [alcance del servicio mínimo](PHASE-3.md#alcance) de la fase 3 está propuesto; sus [decisiones pendientes](PHASE-3.md#14-decisiones) se resolverán antes de cada entrega.
 
 El diseño es trabajo preparatorio. Las pruebas, la seguridad y la documentación se aplican en todas las fases.

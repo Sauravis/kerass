@@ -1,0 +1,40 @@
+# Entorno local de KERASS. No es una configuración de producción.
+name: kerass
+
+services:
+  api:
+    image: kerass-api:dev
+    build:
+      context: ../server
+      target: final
+    ports:
+      # Solo accesible desde este equipo. Puerto 5080 fuera, 8080 dentro del contenedor.
+      - "127.0.0.1:5080:8080"
+    restart: "no"          # No arranca sola al abrir Docker Desktop.
+    read_only: true        # El programa no puede modificar su propio contenedor.
+    tmpfs:
+      - /tmp               # .NET necesita una carpeta temporal; esta vive en memoria.
+    cap_drop:
+      - ALL                # Sin permisos especiales de Linux.
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  # Solo se ejecuta cuando se pide expresamente.
+  tests:
+    image: kerass-tests:dev
+    profiles: ["test"]
+    build:
+      context: ../server
+      target: test
+    network_mode: none     # Las pruebas no necesitan red.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g

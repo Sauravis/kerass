@@ -1,6 +1,6 @@
 # Tecnologías de KERASS
 
-> **Estado: solo está en uso PowerShell, en el agente de la fase 1**, probado en Windows 10 con las versiones 5.1 y 7.6.6. La validación en Windows 11 está aplazada (D-32). El [laboratorio de la fase 2](#laboratorio-virtual-fase-2) usa Hyper-V. Las demás tecnologías son diseño futuro. Están **aprobados** el agente en dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04) y los sistemas operativos (D-17). **.NET 10 y PostgreSQL 18 son recomendaciones pendientes de validación definitiva**, y el resto, recomendaciones sin aprobar. De esas tecnologías futuras no se ha instalado nada. Versiones y fechas de soporte consultadas el 23 de diciembre de 2026.
+> **Estado: están en uso PowerShell, en el agente de la fase 1, y ASP.NET Core con .NET 10 y Docker Compose, en el [esqueleto del servicio central](../SERVIDOR.md)** (entrega 1 de la fase 3A). El agente se ha probado en Windows 10 con PowerShell 5.1 y 7.6.6. La validación en Windows 11 está aplazada (D-32). El [laboratorio de la fase 2](#laboratorio-virtual-fase-2) usa Hyper-V. Las demás tecnologías son diseño futuro. Están **aprobados** el agente en dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04), los sistemas operativos (D-17), .NET 10 (D-06), PostgreSQL 18 (D-07), Docker Compose (D-15) y el SDK de .NET en contenedor (D-35). La compatibilidad básica de .NET 10 con PostgreSQL 18 está [comprobada en este equipo](PHASE-3.md#prueba-en-marcha-de-net-10-y-postgresql-18), pero el servicio todavía no usa base de datos. El resto son recomendaciones sin aprobar. No se ha instalado .NET en Windows. Versiones y fechas de soporte consultadas el 23 y el 24 de diciembre de 2026.
 
 ## 1. Resumen
 
@@ -10,12 +10,12 @@
 | Agente con ejecución controlada, fase 4 | C#/.NET, versión por decidir | **Aprobado** | Go |
 | Sistema operativo | Windows 11; Windows 10 22H2 heredado y limitado | **Aprobado** | – |
 | Formato de informes | JSON versionado | **Aprobado** | Protobuf |
-| Backend | ASP.NET Core sobre .NET 10 LTS | Pendiente de validación | Python con FastAPI |
-| Base de datos | PostgreSQL 18 | Pendiente de validación | MySQL 8.4 |
-| Cola de trabajos | Tabla en PostgreSQL | Recomendado | RabbitMQ o Redis |
+| Backend | ASP.NET Core sobre .NET 10 LTS | **Aprobado**; en uso en el esqueleto del servicio | Python con FastAPI |
+| Base de datos | PostgreSQL 18 | **Aprobado**; compatibilidad básica comprobada, sin usar todavía | MySQL 8.4 |
+| Cola de trabajos | Tabla en PostgreSQL | Recomendado, solo si hace falta (D-01) | RabbitMQ o Redis |
 | Panel | React, TypeScript y Vite | Recomendado | Blazor |
 | Proxy y TLS | Caddy | Recomendado | Nginx |
-| Entorno local | Docker Compose, con el agente fuera de Docker | Recomendado | Todo instalado en Windows |
+| Entorno local | Docker Compose, con el agente fuera de Docker | **Aprobado**; en uso para la API y sus pruebas | Todo instalado en Windows |
 
 Criterios usados, por orden: seguridad, adecuación al problema, valor de aprendizaje según la visión, facilidad de mantenimiento por una persona y consumo de recursos.
 
@@ -64,9 +64,9 @@ El código está escrito para ser **compatible con ambas**, y el agente se ha ej
 | Ecosistema de IA | Bueno | **El mejor** | Limitado | Bueno |
 | Curva de aprendizaje | Alta | Baja | Baja | Media |
 
-**Recomendación, pendiente de validación definitiva: ASP.NET Core con .NET 10 LTS.** Un único lenguaje cubriría servidor y agente definitivo, con contratos compartidos y mucha seguridad ya resuelta por el framework. Es muy habitual en entornos empresariales con Windows y amplía lo practicado en LEVIAIR, que usa PHP.
+**Decisión aprobada (D-06): ASP.NET Core con .NET 10 LTS.** Un único lenguaje cubriría servidor y agente definitivo, con contratos compartidos y mucha seguridad ya resuelta por el framework. Es muy habitual en entornos empresariales con Windows y amplía lo practicado en LEVIAIR, que usa PHP.
 
-**Inconvenientes:** es la opción con más conceptos nuevos y el SDK no está instalado en el equipo. Si la prioridad fuera tener resultados cuanto antes, FastAPI sería mejor elección. La IA no decide, porque se consume mediante una API desde cualquier lenguaje.
+**Inconvenientes:** es la opción con más conceptos nuevos y el SDK se usará en contenedor, porque Windows 10 Pro 22H2 no figura entre los sistemas admitidos (D-35). Si la prioridad fuera tener resultados cuanto antes, FastAPI sería mejor elección. La IA no decide, porque se consume mediante una API desde cualquier lenguaje.
 
 .NET 10 tiene [soporte hasta noviembre de 2028](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core). .NET 11 es más reciente, pero de soporte más corto (STS).
 
@@ -83,11 +83,13 @@ El código está escrito para ser **compatible con ambas**, y el agente se ha ej
 | Consumo local | Bajo | Medio | Alto | Mínimo | Medio |
 | Licencia | Libre | Libre (GPL) | Comercial, con ediciones gratuitas | Dominio público | Varía por edición |
 
-**Recomendación, pendiente de validación definitiva: PostgreSQL 18.** Reúne tablas relacionales, JSONB para informes, particiones para la retención y seguridad por filas para separar organizaciones. Tiene [soporte hasta noviembre de 2030](https://www.postgresql.org/support/versioning/). La versión 19 aparece publicada en noviembre de 2026; no se necesita ninguna de sus novedades y conviene dejarla madurar.
+**Decisión aprobada (D-07): PostgreSQL 18.** Reúne tablas relacionales, JSONB para informes, particiones para la retención y seguridad por filas para separar organizaciones. Tiene [soporte hasta noviembre de 2030](https://www.postgresql.org/support/versioning/). La versión 19 aparece publicada en noviembre de 2026; no se necesita ninguna de sus novedades y conviene dejarla madurar.
 
 MySQL es viable y ya lo conoces por LEVIAIR, pero obligaría a confiar el aislamiento únicamente al código. KERASS tendría siempre su propia base de datos, sin compartir la de LEVIAIR.
 
 ### Cola de trabajos
+
+No forma parte del bloque 3A: solo se añadirá si aparece una necesidad concreta (D-01).
 
 Una tabla de PostgreSQL con `FOR UPDATE SKIP LOCKED` permite que varios workers tomen trabajos sin repetirlos. Guardar el informe, su trabajo y el [registro de recepción](OVERVIEW.md#protección-frente-a-duplicados) en una misma transacción evita perder datos o duplicarlos. RabbitMQ o Redis añadirían un servicio sin necesidad demostrada.
 
@@ -108,7 +110,7 @@ El estado se actualizaría consultando cada 30 segundos: los datos llegan cada 5
 
 ### Punto de partida
 
-Equipo de desarrollo con Windows 10, 16 GB de RAM y almacenamiento limitado. Dispone de Windows PowerShell 5.1 y Docker Desktop con WSL; faltan el SDK de .NET y PowerShell 7. El entorno exacto de las pruebas está en la [guía del agente](../AGENTE-POWERSHELL.md#resultados).
+Equipo de desarrollo con Windows 10, 16 GB de RAM y almacenamiento limitado. Dispone de Windows PowerShell 5.1 y Docker Desktop con WSL; no tiene instalados el SDK de .NET, que se usa en contenedor, ni PowerShell 7. El entorno exacto de las pruebas está en la [guía del agente](../AGENTE-POWERSHELL.md#resultados).
 
 **Este equipo usa la plataforma heredada, no la principal.** Sirve para desarrollar, pero no para dar por validado Windows 11.
 
@@ -142,7 +144,7 @@ El agente se ejecuta en Windows porque dentro de un contenedor describiría el c
 | Servidor de desarrollo de Vite | 512 MB |
 | **Total** | **Unos 1,9 GB**, más Docker/WSL |
 
-Son estimaciones que habrá que medir. En disco, reservar unos 10 GB para imágenes, SDK y datos sería prudente.
+Son estimaciones que habrá que medir con el servicio completo. El esqueleto de la API, que casi no hace nada, usa 21,5 MB en reposo, con un límite de 256 MB. El bloque 3A no incluye el worker ni el panel. En disco, reservar unos 10 GB para imágenes, SDK y datos sería prudente.
 
 Medidas para este equipo:
 
@@ -194,7 +196,7 @@ Más adelante, un servidor Linux pequeño o una máquina virtual podría ejecuta
 
 ### Estructura de repositorio prevista
 
-Orientativa; no se ha creado:
+Orientativa. `server/` y `deploy/` ya existen con el [contenido de la entrega 1](../SERVIDOR.md#cómo-está-organizado); `web/` no se ha creado:
 
 ```text
 kerass/
@@ -208,7 +210,12 @@ kerass/
 
 ## 7. Por comprobar
 
-- **.NET 10 (validación definitiva):** sistemas admitidos, uso local o en contenedor y memoria consumida. No se ha podido confirmar en la documentación oficial si admite Windows 10 22H2; solo afectaría al agente de la fase 4 en la plataforma heredada, no al servidor en contenedores.
-- **PostgreSQL 18 (validación definitiva):** carga estimada, aislamiento entre organizaciones y control de duplicados, con datos simulados.
+La compatibilidad básica de .NET 10 y PostgreSQL 18 ya está comprobada: compilar, conectar, guardar y leer JSON, y conservar los datos ([resultados](PHASE-3.md#prueba-en-marcha-de-net-10-y-postgresql-18)). La entrega 1 comprobó además una API mínima iniciada con Docker Compose ([resultados](../SERVIDOR.md#resultados)). Falta:
+
+- **.NET 10:** Entity Framework Core y la memoria consumida por el servicio cuando reciba y guarde informes.
+- **.NET 10 en Windows 10 22H2:** la [lista oficial](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md) no incluye la edición Pro. No afecta al servidor en contenedores; habrá que tenerlo en cuenta para el agente de la fase 4.
+- **PostgreSQL 18:** carga estimada, aislamiento entre organizaciones y control de duplicados, con datos simulados.
+- **Docker Compose:** arrancar juntos la API, PostgreSQL y el proxy. Solo se ha probado con la API y sus pruebas.
+- **Caddy:** HTTPS en este equipo.
 - **Windows 11:** comportamiento del agente, cuando haya hardware compatible (D-32).
 - **Consumo real** de la pila una vez exista.

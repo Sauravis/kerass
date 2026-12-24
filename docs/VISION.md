@@ -79,7 +79,7 @@ El proyecto se desarrollará en cinco fases:
 
 El diseño y la arquitectura son trabajo preparatorio, no una fase. Las pruebas, la seguridad y la documentación forman parte de todas las fases.
 
-Como orientación, la fase 3 incluirá un servicio central mínimo para recibir informes y gestionar la integración con LEVIAIR; su diseño se estudiará al llegar a ella. El panel de monitorización, descrito en el apartado 1, no tiene todavía una fase asignada. Las decisiones están en [DECISIONS.md](architecture/DECISIONS.md).
+La fase 3 se organiza internamente en dos bloques: 3A, un servicio central mínimo que recibe, valida y guarda los informes; y 3B, la integración con LEVIAIR. Son una forma de ordenar el trabajo, no fases nuevas: la fase 3 no estará terminada hasta completar la integración con LEVIAIR. Su [propuesta de diseño](architecture/PHASE-3.md) se divide en entregas pequeñas. El panel de monitorización, descrito en el apartado 1, no tiene todavía una fase asignada. Las decisiones están en [DECISIONS.md](architecture/DECISIONS.md).
 
 Cada fase deberá producir funcionalidades reales, verificables y documentadas.
 
@@ -101,6 +101,7 @@ Cada fase deberá producir funcionalidades reales, verificables y documentadas.
 | Fase 1, cerrada documentalmente | Agente de diagnóstico local en PowerShell |
 | Fase 2, cerrada documentalmente | Laboratorio con Windows Server, Active Directory y un cliente Windows 10. Agente [validado allí](AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2) con PowerShell 5.1 y 7.6.6 |
 | Pendiente | Validar el agente en Windows 11, aplazado hasta disponer de hardware compatible, y probar [otras averías reales](AGENTE-POWERSHELL.md#qué-está-validado-simulado-y-pendiente) |
-| Futuro, sin empezar | Fases 3 a 5 y panel de monitorización |
+| Fase 3, sin terminar | **3A, en progreso:** entrega 1 completada, el [esqueleto del servicio central](SERVIDOR.md), que solo responde si está en marcha y no recibe informes. La entrega 2 está pendiente y sin autorizar. **3B, sin empezar:** integración con LEVIAIR |
+| Futuro, sin empezar | Fases 4 y 5, y panel de monitorización |
 
-La [guía del agente](AGENTE-POWERSHELL.md) describe lo implementado. No se inicia una fase nueva sin autorización expresa.
+La [guía del agente](AGENTE-POWERSHELL.md) y la [guía del servicio](SERVIDOR.md) describen lo implementado. No se inicia una fase ni una entrega nueva sin autorización expresa.

@@ -8,7 +8,7 @@ Registro de decisiones de KERASS y referencia para resolver dudas: si otro docum
 | **Recomendada** | Propuesta razonada, **todavía sin aprobar** | Sección 3 |
 | **Pendiente** | Falta información o una elección | Sección 4 |
 
-Los números no cambian nunca, aunque cambie el estado. Si una decisión se sustituye, se conserva y se enlaza la nueva. Que una decisión esté aprobada no significa que esté implementada. **Solo está implementada la primera versión del agente PowerShell (fase 1)**; el servidor, el panel, la integración con LEVIAIR, las reparaciones y la IA son diseño.
+Los números no cambian nunca, aunque cambie el estado. Si una decisión se sustituye, se conserva y se enlaza la nueva. Que una decisión esté aprobada no significa que esté implementada. **Solo están implementados la primera versión del agente PowerShell (fase 1) y el [esqueleto del servicio central](../SERVIDOR.md) (entrega 1 de la fase 3A)**, que todavía no recibe informes. El resto del servidor, el panel, la integración con LEVIAIR, las reparaciones y la IA son diseño.
 
 ## 1. Decisiones aprobadas
 
@@ -134,6 +134,7 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Orientación:** la fase 3 incluirá un servicio central mínimo para recibir informes y gestionar la integración con LEVIAIR.
 - **Alternativa descartada:** que cada agente llame a LEVIAIR, porque obligaría a guardar una credencial en cada equipo y complicaría evitar tickets duplicados.
 - **Alcance de la aceptación:** no aprueba tecnologías ni una arquitectura concreta. El diseño detallado se estudiará al llegar a la fase 3.
+- **Actualización:** la organización de la fase 3 está en D-34, y sus tecnologías, en D-06, D-07 y D-15.
 - **Consecuencia:** el diseño de servidor de estos documentos es material preparatorio y puede cambiar.
 
 ### D-30. Cierre documental de la fase 1
@@ -173,6 +174,74 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Limitaciones pendientes:** la validación en Windows 11 (D-32), repetir el fallo del DNS en PowerShell 5.1 y probar otras averías reales, que [solo se han simulado o no se han probado](../AGENTE-POWERSHELL.md#qué-está-validado-simulado-y-pendiente).
 - **Qué no significa:** no autoriza a iniciar la fase 3 ni indica que el agente esté validado en Windows 11 o listo para uso en producción.
 
+### D-34. Organización interna de la fase 3
+
+*Aprobada el 24 de diciembre de 2026.*
+
+- **Decisión:** la fase 3 se organiza en dos bloques: **3A**, servicio central; y **3B**, integración con LEVIAIR. El trabajo se divide en [entregas pequeñas](PHASE-3.md#12-entregas).
+- **Qué no cambia:** siguen siendo las cinco fases de D-23, en el mismo orden. 3A y 3B son solo una forma de organizar el trabajo.
+- **Condición:** la fase 3 **no se considerará terminada hasta completar la integración con LEVIAIR**.
+- **Por qué:** la integración necesita antes un servicio que reciba los informes.
+- **Alcance de la autorización:** cubre la planificación y la documentación. Cada entrega necesita su propia autorización.
+- **Situación el 24 de diciembre de 2026:** 3A está en progreso, con la [entrega 1](../SERVIDOR.md#resultados) completada. La entrega 2 está pendiente y sin autorizar. 3B no ha empezado.
+
+### D-01. Monolito modular
+
+*Aprobada el 24 de diciembre de 2026, con condiciones.*
+
+- **Decisión:** una sola base de código dividida en módulos, con una arquitectura sencilla.
+- **Condición:** no se añaden workers, colas ni otros servicios hasta que exista una necesidad concreta. En el bloque 3A no hay worker.
+- **Diseño anterior:** dos procesos, API y worker, desde el principio.
+- **Alternativas descartadas:** microservicios, por complejidad operativa sin beneficio a esta escala; monolito sin módulos, porque dificulta crecer.
+- **Consecuencia:** hay que vigilar los límites entre módulos, ya que nada físico los impone. Mientras no haya worker, la limpieza de datos antiguos se hará con un comando.
+
+### D-06. ASP.NET Core con .NET 10 LTS
+
+*Aprobada el 24 de diciembre de 2026.*
+
+- **Decisión:** backend en C# con ASP.NET Core y .NET 10.
+- **Por qué:** comparte lenguaje con el agente de la fase 4, incluye mucha seguridad ya resuelta y tiene soporte hasta noviembre de 2028.
+- **Alternativas descartadas:** FastAPI, más rápida para empezar pero sin compartir lenguaje con el agente; Slim, conocida pero con más piezas que construir; NestJS, con menor relación con Windows.
+- **Condición:** verificar la compatibilidad real **antes de implementar la entrega 1**. **Cumplida el 24 de diciembre de 2026** con una [prueba básica en marcha](PHASE-3.md#prueba-en-marcha-de-net-10-y-postgresql-18). Aquella prueba no incluía una API web, HTTPS, Entity Framework Core ni carga. La API web se comprobó después, en la [entrega 1](../SERVIDOR.md#resultados); lo demás sigue sin probar.
+- **Consecuencia:** mayor curva de aprendizaje. No decide la versión de .NET del agente de la fase 4.
+
+### D-07. PostgreSQL 18
+
+*Aprobada el 24 de diciembre de 2026.*
+
+- **Decisión:** PostgreSQL 18 como única base de datos del servicio.
+- **Por qué:** reúne tablas relacionales, JSON y seguridad por filas, con soporte hasta noviembre de 2030.
+- **Alternativas descartadas:** MySQL, sin seguridad por filas nativa; SQLite, con concurrencia limitada; TimescaleDB, InfluxDB, Redis y RabbitMQ, sin necesidad demostrada.
+- **Condición:** la misma verificación previa a la entrega 1 que D-06, **cumplida** con la [misma prueba](PHASE-3.md#prueba-en-marcha-de-net-10-y-postgresql-18), que guardó y leyó un registro JSONB.
+- **Qué no aprueba:** la cola de trabajos en la base de datos queda fuera por D-01. Las particiones, el uso de seguridad por filas (D-12) y el modelo de datos siguen pendientes.
+
+### D-15. Docker Compose en local y agente en Windows
+
+*Aprobada el 24 de diciembre de 2026, con condiciones.*
+
+- **Decisión:** servidor en contenedores con memoria limitada y agente ejecutado directamente en Windows.
+- **Condición:** el equipo tiene 16 GB de RAM. Durante el desarrollo no se mantienen encendidas máquinas virtuales que no se estén usando.
+- **Alternativas descartadas:** Kubernetes, por consumo y complejidad; alojar el servidor en máquinas virtuales permanentes, por espacio. El laboratorio de la fase 2 es independiente de esta elección.
+- **Consecuencia:** algunas pruebas necesitarán el laboratorio, Windows Sandbox o una máquina virtual temporal.
+- **Situación:** en uso desde la [entrega 1](../SERVIDOR.md), solo con la API y sus pruebas.
+
+### D-35. SDK de .NET en contenedor
+
+*Aprobada el 24 de diciembre de 2026.*
+
+- **Decisión:** compilar y probar el servidor dentro del contenedor oficial del SDK, sin instalar .NET en Windows.
+- **Por qué:** la [lista oficial de sistemas de .NET 10](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md) no incluye Windows 10 Pro 22H2, el sistema del equipo de desarrollo.
+- **Alternativa descartada:** instalar el SDK en Windows. Podría funcionar, pero sin soporte.
+- **Consecuencia:** comandos más largos y menos ayuda del editor.
+
+### D-36. Descargas e instalaciones autorizadas por entrega
+
+*Aprobada el 24 de diciembre de 2026.*
+
+- **Decisión:** antes de cada entrega que necesite descargas o instalaciones se presenta una lista con cada componente, su procedencia, su finalidad y el espacio aproximado, y **se espera autorización**.
+- **Por qué:** permite saber qué entra en el equipo y para qué.
+- **Consecuencia:** más pausas. Un componente que no esté en la lista necesita una autorización nueva.
+
 ## 2. Requisitos técnicos aprobados
 
 El **qué** está aprobado; el **cómo** es una recomendación que puede ajustarse.
@@ -188,32 +257,6 @@ El **qué** está aprobado; el **cómo** es una recomendación que puede ajustar
 | **R-7** | Reparaciones limitadas por equipo, acción, caducidad y aprobación explícita | D-10 y [órdenes](SECURITY.md#7-órdenes-de-reparación-fase-4) |
 
 ## 3. Recomendaciones sin aprobar
-
-### Pendientes de validación definitiva
-
-#### D-06. ASP.NET Core con .NET 10 LTS
-
-- **Recomendación:** backend en C#.
-- **Alternativas:** FastAPI, más rápida para empezar pero sin compartir lenguaje con el agente; Slim, conocida pero con más piezas que construir; NestJS, con menor relación con Windows.
-- **Consecuencia:** mayor curva de aprendizaje y necesidad del SDK de .NET.
-- **Para validarla:** confirmar los sistemas admitidos, elegir SDK local o en contenedor y comprobar el consumo de memoria.
-
-#### D-07. PostgreSQL 18 para datos y cola
-
-- **Recomendación:** una sola base de datos con JSONB, particiones, RLS y cola de trabajos.
-- **Alternativas:** MySQL, sin RLS nativo; SQLite, con concurrencia limitada; TimescaleDB, InfluxDB, Redis y RabbitMQ, sin necesidad demostrada.
-- **Consecuencia:** hay que gestionar particiones y retención.
-- **Para validarla:** probar con datos simulados la carga estimada, el aislamiento entre organizaciones y la detección de duplicados.
-
-Aprobar C# para el agente de la fase 4 (D-03) **no** aprueba .NET 10 ni el backend en C#: son decisiones distintas.
-
-### Resto de recomendaciones
-
-#### D-01. Monolito modular
-
-- **Recomendación:** una base de código con módulos separados y dos procesos, API y worker.
-- **Alternativas:** microservicios, por complejidad operativa sin beneficio a esta escala; monolito sin módulos, porque dificulta crecer.
-- **Consecuencia:** hay que vigilar los límites entre módulos, ya que nada físico los impone.
 
 #### D-02. El agente inicia siempre la comunicación
 
@@ -269,12 +312,6 @@ Aprobar C# para el agente de la fase 4 (D-03) **no** aprueba .NET 10 ni el backe
 - **Alternativas:** Blazor, que suma otro modelo nuevo; Grafana, que no cubre incidencias ni aprobaciones.
 - **Consecuencia:** el proyecto usaría dos lenguajes principales además de PowerShell.
 
-#### D-15. Docker Compose en local y agente en Windows
-
-- **Recomendación:** servidor en contenedores con memoria limitada y agente ejecutado directamente.
-- **Alternativas:** Kubernetes, por consumo y complejidad; alojar el servidor en máquinas virtuales permanentes, por espacio. El laboratorio de la fase 2 es independiente de esta elección.
-- **Consecuencia:** algunas pruebas necesitarán Windows Sandbox o una máquina virtual temporal.
-
 #### D-16. Actualizaciones manuales al principio
 
 - **Recomendación:** sin actualización automática hasta tener un diseño de seguridad propio.
@@ -314,7 +351,7 @@ Resueltas. Se conserva el resumen como historial:
 
 ### Panel y alcance del servicio central
 
-El panel de monitorización no tiene fase asignada. Del servicio central solo está aceptada la orientación de D-29; queda por decidir qué partes del diseño de servidor entran en la fase 3.
+El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-36; el resto se decidirá antes de la entrega correspondiente.
 
 ### Para fases posteriores
 
@@ -322,13 +359,12 @@ El panel de monitorización no tiene fase asignada. Del servicio central solo es
 |---|---|
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
-| Diseño detallado del servicio central mínimo (D-29) | Fase 3 |
+| Autorizar la entrega 2 de la fase 3A, contrato y validación | Empezar a implementarla |
+| Probar HTTPS con Caddy | Entrega 7 de la fase 3 |
+| Revisar el resto del diseño del servicio central ([decisiones P-8 a P-18](PHASE-3.md#14-decisiones)) | La entrega que se indica en cada una |
 | Crear el JSON Schema (D-27) | Integración entre agente y servidor, en la fase 3 |
 | Asignar fase al panel | Sin fecha |
-| Verificar la API de LEVIAIR ([lista](OVERVIEW.md#leviair-pendiente-de-verificar)) | Fase 3 |
-| Validar .NET 10 para el backend (D-06) y PostgreSQL 18 (D-07) | Fase 3 |
-| Aprobar el resto de recomendaciones del servidor (D-01, D-02, D-09, D-11, D-12, D-15) | Fase 3 |
-| Instalar el SDK de .NET o usarlo en contenedor | Fase 3 |
+| Verificar la API de LEVIAIR ([lista](OVERVIEW.md#leviair-pendiente-de-verificar)) | Bloque 3B |
 | Retención de incidencias y auditoría | Fase 3 |
 | Aprobar el panel en React (D-14) | Panel |
 | Versión de .NET del agente y si admite Windows 10 22H2 | Fase 4 |
@@ -344,7 +380,7 @@ El panel de monitorización no tiene fase asignada. Del servicio central solo es
 | Riesgo | Respuesta |
 |---|---|
 | Alcance excesivo para una persona | Cada fase debe ser útil por sí sola |
-| Demasiadas tecnologías nuevas a la vez | Fase 1 solo con PowerShell; el servicio central se abordará en la fase 3 |
+| Demasiadas tecnologías nuevas a la vez | Fase 1 solo con PowerShell; la fase 3 se divide en entregas pequeñas (D-34) |
 | Desarrollar en Windows 10 y dar por bueno Windows 11 | Validarlo cuando haya hardware compatible e indicarlo como pendiente hasta entonces (D-32) |
 | Demasiados avisos falsos | Pocas reglas al inicio, persistencia y ajuste con datos reales |
 | Que el sistema sea una puerta de entrada | Solo lectura hasta la fase 4 y barreras independientes |

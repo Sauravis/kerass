@@ -15,6 +15,10 @@ agent.lock
 *.pem
 *.key
 
+# Resultados de compilar .NET
+bin/
+obj/
+
 # Ajustes personales de herramientas
 .claude/settings.local.json
 

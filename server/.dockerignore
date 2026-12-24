@@ -1,0 +1,8 @@
+# Lo que no debe entrar en la imagen.
+**/bin/
+**/obj/
+**/.vs/
+**/.env
+**/.env.*
+Dockerfile
+.dockerignore

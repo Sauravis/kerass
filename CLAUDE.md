@@ -11,9 +11,10 @@ La referencia funcional del proyecto es la visión:
 - **Fase 2 cerrada documentalmente (D-33):** laboratorio montado y agente validado en Windows 10 22H2 con PowerShell 5.1 y 7.6.6. Resultados y limitaciones en `docs/AGENTE-POWERSHELL.md`.
 - **Pruebas automáticas:** 125 correctas en PowerShell 5.1; 124 correctas y 1 omitida en la 7.6.6, porque el disco virtual no admite una consulta.
 - **No validado en Windows 11:** aplazado hasta disponer de hardware compatible, sin eludir sus requisitos (D-32). No afirmar lo contrario hasta tener resultados.
-- **Sin implementar:** las fases 3 a 5 y el panel. La fase 3 no está autorizada. Los documentos de `docs/architecture/` describen un diseño, no funciones existentes.
+- **Fase 3 sin terminar; 3A en progreso y 3B pendiente:** entrega 1 completada, revisada y aprobada. Es un esqueleto en `server/` y `deploy/` que solo responde en `/health/live`; guía en `docs/SERVIDOR.md`. Están aprobadas su organización y sus tecnologías (D-01, D-06, D-07, D-15 y D-34 a D-36). La propuesta y las entregas están en `docs/architecture/PHASE-3.md`. La compatibilidad básica de .NET 10 y PostgreSQL 18 está comprobada en el equipo de desarrollo; no se han probado Entity Framework Core, HTTPS con Caddy, carga ni LEVIAIR. **La entrega 2 está pendiente de autorización; las siguientes tampoco están autorizadas.**
+- **Sin implementar:** el resto de la fase 3 (recepción de informes, base de datos, identidad, HTTPS y LEVIAIR), las fases 4 y 5, y el panel. Los documentos de `docs/architecture/` describen un diseño, no funciones existentes.
 
-La hoja de ruta oficial tiene **cinco fases** y está en la visión. El diseño es trabajo preparatorio, no una fase. La fase 3 incluirá un servicio central mínimo, solo como orientación: no diseñarlo ni desarrollarlo hasta que se autorice. El panel no tiene fase asignada.
+La hoja de ruta oficial tiene **cinco fases** y está en la visión. El diseño es trabajo preparatorio, no una fase. La fase 3 se organiza internamente en 3A (servicio central) y 3B (integración con LEVIAIR), y no termina hasta completar 3B. El panel no tiene fase asignada.
 
 Guía del agente: `docs/AGENTE-POWERSHELL.md`. Decisiones y diferencias entre diseño y código: `docs/architecture/DECISIONS.md`.
 
@@ -22,6 +23,17 @@ Guía del agente: `docs/AGENTE-POWERSHELL.md`. Decisiones y diferencias entre di
 - **Permitido:** mantener el agente existente: corregir errores, mejorar sus pruebas y su documentación.
 - **Requiere autorización previa del usuario:** iniciar otra fase, añadir funcionalidades importantes, recopilar datos nuevos, cambiar el contrato JSON, instalar dependencias o modificar decisiones de arquitectura aprobadas.
 - No cambiar las cinco fases ni su orden.
+
+## Reglas de la fase 3
+
+- Cada entrega necesita autorización expresa; autorizar una no autoriza la siguiente.
+- Tras cambiar el servidor, ejecutar `docker compose -f deploy/compose.yaml run --rm --build tests` y comunicar el resultado real.
+- `server/global.json` fija solo el SDK. El ejecutor de pruebas lo aporta `xunit.v3`, con versión exacta en el proyecto de pruebas.
+- Antes de descargar o instalar algo, presentar componente, procedencia, finalidad y espacio aproximado, y esperar autorización (D-36).
+- Compilar y probar con el SDK de .NET en contenedor, sin instalarlo en Windows (D-35).
+- Arquitectura sencilla: sin workers, colas ni servicios adicionales hasta que haya una necesidad concreta (D-01).
+- El equipo tiene 16 GB de RAM: no mantener encendidas máquinas virtuales que no se usen. Al abrir Docker Desktop arrancan solos los contenedores de LEVIAIR: avisar y no detenerlos ni modificarlos sin autorización.
+- No empezar 3B ni modificar el agente o el contrato sin autorización.
 
 ## Seguridad y privacidad
 

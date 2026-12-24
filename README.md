@@ -2,7 +2,7 @@
 
 Plataforma de monitorización, diagnóstico y automatización de incidencias IT orientada a entornos empresariales.
 
-> **Estado: fases 1 y 2 cerradas documentalmente.** Hay un agente de diagnóstico local en PowerShell, probado únicamente en Windows 10, con PowerShell 5.1 y 7.6.6. **Todavía no está validado en Windows 11:** se ha aplazado hasta disponer de hardware compatible. El resto de KERASS (servidor, panel, integración con LEVIAIR, reparaciones e IA) no está implementado.
+> **Estado: fases 1 y 2 cerradas documentalmente.** Hay un agente de diagnóstico local en PowerShell, probado únicamente en Windows 10, con PowerShell 5.1 y 7.6.6. **Todavía no está validado en Windows 11:** se ha aplazado hasta disponer de hardware compatible. La fase 3 está en progreso y sin terminar: existe el esqueleto del servicio central, que **solo responde si está en marcha** y todavía no recibe informes. El resto de KERASS (panel, integración con LEVIAIR, reparaciones e IA) no está implementado.
 
 ## Qué es KERASS
 
@@ -60,15 +60,17 @@ Ninguna de estas funcionalidades está implementada.
 |---|---|---|
 | 1 | Agente de diagnóstico local en PowerShell | Implementado; cerrada documentalmente |
 | 2 | Laboratorio virtual con Windows Server, Active Directory y equipos cliente | Cerrada documentalmente: agente validado en Windows 10 con PowerShell 5.1 y 7.6.6. Windows 11, aplazado por requisitos de hardware |
-| 3 | Integración con LEVIAIR mediante API para crear tickets, con un servicio central mínimo | Sin empezar |
+| 3 | Integración con LEVIAIR mediante API para crear tickets, con un servicio central mínimo | Sin terminar. **3A, en progreso:** entrega 1 de 10 completada, el [esqueleto del servicio](docs/SERVIDOR.md), sin recepción de informes; la entrega 2, pendiente de autorización. **3B (LEVIAIR), pendiente** |
 | 4 | Reparaciones controladas con autorización humana | Sin empezar |
 | 5 | Inteligencia artificial para diagnóstico y sugerencias | Sin empezar |
 
-El diseño y la arquitectura son trabajo preparatorio. El servicio central de la fase 3 es una orientación, aún sin diseño detallado. El panel de monitorización forma parte de la visión, pero no tiene fase asignada.
+El diseño y la arquitectura son trabajo preparatorio. La fase 3 se organiza en dos bloques, el servicio central (3A) y la integración con LEVIAIR (3B), y no estará terminada hasta completar ambos. El servicio usará ASP.NET Core con .NET 10, PostgreSQL 18 y Docker Compose. El panel de monitorización forma parte de la visión, pero no tiene fase asignada.
 
 ## Documentación
 
 - [Visión del proyecto](docs/VISION.md): referencia funcional completa.
 - [Guía del agente](docs/AGENTE-POWERSHELL.md): uso, pruebas y limitaciones de lo implementado.
 - [Arquitectura](docs/architecture/OVERVIEW.md): diseño previsto del sistema completo.
+- [Servicio central](docs/SERVIDOR.md): cómo ejecutar y entender lo que existe hoy.
+- [Fase 3](docs/architecture/PHASE-3.md): propuesta de diseño y entregas del servicio central.
 - [Decisiones](docs/architecture/DECISIONS.md): qué está aprobado, recomendado o pendiente.

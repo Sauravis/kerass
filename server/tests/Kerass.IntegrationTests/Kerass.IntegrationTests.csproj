@@ -1,0 +1,14 @@
+<!-- xUnit v3 crea un programa ejecutable: las pruebas llevan dentro su propio ejecutor. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Los corchetes exigen exactamente esa versión. -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="[10.0.16]" />
+    <PackageReference Include="xunit.v3" Version="[4.0.4]" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Kerass.Api/Kerass.Api.csproj" />
+  </ItemGroup>
+</Project>
