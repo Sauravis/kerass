@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Kerass.Api/Kerass.Api.csproj" />
+    <Project Path="src/Kerass.Core/Kerass.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Kerass.IntegrationTests/Kerass.IntegrationTests.csproj" />
+    <Project Path="tests/Kerass.UnitTests/Kerass.UnitTests.csproj" />
   </Folder>
 </Solution>

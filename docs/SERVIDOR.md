@@ -1,6 +1,8 @@
 # Servicio central
 
-Primera pieza del servicio central de KERASS, correspondiente a la [entrega 1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca) de la fase 3A. **Solo responde si está en marcha.** No recibe informes, no usa base de datos, no identifica agentes y no se comunica con LEVIAIR.
+Servicio central de KERASS, en desarrollo: la [entrega 1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca) y parte de la [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) de la fase 3A. Responde si está en marcha y, de forma provisional, [comprueba informes ficticios](#recepción-de-informes-provisional). **No guarda informes**, no usa base de datos, no identifica agentes y no se comunica con LEVIAIR.
+
+Las reglas están en `Kerass.Core`, una biblioteca que [valida informes](#kerasscore-el-validador) según el [contrato](CONTRATO.md).
 
 Es un entorno de desarrollo local, no una instalación de producción.
 
@@ -23,6 +25,9 @@ docker compose -f deploy/compose.yaml up -d --build api
 
 # Comprobar que responde
 curl.exe -i http://127.0.0.1:5080/health/live
+
+# Comprobar un informe de ejemplo
+curl.exe -i -H "Content-Type: application/json" --data-binary "@contracts/examples/report-ok.json" http://127.0.0.1:5080/api/v1/agent/reports/validate
 
 # Ver sus registros
 docker compose -f deploy/compose.yaml logs api
@@ -52,6 +57,45 @@ La primera vez se descargan las imágenes y los paquetes. Las pruebas terminan c
 
 **`/health/ready` no existe todavía.** Indicará si el servicio puede trabajar, base de datos incluida. Llegará con PostgreSQL en la entrega 3; ahora diría lo mismo que `live`.
 
+### Recepción de informes (provisional)
+
+> Bloque 2C, completado y aprobado el 24 de diciembre de 2026. **Solo para datos ficticios:** no hay autenticación ni HTTPS.
+
+`POST /api/v1/agent/reports/validate` comprueba un informe y responde. No lo guarda, y repetirlo da el mismo resultado ([D-39](architecture/DECISIONS.md#d-39-recepción-http-provisional)).
+
+| Situación | Código HTTP | `code` |
+|---|---|---|
+| Informe válido | 200 | No lleva: responde `{"status":"valid","stored":false}` |
+| JSON incorrecto | 400 | `json_invalid` |
+| Cuerpo incompleto o mal formado | 400 | `body_incomplete` |
+| Tarda más de 30 segundos en llegar | 408 | `body_timeout` |
+| Más de 256 KiB | 413 | `report_too_large` |
+| No es `application/json` en UTF-8, o viene comprimido | 415 | `unsupported_media_type` |
+| Otra versión del contrato | 422 | `version_not_supported` |
+| Demasiados elementos | 422 | `too_many_items` |
+| No cumple el contrato, o contiene una fecha o un número imposibles | 422 | `report_invalid` |
+| Más de 60 peticiones en un minuto, entre todos | 429, con `Retry-After` | `too_many_requests` |
+| Error inesperado | 500 | `internal_error` |
+| La validación agota su plazo | 503, con `Retry-After` | `validation_timeout` |
+| Ya se validan cuatro informes y no queda hueco en 2 segundos | 503, con `Retry-After` | `service_busy` |
+
+`Retry-After` indica cuántos segundos hay que esperar. Los errores usan *Problem Details*, un formato estándar; `errors` indica qué falla y dónde, sin repetir nada de lo recibido:
+
+```json
+{"title":"El informe no cumple el contrato.","status":422,"code":"report_invalid","errors":[{"code":"unknown_field","path":""}]}
+```
+
+**Recorrido de una petición:** cupo → tipo de contenido → lectura con límite de tamaño y de tiempo → turno para validar → `Kerass.Core` → respuesta.
+
+- **Dos barreras de tamaño.** Kestrel, el servidor web de .NET, corta lo que pasa de 256 KiB. Además, nuestra lectura nunca guarda más de un byte por encima. Kestrel cuenta también las marcas de los envíos por trozos (sin `Content-Length`), así que un informe enviado así puede rechazarse algo antes del límite.
+- **Dos plazos distintos.** Los 30 segundos son para recibir el cuerpo entero, y dan 408. Los dos segundos de `Kerass.Core` son para comprobarlo, y dan 503.
+- **Si el cliente se va,** se deja de leer, no se valida y no se intenta responder 408.
+- **Cupo con ventana deslizante.** Cuenta las peticiones del último minuto, que avanza segundo a segundo. .NET lo mueve con un temporizador, así que puede tardar algo más de un minuto en renovarse.
+- **Conexiones.** 100 a la vez como máximo; las siguientes se cierran sin respuesta. Quien no termina de enviar las cabeceras en 10 segundos queda fuera.
+- **Peticiones que no son HTTP correcto.** Kestrel las rechaza antes de llegar a nuestro código, sin *Problem Details* ni línea de registro.
+- **Registros.** Una línea por petición con resultado, bytes leídos y duración. De un error 500 se añaden el tipo de excepción y el método donde ocurrió, nunca el mensaje, que podría citar el informe.
+- **Arranque.** El esquema se carga una vez, al empezar. Si no se puede cargar, el servicio no arranca.
+
 ## Cómo está organizado
 
 ```mermaid
@@ -59,6 +103,10 @@ flowchart LR
     W["Windows<br/>127.0.0.1:5080"] --> A["Contenedor api<br/>puerto 8080"]
     T["Contenedor tests<br/>sin red"] -.->|"API en memoria"| C["Kerass.Api"]
     A --> C
+    C --> V
+    T -.->|"llama directamente"| V["Kerass.Core"]
+    T -.->|"solo lectura"| K[("contracts/")]
+    K -->|"esquema, al compilar"| V
 ```
 
 | Archivo | Función |
@@ -66,20 +114,61 @@ flowchart LR
 | `server/Kerass.Server.slnx` | La *solución*: agrupa los proyectos |
 | `server/global.json` | Fija la versión del SDK de .NET |
 | `server/Directory.Build.props` | Ajustes comunes; los avisos del compilador cuentan como errores |
-| `server/src/Kerass.Api/Program.cs` | Punto de entrada: prepara la aplicación y define la ruta |
+| `server/src/Kerass.Api/Program.cs` | Punto de entrada: prepara la aplicación |
+| `server/src/Kerass.Api/ReportReception.cs` | Ruta de informes, cupo y registro |
+| `server/src/Kerass.Api/RequestBody.cs` | Lectura del cuerpo con límite de tamaño y de tiempo |
+| `server/src/Kerass.Api/ValidationGate.cs` | Cuántos informes se validan a la vez |
+| `server/src/Kerass.Api/HttpError.cs` | Todos los errores HTTP, en un solo lugar |
 | `server/src/Kerass.Api/appsettings.json` | Configuración: nombres admitidos y detalle de los registros |
-| `server/tests/Kerass.IntegrationTests/` | Pruebas automáticas |
+| `server/src/Kerass.Core/` | [Validador](#kerasscore-el-validador) de informes, sin HTTP ni base de datos |
+| `server/tests/Kerass.IntegrationTests/` | Pruebas de la API |
+| `server/tests/Kerass.UnitTests/` | Pruebas del [contrato](CONTRATO.md#pruebas) y de `Kerass.Core`, sin API |
 | `server/Dockerfile` | Cómo se crean las imágenes |
 | `server/.dockerignore` | Qué no se copia a ellas |
 | `deploy/compose.yaml` | Cómo se ejecutan los contenedores |
 
 `Program.cs` tiene las dos partes de cualquier aplicación ASP.NET Core: primero se registran los **servicios** que necesita y después se definen las **rutas** que atiende.
 
-**Separación prevista:** `Kerass.Api` se ocupa de HTTP. Las reglas irán en otro proyecto, `Kerass.Core`, que se creará en la entrega 2, cuando exista la primera. Así las reglas no dependerán de la web.
+**Separación:** `Kerass.Api` se ocupa de HTTP y `Kerass.Core`, de las reglas. Así las reglas no dependen de la web. La API entrega los bytes sin interpretarlos y traduce el resultado a HTTP.
+
+### Kerass.Core: el validador
+
+> Bloque 2B, completado y aprobado el 24 de diciembre de 2026. El servicio lo usa desde el bloque 2C.
+
+Recibe los bytes de un informe y devuelve una lista de errores, vacía si es válido. Va de lo más barato a lo más caro y, si un paso falla, no ejecuta los siguientes:
+
+| Paso | Comprueba | Categoría del error |
+|---|---|---|
+| 1. Tamaño | 256 KB como máximo, antes de leer el contenido | `TooLarge` |
+| 2. JSON | Bien escrito, UTF-8 válido, sin claves repetidas ni contenido adicional, y 8 niveles como máximo | `Json` |
+| 3. Versión | La del contrato | `Version` |
+| 4. Listas | 200 comprobaciones y 200 hallazgos como máximo | `Limit` |
+| 5. Esquema | Todo lo que define `contracts/report.schema.json` | `Contract` |
+| 6. Significado | Que la fecha exista y que los números quepan en los tipos de .NET | `Semantic` |
+
+**Cómo se cuentan los niveles.** Cada objeto o lista abierto suma uno, y el informe es el primero. Los valores simples no cuentan. Un informe normal tiene cuatro: informe, `checks`, comprobación y `values`.
+
+**Una sola fuente de verdad.** Las reglas no están repetidas en C#. El esquema se incrusta en la biblioteca al compilar, y `ContractSchema.cs` lo interpreta. Es un intérprete limitado: solo entiende las construcciones que usa nuestro esquema y, ante cualquier otra, **falla al cargar** en lugar de ignorarla.
+
+**Expresiones regulares.** Las de JSON Schema son las de JavaScript, que no coinciden del todo con las de .NET. Por eso solo se admite una gramática pequeña que significa lo mismo en ambas: caracteres corrientes, `\.` y listas como `[a-z]`, con `+`, `{n}` o `{n,m}`, de principio a fin del texto. Cualquier otra cosa impide cargar el esquema, aunque pudiera ser equivalente. Los siete patrones del contrato la cumplen.
+
+**Plazos.** El informe completo tiene dos segundos y cada patrón, uno como máximo; si al informe le queda menos, el patrón recibe solo ese resto. Si se agota cualquiera, la validación se interrumpe y devuelve un único error de categoría `Timeout`: un informe que no se ha comprobado entero **nunca se acepta**. El plazo se consulta desde el propio trabajo, sin hilos aparte, así que no queda nada en marcha. La lectura del JSON no se puede cortar a medias: la limitan los 256 KB y el plazo se consulta al terminar. .NET comprueba los plazos cada cierto trabajo, así que puede haber un exceso pequeño, no un segundo más.
+
+**Errores.** Cada uno lleva categoría, código y lugar, por ejemplo `Contract`, `pattern_mismatch` y `/checks/1/error_code`. Se devuelven 20 como máximo. Nunca incluyen valores del informe, nombres de campos desconocidos ni mensajes internos de .NET: un campo desconocido solo indica el objeto que lo contiene.
+
+| Archivo de `Kerass.Core` | Función |
+|---|---|
+| `ReportValidator.cs` | Punto de entrada: ejecuta los pasos |
+| `ReportLimits.cs` | Los límites y los plazos, en un solo lugar |
+| `Deadline.cs` | Plazo total de la validación |
+| `ValidationResult.cs` | Resultado y forma de los errores |
+| `ContractSchema.cs` | Intérprete del esquema |
+| `ReportSemantics.cs` | Fecha y rango de los números |
+| `JsonNumber.cs` | Signo y tipo de un número sin redondearlo |
 
 ### El Dockerfile, por etapas
 
-1. **build:** compila con el SDK.
+1. **build:** compila con el SDK. Recibe de `contracts/` solo el esquema, mediante un contexto adicional definido en `compose.yaml`.
 2. **test:** ejecuta las pruebas.
 3. **publish:** separa los archivos que necesita la API.
 4. **final:** parte de una imagen con solo lo necesario para ejecutar y copia esos archivos. No contiene compilador, código fuente ni pruebas.
@@ -90,12 +179,12 @@ flowchart LR
 |---|---|
 | SDK de .NET, 10.0.405 | `global.json`, y la imagen en el `Dockerfile` |
 | Imágenes de Docker | `Dockerfile`, con su huella `sha256` |
-| Paquetes de las pruebas: `xunit.v3` 4.0.4 y `Microsoft.AspNetCore.Mvc.Testing` 10.0.16 | `Kerass.IntegrationTests.csproj`, con versión exacta |
-| Ejecutor de pruebas | Lo incorpora `xunit.v3`: el proyecto de pruebas es un programa que se ejecuta directamente |
+| Paquetes de las pruebas: `xunit.v3` 4.0.4, `Microsoft.AspNetCore.Mvc.Testing` 10.0.16 y `JsonSchema.Net` 8.0.5 | Los dos proyectos de `server/tests/`, con versión exacta |
+| Ejecutor de pruebas | Lo incorpora `xunit.v3`: cada proyecto de pruebas es un programa que se ejecuta directamente |
 
 `global.json` **solo fija el SDK**; no elige el ejecutor de pruebas. Por eso no se usa el comando `dotnet test`, que no se ha probado con esta configuración.
 
-La API no usa paquetes externos. Los paquetes que necesitan a su vez los de pruebas no tienen un archivo de bloqueo propio; se podrá añadir si crece su número.
+Ni la API ni `Kerass.Core` usan paquetes externos. Los paquetes que necesitan a su vez los de pruebas no tienen un archivo de bloqueo propio; se podrá añadir si crece su número.
 
 ## Seguridad del contenedor
 
@@ -105,13 +194,130 @@ La API no usa paquetes externos. Los paquetes que necesitan a su vez los de prue
 | Usuario sin privilegios | El programa no se ejecuta como administrador |
 | Sistema de archivos de solo lectura, salvo `/tmp` | No puede modificarse a sí mismo |
 | Sin permisos especiales de Linux ni posibilidad de obtenerlos | Limita el daño si hubiera un fallo |
-| 256 MB de memoria como máximo | No puede agotar el equipo |
+| 256 MB de memoria, 1 CPU y 100 procesos e hilos como máximo | No puede agotar el equipo |
 | Sin arranque automático | Solo funciona cuando se pide |
 | Telemetría de las herramientas de .NET desactivada | No envían datos de uso |
 
-Todavía **no hay HTTPS** ni autenticación. Es aceptable porque solo responde a este equipo y no maneja datos. La ruta de salud se reservará a la red interna cuando exista el proxy, en la entrega 7.
+Todavía **no hay HTTPS** ni autenticación. Es aceptable porque solo responde a este equipo y solo se usan datos ficticios. La ruta de salud se reservará a la red interna cuando exista el proxy, en la entrega 7.
 
 ## Resultados
+
+Los del contrato están en [su guía](CONTRATO.md#pruebas).
+
+### Informe real (bloque 2E)
+
+> Completado el 24 de diciembre de 2026. Fue una prueba única (D-41): **no se deben enviar más informes reales** hasta terminar la entrega 7.
+
+Un informe generado en ese momento por el agente, sin modificarlo, en Windows 10 con PowerShell 5.1. Se inspeccionó antes de enviarlo a mano a `127.0.0.1`.
+
+| Comprobación | Resultado |
+|---|---|
+| Inspección previa: datos del equipo, formas sospechosas y contenido no previsto | Nada encontrado |
+| Respuesta | 200, `{"status":"valid","stored":false}` |
+| Informes recibidos | 1; el registro lo indica válido y el tamaño coincide |
+| Identificadores del informe en los registros | 0 |
+| Archivos creados en el contenedor | 0 |
+| Limpieza | Informe, identidad temporal, script, contenedor y red retirados; ningún volcado de memoria nuevo |
+
+Demuestra que **ese** informe cumple el contrato, no todos los posibles. Borrar un archivo tampoco destruye físicamente sus datos en el disco.
+
+### Casos hostiles (bloque 2D)
+
+> Completado y aprobado el 24 de diciembre de 2026.
+
+Obtenidos el 24 de diciembre de 2026.
+
+| Comprobación | Resultado |
+|---|---|
+| Compilación | 0 errores y 0 avisos |
+| Pruebas automáticas | 354 de 354, sin omisiones: las 299 anteriores y 55 nuevas |
+| Contenidos hostiles | 20 tipos, con el error previsto en todos |
+| Informe cortado en cada punto posible | Siempre 400 |
+| Informes dañados al azar, con semilla fija | 2.000, con la respuesta que decide `Kerass.Core` |
+| Peticiones y conexiones anómalas, con Kestrel real | Rechazadas; después, un informe válido sigue dando 200 |
+| Plazos reales | 408 a los 30 segundos; conexión sin cabeceras, cerrada a los 10 |
+| Privacidad | La marca ficticia no aparece en ninguna respuesta ni registro, tampoco en los de Kestrel |
+
+Los casos anteriores se repiten con el comando de pruebas, que ahora tarda cerca de un minuto. Las siguientes son comprobaciones manuales con el contenedor real:
+
+| Comprobación | Resultado |
+|---|---|
+| 60 informes de 256 KiB a la vez | Todos atendidos, en 1,5 segundos como máximo |
+| Pico del contenedor en esa prueba | 58 MiB de memoria de 256 y 26 procesos e hilos de 100; llegó a usar toda su CPU durante unos instantes |
+| Apagado con un envío a medias | 5,5 segundos y código 0. En reposo, 0,5 segundos |
+| Acceso por las demás direcciones de este equipo | No se puede conectar |
+| Acceso desde un móvil de la misma red | No se puede acceder. Prueba hecha por el usuario |
+| Acceso desde otro contenedor de este equipo | **Posible**, a través de Docker Desktop, si se presenta con un `Host` admitido. Con el suyo recibe 400 |
+
+El último resultado confirma lo que ya aceptaba D-39: sin autenticación, cualquier programa de este equipo puede usar la ruta, también desde un contenedor. Se resolverá con la credencial por agente, en la entrega 4.
+
+#### Prueba manual desde un móvil
+
+**Hecha el 24 de diciembre de 2026: el móvil no pudo acceder, como se esperaba.** Los pasos se conservan para repetirla si cambia la configuración de red. Comprueba que otro dispositivo de la misma red no puede entrar. No hay que abrir puertos ni cambiar el cortafuegos.
+
+1. Arrancar el servicio: `docker compose -f deploy/compose.yaml up -d --build api`.
+2. En este equipo, abrir `http://127.0.0.1:5080/health/live`. Debe mostrar `Healthy`.
+3. Averiguar la dirección IPv4 de este equipo con `ipconfig`, en el adaptador conectado al router.
+4. Conectar el móvil a esa misma red por wifi, con los datos móviles y la VPN desactivados.
+5. En el navegador del móvil, abrir `http://DIRECCIÓN:5080/health/live`. **Lo correcto es que no cargue.** Si aparece `Healthy`, u otra respuesta del servicio, el puerto está expuesto.
+6. Detener el servicio: `docker compose -f deploy/compose.yaml --profile test down`.
+
+Que no cargue no indica si lo impide Docker, el cortafuegos o el propio router. No hay que anotar la dirección en el repositorio.
+
+### Recepción HTTP (bloque 2C)
+
+Obtenidos el 24 de diciembre de 2026.
+
+| Comprobación | Resultado |
+|---|---|
+| Compilación | 0 errores y 0 avisos |
+| Pruebas automáticas | 299 de 299, sin omisiones: las 241 anteriores y 58 nuevas |
+| Ejemplos por HTTP | Los 3 válidos, 200; los 20 inválidos, 422 con su error |
+| Tamaño, con Kestrel real | Con y sin `Content-Length`: admite lo permitido y responde 413 por encima |
+| Recepción lenta y cliente que se va, con Kestrel real | 408 en el primer caso; en el segundo, ni 408 ni trabajo pendiente. El plazo se acorta a medio segundo en la prueba |
+| Privacidad | Una marca ficticia no aparece en respuestas ni en registros |
+| Categoría de error nueva, añadida en una copia | Detectada: falla la prueba de traducción |
+| Arranque con un esquema dañado, en una copia | El servicio no arranca |
+| Puerto | Solo escucha en `127.0.0.1`; la conexión por las demás direcciones del equipo se rechaza |
+| Persistencia | Ningún archivo creado en el contenedor, que no tiene volúmenes |
+
+Las cuatro últimas fueron comprobaciones manuales; el resto se repite con el comando de pruebas.
+
+### Kerass.Core (bloque 2B)
+
+Obtenidos el 24 de diciembre de 2026, antes de conectarlo a la API.
+
+| Comprobación | Resultado |
+|---|---|
+| Pruebas automáticas | 241 de 241, sin omisiones: 206 de `Kerass.Core`, 32 del esquema y 3 de la API |
+| Comparación con `JsonSchema.Net`, que actúa de árbitro | 30.446 comparaciones con 29.352 informes distintos, sin discrepancias ([qué significan](#qué-comparan-las-pruebas-diferenciales)) |
+| Informes dañados al azar | 20.000, sin ninguna excepción |
+| Defectos introducidos a propósito en copias | Primera versión: 24 de 24 detectados, tras añadir una prueba y retirar una comprobación redundante. Correcciones finales: 4 de 5 detectados; para el quinto, quitar la última consulta del plazo, se añadió una prueba, pero no se ha repetido el defecto |
+| Imagen de la API | Compila y no contiene `Kerass.Core`, el esquema ni bibliotecas de validación |
+
+Los defectos y la revisión de la imagen fueron comprobaciones manuales; el resto se repite con el comando de pruebas.
+
+#### Qué comparan las pruebas diferenciales
+
+Parten de los 23 ejemplos y cambian **una sola cosa** cada vez: quitan un dato, añaden un campo o sustituyen un valor por otro de una lista fija de 30. No son informes reales ni casos al azar.
+
+| Dato | Cantidad |
+|---|---|
+| Comparaciones | 30.446 |
+| Informes distintos | 29.352; el resto repite alguno, por ejemplo al sustituir un valor por el que ya tenía |
+| Aceptados por el esquema, según el árbitro | 935 comparaciones |
+| Rechazados por el esquema, según el árbitro | 29.511 comparaciones |
+
+En cada una se comprueba:
+
+- **El intérprete** coincide con el árbitro en si el informe es válido. No se comparan los códigos ni los lugares de los errores, que tienen sus propias pruebas.
+- **El validador completo** nunca acepta lo que el esquema rechaza. Y si rechaza algo que el esquema acepta, debe ser por un motivo previsto, con su código y lugar exactos. Ocurre en 61 comparaciones, por una fecha imposible o un número fuera de rango.
+
+El árbitro y el intérprete usan el mismo motor de expresiones regulares, el de .NET, así que esta comparación no detectaría una diferencia con JavaScript. De eso se ocupa la gramática limitada.
+
+Los límites, los plazos, la privacidad y la lectura del JSON se prueban aparte: el esquema no los define.
+
+### Esqueleto (entrega 1)
 
 Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 Pro 22H2 y Docker Engine 29.10.2.
 
@@ -138,7 +344,11 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 ## Limitaciones
 
 - Las 300 peticiones, una tras otra, sirven para medir memoria. **No son una prueba de carga.**
-- No se ha intentado acceder desde otro equipo; se ha comprobado en qué dirección escucha el puerto.
+- El acceso desde otro dispositivo solo se ha probado con un [móvil](#prueba-manual-desde-un-móvil), en una red. No indica qué lo impide.
 - No se ha medido por separado la memoria de la compilación, solo la RAM libre del equipo.
 - Solo se ha probado en este equipo.
+- `Kerass.Core` solo ha validado un informe real, de Windows 10 con PowerShell 5.1. No se ha probado con los de PowerShell 7 ni Windows 11.
+- El cupo y las conexiones son comunes: un solo cliente puede agotarlos y dejar fuera a los demás.
+- Una validación en curso no se interrumpe si el cliente se va: termina en 2 segundos como máximo.
+- Los 60 informes simultáneos miden el pico de memoria; tampoco son una prueba de carga.
 - No hay comprobación de salud automática de Docker (`healthcheck`). Se valorará en la entrega 3.

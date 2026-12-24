@@ -163,6 +163,7 @@ Está implementado lo que afecta al funcionamiento local: tiempo límite por com
 |---|---|
 | Sin red, error 5xx o certificado no válido | Conserva el informe y reintenta con espera progresiva |
 | Servidor saturado (429 o 503) | Respeta la espera indicada por el servidor, con un máximo de 1 hora |
+| Envío demasiado lento (408) | Conserva el informe y reintenta con espera progresiva |
 | Credencial rechazada (401 o 403) | Conserva los informes, reintenta con la espera máxima y avisa en el registro local |
 | Informe rechazado (400, 409, 413 o 422) | Lo aparta: repetirlo daría el mismo error y bloquearía la cola |
 | Comprobación bloqueada | La corta y la marca como `timeout` |

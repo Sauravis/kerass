@@ -6,6 +6,8 @@ services:
     image: kerass-api:dev
     build:
       context: ../server
+      additional_contexts:
+        contracts: ../contracts   # De aquí solo se copia el esquema.
       target: final
     ports:
       # Solo accesible desde este equipo. Puerto 5080 fuera, 8080 dentro del contenedor.
@@ -19,6 +21,9 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 100        # Procesos e hilos.
+    stop_grace_period: 10s # Margen para el apagado ordenado, que dura 5 segundos como máximo.
     logging:
       driver: json-file
       options:
@@ -31,8 +36,14 @@ services:
     profiles: ["test"]
     build:
       context: ../server
+      additional_contexts:
+        contracts: ../contracts
       target: test
     network_mode: none     # Las pruebas no necesitan red.
+    environment:
+      KERASS_CONTRACTS_DIR: /contracts
+    volumes:
+      - ../contracts:/contracts:ro   # El esquema y los ejemplos, en solo lectura.
     cap_drop:
       - ALL
     security_opt:

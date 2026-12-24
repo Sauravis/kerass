@@ -1,17 +1,39 @@
+using Kerass.Api;
+using Kerass.Core;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Routing;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// No anunciar en cada respuesta qué servidor web se usa.
-builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+builder.WebHost.ConfigureKestrel(options =>
+{
+    // No anunciar en cada respuesta qué servidor web se usa.
+    options.AddServerHeader = false;
+    // Primera barrera de tamaño. La segunda está en RequestBody.
+    options.Limits.MaxRequestBodySize = ReportLimits.MaxBytes;
+    // Sin esto, bastaría con abrir conexiones y no terminar nunca de pedir nada: el cupo solo cuenta peticiones.
+    options.Limits.MaxConcurrentConnections = 100;
+    options.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(10);
+    // El plazo anterior empieza con el primer byte; este cubre las conexiones que no envían ninguno.
+    options.Limits.KeepAliveTimeout = TimeSpan.FromSeconds(10);
+});
+// compose.yaml da 10 segundos antes de forzar el cierre: hay que terminar antes.
+builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(5));
 builder.Services.AddHealthChecks();
 
+// El validador se crea aquí, una sola vez: si no puede cargar el esquema, el servicio no arranca.
+builder.Services.AddReportReception(new ReportValidator().Validate);
+
 var app = builder.Build();
+
+app.UseFailureGuard();
+app.UseRateLimiter();
 
 // "live" solo indica que el programa está en marcha: no consulta nada externo (Predicate = false).
 // Sin la restricción a GET, esta ruta aceptaría cualquier método HTTP.
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false })
     .WithMetadata(new HttpMethodMetadata([HttpMethods.Get]));
+
+app.MapReportReception();
 
 app.Run();

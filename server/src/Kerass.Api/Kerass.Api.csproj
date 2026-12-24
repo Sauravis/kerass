@@ -1,3 +1,7 @@
 <!-- El SDK "Web" incluye ASP.NET Core: la API no necesita paquetes externos. -->
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../Kerass.Core/Kerass.Core.csproj" />
+    <InternalsVisibleTo Include="Kerass.IntegrationTests" />
+  </ItemGroup>
 </Project>

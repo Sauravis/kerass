@@ -1,6 +1,6 @@
 # Fase 3: servicio central. Propuesta de diseño y hoja de trabajo
 
-> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)), pero no recibe informes. El resto no está implementado. **3A está en progreso**, con la entrega 2 pendiente de autorización; **3B está pendiente**, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7 del [apartado 14](#14-decisiones)); el resto del diseño sigue siendo una propuesta. El agente local existe, pero todavía no envía informes al servicio. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
+> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una [ruta provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida un informe y no lo guarda (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). El resto no está implementado. **3A está en progreso**; **3B está pendiente**, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7 del [apartado 14](#14-decisiones)); el resto del diseño sigue siendo una propuesta. El agente local existe, pero todavía no envía informes al servicio. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
 
 ## 1. Qué vamos a construir
 
@@ -89,6 +89,7 @@ Una **API REST** es un conjunto de direcciones web pensadas para programas. `POS
 |---|---|---|---|
 | `POST /api/v1/agent/enroll` | Agente nuevo | Token de alta | Cambiar el token por una credencial propia |
 | `POST /api/v1/agent/reports` | Agente dado de alta | Credencial | Entregar **un** informe |
+| `POST /api/v1/agent/reports/validate` | Pruebas en este equipo | Ninguna; solo `127.0.0.1` | **Provisional e implementada (D-39):** comprobar un informe ficticio sin guardarlo. Se retirará al llegar la definitiva |
 | `GET /health/live` | Docker | Ninguna; solo red interna | ¿El programa está en marcha? |
 | `GET /health/ready` | Docker | Ninguna; solo red interna | ¿Puede trabajar, incluida la base de datos? |
 
@@ -105,12 +106,13 @@ Una **API REST** es un conjunto de direcciones web pensadas para programas. `POS
 | 400 | No es un JSON correcto | Apartarlo |
 | 401 | Credencial ausente, desconocida o revocada | Conservarlo, esperar el máximo y avisar |
 | 403 | El `installation_id` no corresponde a la credencial | Igual que 401 |
+| 408 | El informe tarda más de 30 segundos en llegar | Conservarlo y reintentar |
 | 409 | Mismo `report_id` con otro contenido | Apartarlo |
 | 413 | Demasiado grande (más de 256 KB) | Apartarlo |
 | 415 | No es `application/json`, o viene comprimido | Apartarlo |
 | 422 | JSON correcto que no cumple el contrato | Apartarlo |
 | 429 | Demasiadas peticiones | Esperar lo que indique `Retry-After` |
-| 500 o 503 | Fallo del servidor o base de datos no disponible | Conservarlo y reintentar |
+| 500 o 503 | Fallo del servidor, servidor ocupado, base de datos no disponible o validación que agota su plazo | Conservarlo y reintentar |
 
 El 202 solo se envía **después** de confirmar la transacción: nunca se dice «recibido» sin haberlo guardado.
 
@@ -152,9 +154,9 @@ mTLS, los certificados por agente, sigue previsto antes de la fase 4 o de cualqu
 
 ## 5. Validación del contrato
 
-El contrato actual **no cambia**. Lo que falta es describirlo en un **JSON Schema**, un archivo que dice qué campos, tipos y valores se admiten. D-27 exige crearlo antes de conectar agente y servidor.
+El contrato actual **no cambia**. Está descrito en un **JSON Schema**, un archivo que dice qué campos, tipos y valores se admiten. Está implementado y probado desde el bloque 2A ([guía](../CONTRATO.md)), como exigía D-27 antes de conectar agente y servidor. El [validador](../SERVIDOR.md#kerasscore-el-validador) de `Kerass.Core` lo aplica desde el bloque 2B, y el servicio lo usa desde el 2C, **solo en una ruta provisional que no guarda nada.**
 
-La referencia es lo que el agente produce de verdad: la lista permitida de `agent/src/Kerass.Report.psm1`, sus reglas y sus pruebas. El esquema debe describir ese comportamiento, **no uno idealizado**. Por ejemplo, el agente garantiza que un porcentaje no es negativo, pero no comprueba que sea como máximo 100. Exigirlo en el esquema podría rechazar informes reales.
+La referencia es lo que el agente produce de verdad: la lista permitida de `agent/src/Kerass.Report.psm1`, sus reglas y sus pruebas. El esquema describe ese comportamiento, **no uno idealizado**. Por ejemplo, el agente garantiza que un porcentaje no es negativo, pero no comprueba que sea como máximo 100. Exigirlo en el esquema podría rechazar informes reales.
 
 ### Niveles de validación
 
@@ -167,28 +169,30 @@ La referencia es lo que el agente produce de verdad: la lista permitida de `agen
 | 5. Coherencia | `status: ok` sin `values`, o un error sin `error_code` | 422 |
 | 6. Identidad | `installation_id` de otro equipo | 403 |
 
-También se limitarían las listas a 200 comprobaciones y 200 hallazgos. Es un margen amplio: la configuración admite 20 servicios y 5 nombres DNS.
+Un campo desconocido se detecta en el nivel 4.
+
+También se limitan las listas a 200 comprobaciones y 200 hallazgos. Es un margen amplio: la configuración admite 20 servicios y 5 nombres DNS.
 
 ### Campos desconocidos
 
-Hay dos necesidades opuestas:
+**Un informe 1.0 con un campo no definido en el contrato se rechaza**, tanto en las pruebas como en `Kerass.Core` (D-37). La respuesta HTTP prevista es 422. Lo mismo se aplica a una comprobación o una regla desconocida.
 
-- **En las pruebas**, un campo inesperado debe fallar: indica que el contrato se ha desviado.
-- **En el servidor**, un agente 1.1 podría traer un campo nuevo. Se acepta el informe, pero ese campo **se descarta y no se guarda**. Así tampoco pueden entrar datos personales no previstos.
+- **Por qué:** el esquema y el servidor siguen el mismo criterio, y no pueden entrar datos personales no previstos.
+- **Consecuencia:** para añadir un campo hará falta una versión nueva del contrato, y el servidor deberá admitirla **antes** de que los agentes la envíen.
 
-Lo mismo se aplicaría a comprobaciones o reglas desconocidas. El servidor contaría cuántos elementos ha descartado, sin anotar su contenido.
+El error no repite ni el valor ni el nombre recibidos. El diseño anterior aceptaba el informe y descartaba el campo.
 
 ### Dónde se valida
 
-- El **esquema** sería la referencia publicada y se usaría en las pruebas.
-- El **servidor** convertiría el JSON en tipos de C# y aplicaría sus comprobaciones. Solo guardaría lo que esos tipos conocen.
-- Una colección común de informes válidos e inválidos pasaría por ambos. Si uno acepta algo que el otro rechaza sin que esté previsto, la prueba falla.
+- El **esquema** es la referencia publicada y la única definición de las reglas.
+- **`Kerass.Core`** lo interpreta directamente y añade lo que no puede expresar: límites, fechas reales y rango de los números (D-38).
+- La misma colección de informes válidos e inválidos pasa por `Kerass.Core` y por `JsonSchema.Net`. Si no coinciden, la prueba falla.
 
-La alternativa es usar una biblioteca de JSON Schema en el servidor. Evita describir el contrato dos veces, pero añade una dependencia expuesta a datos externos y no resuelve el descarte de campos.
+El diseño anterior repetía las reglas en tipos de C#. Esos tipos se decidirán cuando haya que guardar informes.
 
-Además, conviene revisar la licencia de la biblioteca elegida para las pruebas. Por ejemplo, [JsonSchema.Net](https://feed.nuget.org/packages/JsonSchema.Net/9.3.0/License) pide una cuota a quien ingresa 10.000 dólares anuales o más.
+Para las pruebas se usa `JsonSchema.Net` 8.0.5, con licencia MIT (D-37). Las versiones posteriores [piden una cuota](https://feed.nuget.org/packages/JsonSchema.Net/9.3.0/License) a quien ingresa 10.000 dólares anuales o más.
 
-.NET 10 permite [rechazar claves repetidas](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-10/libraries), algo que por defecto acepta. Habrá que activarlo.
+.NET 10 permite [rechazar claves repetidas](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-10/libraries), algo que por defecto acepta. `Kerass.Core` lo activa.
 
 ### Carencia conocida del contrato
 
@@ -242,7 +246,7 @@ erDiagram
 | `enrollment_tokens` | `id`, `organization_id`, `device_id`, `token_hash`, `expires_at`, `used_at` | Un solo uso |
 | `agent_credentials` | `id`, `organization_id`, `device_id`, `secret_hash`, `created_at`, `revoked_at` | Una activa por equipo |
 | `report_receipts` | `organization_id`, `device_id`, `report_id`, `content_hash`, `received_at` | **Clave única: equipo e informe** |
-| `reports` | `organization_id`, `device_id`, `report_id`, `schema_version`, `collected_at`, `received_at`, `effective_at`, `clock_suspect`, `overall_status`, `discarded_items`, `body` | `body` es JSONB, ya validado y sin campos desconocidos |
+| `reports` | `organization_id`, `device_id`, `report_id`, `schema_version`, `collected_at`, `received_at`, `effective_at`, `clock_suspect`, `overall_status`, `body` | `body` es JSONB, ya validado: un informe con campos desconocidos no llega aquí |
 | `audit_log` | `id`, `organization_id`, `occurred_at`, `actor`, `action`, `subject`, `result` | Solo se añaden filas |
 
 Puntos que conviene entender:
@@ -287,7 +291,7 @@ Con 50 equipos y un informe cada 5 minutos serían 14.400 al día, unos 0,4 GB p
 
 ## 8. Seguridad
 
-SECURITY.md exige, [antes de recibir informes](SECURITY.md#10-controles-mínimos-por-etapa), TLS, credencial por agente, validación, control de duplicados, límites y aislamiento probado. Por eso **ningún informe real se envía hasta terminar la entrega 7**; antes se usan datos ficticios.
+SECURITY.md exige, [antes de recibir informes](SECURITY.md#10-controles-mínimos-por-etapa), TLS, credencial por agente, validación, control de duplicados, límites y aislamiento probado. Por eso **ningún informe real se envía hasta terminar la entrega 7**, salvo la excepción única y ya agotada de D-41; antes se usan datos ficticios.
 
 ### Comunicaciones
 
@@ -498,15 +502,24 @@ flowchart LR
 - **Aprenderás:** qué son un proyecto y una solución de C#, una petición HTTP, una imagen, un contenedor y un volumen.
 - **Criterios de aceptación:** un comando documentado arranca el servicio y otro ejecuta las pruebas; se accede solo desde el propio equipo; la memoria usada queda anotada.
 - **Estado: completada.** Implementada, revisada y aprobada el 24 de diciembre de 2026. Se cumplen los criterios, con 3 de 3 pruebas correctas ([resultados y limitaciones](../SERVIDOR.md#resultados)).
-- **Concretado al implementarla:** las pruebas están en `Kerass.IntegrationTests`; `Kerass.Core` y `Kerass.UnitTests` se crearán en la entrega 2. Basta un `compose.yaml` para el servicio y las pruebas.
+- **Concretado al implementarla:** las pruebas están en `Kerass.IntegrationTests`; `Kerass.UnitTests` se ha creado en el bloque 2A y `Kerass.Core`, en el 2B. Basta un `compose.yaml` para el servicio y las pruebas.
 
 ### Entrega 2. Contrato y validación
 
-- **Estado:** pendiente de autorización.
+- **Estado:** los cinco bloques están completados. Cada uno necesitó su autorización:
+
+  | Bloque | Contenido | Estado |
+  |---|---|---|
+  | 2A | [JSON Schema](../CONTRATO.md), ejemplos inválidos y sus pruebas | Cerrado: implementado y probado, con [mejoras pendientes](../CONTRATO.md#mejoras-pendientes) |
+  | 2B | [Validador](../SERVIDOR.md#kerasscore-el-validador) en `Kerass.Core`, sin tipos de C# del informe (D-38) | Completado y aprobado: [241 pruebas correctas de 241](../SERVIDOR.md#kerasscore-bloque-2b) |
+  | 2C | [Ruta HTTP provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida y no guarda (D-39) | Completado y aprobado: [299 pruebas correctas de 299](../SERVIDOR.md#recepción-http-bloque-2c) |
+  | 2D | [Casos hostiles](../SERVIDOR.md#casos-hostiles-bloque-2d) y registros sin datos (D-40) | Completado y aprobado: [354 pruebas correctas de 354](../SERVIDOR.md#casos-hostiles-bloque-2d) y prueba desde un móvil |
+  | 2E | [Prueba con un informe real](../SERVIDOR.md#informe-real-bloque-2e) del agente (D-41) | Completado: 1 de 1 válido |
+
 - **Objetivo:** distinguir un informe correcto de uno incorrecto, todavía sin guardarlo.
-- **Tareas:** escribir el JSON Schema 1.0, los ejemplos inválidos, los tipos de C# y el validador.
+- **Tareas:** escribir el JSON Schema 1.0, los ejemplos inválidos y el validador.
 - **Aprenderás:** JSON Schema, tipos, versionado y pruebas basadas en ejemplos.
-- **Criterios de aceptación:** los tres ejemplos actuales y los informes generados en PowerShell 5.1 son válidos sin modificar el agente; cada ejemplo inválido se rechaza por el motivo esperado; esquema y servidor coinciden, salvo en los campos desconocidos, que se descartan según lo previsto.
+- **Criterios de aceptación:** los tres ejemplos actuales y los informes generados en PowerShell 5.1 son válidos sin modificar el agente; cada ejemplo inválido se rechaza por el motivo esperado; esquema y servidor coinciden en todos los ejemplos, y ambos rechazan un informe 1.0 con campos no definidos en el contrato. **Los bloques 2A y 2B cumplen la parte del esquema y del validador;** el 2C comprueba lo mismo por HTTP con los 23 ejemplos.
 
 ### Entrega 3. Base de datos y aislamiento
 
@@ -572,7 +585,7 @@ Con esto se cerraría el bloque 3A. El 3B empezaría verificando la [API de LEVI
 
 | Dependencia | Situación | Consecuencia |
 |---|---|---|
-| Contrato 1.0 | Existe en código, ejemplos y pruebas | Base de la entrega 2 |
+| Contrato 1.0 | Existe en código, esquema, ejemplos y pruebas | Base de la entrega 2 |
 | `installation_id` estable | Implementado | Se reutiliza en el alta |
 | Cola, envío y tarea programada | No existen | Entregas 9 y 10 |
 | **Red del laboratorio** | Aislada: **no llega al equipo anfitrión**, donde estaría Docker | La entrega 10 necesita otra conexión de red, que hay que diseñar y autorizar |
@@ -607,12 +620,12 @@ Con esto se cerraría el bloque 3A. El 3B empezaría verificando la [API de LEVI
 | P-5 | SDK en contenedor o instalado en Windows | Aprobado en contenedor (D-35) |
 | P-6 | Monolito modular (D-01), sin worker en 3A | Aprobada; sin servicios adicionales hasta que hagan falta |
 | P-7 | Descargar las imágenes oficiales y los paquetes de cada entrega | Aprobado: autorización entrega por entrega, con lista previa (D-36) |
+| P-8 | Biblioteca de JSON Schema para las pruebas | Aprobada: `JsonSchema.Net` 8.0.5, solo para pruebas (D-37) |
 
 ### Pendientes, cada una antes de su entrega
 
 | N.º | Decisión | Antes de | Recomendación |
 |---|---|---|---|
-| P-8 | Biblioteca de JSON Schema para las pruebas, según su licencia | Entrega 2 | Elegir al preparar la entrega |
 | P-9 | Entity Framework Core o solo SQL | Entrega 3 | EF Core, con SQL visible en lo delicado |
 | P-10 | Organizaciones y RLS desde el principio (D-12) | Entrega 3 | Sí |
 | P-11 | Credencial por agente (D-11) y administración solo por consola | Entrega 4 | Sí |

@@ -49,7 +49,7 @@ flowchart LR
 | Agente falso | Alta con token de un solo uso y corta duración |
 | Suplantar a otro equipo | Credencial única; la identidad nunca se toma del informe |
 | Repetir o alterar informes ya enviados | Registro de recepción con `report_id` único por equipo y huella del contenido |
-| Filtrar datos personales | Lista de campos permitidos en el agente; el servidor descarta campos desconocidos |
+| Filtrar datos personales | Lista de campos permitidos en el agente; el servidor rechazará los informes con campos desconocidos (D-37) |
 | Ejecutar código enviado como configuración | Configuración limitada a datos validados; sin intérpretes de comandos |
 | Informes enormes o masivos | Límites de tamaño, descompresión y frecuencia |
 | Código malicioso en datos (XSS) | Escapado en el panel y política CSP |

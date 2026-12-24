@@ -1,0 +1,8 @@
+<!-- Reglas de KERASS, sin HTTP ni base de datos. No necesita paquetes externos. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- El esquema viaja dentro de la biblioteca. La referencia sigue siendo el archivo de contracts/. -->
+    <EmbeddedResource Include="../../../contracts/report.schema.json" LogicalName="report.schema.json" />
+    <InternalsVisibleTo Include="Kerass.UnitTests" />
+  </ItemGroup>
+</Project>

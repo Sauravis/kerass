@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kerass:report:1.0",
+  "title": "Informe de diagnóstico de KERASS, versión 1.0",
+  "description": "Describe lo que genera el agente actual. Explicación en docs/CONTRATO.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "report_id", "collected_at", "overall_status", "agent", "system", "checks", "findings", "agent_health"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "report_id": {
+      "description": "UUID aleatorio (versión 4), distinto en cada informe.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?![\\s\\S])"
+    },
+    "collected_at": {
+      "description": "Fecha y hora en UTC, sin decimales. El patrón comprueba la forma, no que el día exista.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z(?![\\s\\S])"
+    },
+    "overall_status": { "enum": ["ok", "warning", "critical"] },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["installation_id", "version", "runtime"],
+      "properties": {
+        "installation_id": {
+          "description": "UUID de la instalación. Identifica, pero no demuestra quién envía el informe.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\\s\\S])"
+        },
+        "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?![\\s\\S])" },
+        "runtime": { "type": "string", "pattern": "^powershell-[0-9]+\\.[0-9]+(?![\\s\\S])" }
+      }
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os_name", "os_build"],
+      "properties": {
+        "os_name": { "enum": ["windows-10", "windows-11", "windows-server"] },
+        "os_build": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "checks": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/check" } },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "agent_health": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duration_ms", "queued_reports", "dropped_reports"],
+      "properties": {
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "queued_reports": { "type": "integer", "minimum": 0 },
+        "dropped_reports": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "measure": { "type": "number", "minimum": 0 },
+    "target": { "type": "string", "pattern": "^[A-Za-z0-9_.:$ -]{1,80}(?![\\s\\S])" },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "rule_version", "target", "severity"],
+      "properties": {
+        "rule": {
+          "enum": [
+            "disk.low_space", "disk.unhealthy", "memory.low_available", "service.stopped",
+            "network.disconnected", "network.no_internet", "network.gateway_unreachable",
+            "dns.internal_failed", "dns.external_failed", "dns.resolution_failed", "dns.name_failed"
+          ]
+        },
+        "rule_version": { "type": "integer", "minimum": 1 },
+        "target": { "$ref": "#/$defs/target" },
+        "severity": { "enum": ["warning", "critical"] }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "target", "status"],
+      "properties": {
+        "id": {
+          "enum": [
+            "cpu.info", "cpu.usage", "memory.usage", "disk.free_space", "disk.health", "service.state",
+            "network.adapter", "network.gateway", "network.connectivity", "dns.resolve"
+          ]
+        },
+        "target": { "$ref": "#/$defs/target" },
+        "status": { "enum": ["ok", "not_permitted", "not_supported", "timeout", "error"] },
+        "error_code": { "type": "string", "pattern": "^[A-Z0-9_]{1,60}(?![\\s\\S])" },
+        "values": { "type": "object" }
+      },
+      "if": { "required": ["status"], "properties": { "status": { "const": "ok" } } },
+      "then": { "required": ["values"], "properties": { "error_code": false } },
+      "else": { "required": ["error_code"], "properties": { "values": false } },
+      "allOf": [
+        {
+          "if": { "required": ["id"], "properties": { "id": { "const": "cpu.info" } } },
+          "then": { "properties": { "values": { "$ref": "#/$defs/cpu.info" } } }
+        },
+        {
+          "if": { "required": ["id"], "properties": { "id": { "const": "cpu.usage" } } },
+          "then": { "properties": { "values": { "$ref": "#/$defs/cpu.usage" } } }
+        },
+        {
+          "if": { "required": ["id"], "properties": { "id": { "const": "memory.usage" } } },
+          "then": { "properties": { "values": { "$ref": "#/$defs/memory.usage" } } }
+        },
+        {
+          "if": { "required": ["id"], "properties": { "id": { "const": "disk.free_space" } } },
+          "then": { "properties": { "values": { "$ref": "#/$defs/disk.free_space" } } }
+        },
+        {
+          "if": { "required": ["id"], "properties": { "id": { "const": "disk.health" } } },
+          "then": { "properties": { "values": { "$ref": "#/$defs/disk.health" } } }
+        },
+        {
+          "if": { "required": ["id"], "properties": { "id": { "const": "service.state" } } },
+          "then": { "properties": { "values": { "$ref": "#/$defs/service.state" } } }
+        },
+        {
+          "if": { "required": ["id"], "properties": { "id": { "const": "network.adapter" } } },
+          "then": { "properties": { "values": { "$ref": "#/$defs/network.adapter" } } }
+        },
+        {
+          "if": { "required": ["id"], "properties": { "id": { "const": "network.gateway" } } },
+          "then": { "properties": { "values": { "$ref": "#/$defs/network.gateway" } } }
+        },
+        {
+          "if": { "required": ["id"], "properties": { "id": { "const": "network.connectivity" } } },
+          "then": { "properties": { "values": { "$ref": "#/$defs/network.connectivity" } } }
+        },
+        {
+          "if": { "required": ["id"], "properties": { "id": { "const": "dns.resolve" } } },
+          "then": { "properties": { "values": { "$ref": "#/$defs/dns.resolve" } } }
+        }
+      ]
+    },
+    "cpu.info": {
+      "additionalProperties": false,
+      "required": ["cores", "logical_processors", "max_clock_mhz"],
+      "properties": {
+        "cores": { "$ref": "#/$defs/measure" },
+        "logical_processors": { "$ref": "#/$defs/measure" },
+        "max_clock_mhz": { "$ref": "#/$defs/measure" }
+      }
+    },
+    "cpu.usage": {
+      "additionalProperties": false,
+      "required": ["average_percent", "max_percent", "sample_count"],
+      "properties": {
+        "average_percent": { "$ref": "#/$defs/measure" },
+        "max_percent": { "$ref": "#/$defs/measure" },
+        "sample_count": { "$ref": "#/$defs/measure" }
+      }
+    },
+    "memory.usage": {
+      "additionalProperties": false,
+      "required": ["total_bytes", "available_bytes", "used_percent"],
+      "properties": {
+        "total_bytes": { "$ref": "#/$defs/measure" },
+        "available_bytes": { "$ref": "#/$defs/measure" },
+        "used_percent": { "$ref": "#/$defs/measure" }
+      }
+    },
+    "disk.free_space": {
+      "additionalProperties": false,
+      "required": ["total_bytes", "free_bytes", "free_percent"],
+      "properties": {
+        "total_bytes": { "$ref": "#/$defs/measure" },
+        "free_bytes": { "$ref": "#/$defs/measure" },
+        "free_percent": { "$ref": "#/$defs/measure" }
+      }
+    },
+    "disk.health": {
+      "additionalProperties": false,
+      "required": ["health"],
+      "properties": { "health": { "enum": ["healthy", "warning", "unhealthy", "unknown"] } }
+    },
+    "service.state": {
+      "additionalProperties": false,
+      "required": ["state", "start_mode"],
+      "properties": {
+        "state": {
+          "enum": ["running", "stopped", "start_pending", "stop_pending", "continue_pending", "pause_pending", "paused", "unknown"]
+        },
+        "start_mode": { "enum": ["auto", "manual", "disabled", "boot", "system", "unknown"] }
+      }
+    },
+    "network.adapter": {
+      "$comment": "dhcp_enabled es opcional.",
+      "additionalProperties": false,
+      "required": ["connected", "valid_address", "type"],
+      "properties": {
+        "connected": { "type": "boolean" },
+        "valid_address": { "type": "boolean" },
+        "dhcp_enabled": { "type": "boolean" },
+        "type": { "enum": ["ethernet", "wifi", "other", "none"] }
+      }
+    },
+    "network.gateway": {
+      "$comment": "reachable y duration_ms son opcionales.",
+      "additionalProperties": false,
+      "required": ["present"],
+      "properties": {
+        "present": { "type": "boolean" },
+        "reachable": { "type": "boolean" },
+        "duration_ms": { "$ref": "#/$defs/measure" }
+      }
+    },
+    "network.connectivity": {
+      "additionalProperties": false,
+      "required": ["level"],
+      "properties": { "level": { "enum": ["internet", "local", "none"] } }
+    },
+    "dns.resolve": {
+      "$comment": "duration_ms es opcional.",
+      "additionalProperties": false,
+      "required": ["resolved", "outcome"],
+      "properties": {
+        "resolved": { "type": "boolean" },
+        "outcome": { "enum": ["resolved", "name_not_found", "server_failure", "no_data", "timeout", "failed"] },
+        "duration_ms": { "$ref": "#/$defs/measure" }
+      }
+    }
+  }
+}

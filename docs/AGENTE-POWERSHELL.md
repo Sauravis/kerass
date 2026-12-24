@@ -294,7 +294,7 @@ Usan Pester 3.4, incluido en Windows 10; no hay que instalar nada. Simulan aver�
 - **No hay comunicación con un servidor central** ni cola de envío.
 - **No crea tickets en LEVIAIR** ni en otra plataforma.
 - **No ejecuta reparaciones:** solo informa.
-- No hay todavía un JSON Schema, el archivo que define el formato exacto. Se creará en la fase 3; mientras tanto, el contrato se comprueba con las pruebas del agente.
+- El [JSON Schema](CONTRATO.md) define el formato exacto, pero el agente no lo usa: comprueba el contrato con sus propias pruebas.
 
 ## Diferencias con el diseño
 
@@ -305,4 +305,4 @@ Los [documentos de arquitectura](architecture/OVERVIEW.md) se escribieron antes 
 | Memoria baja | Sin avisos hasta tener servidor e historial | Avisa con una sola medición | Se mantiene |
 | Salida a Internet | Prueba HTTPS propia | Conectividad que indica Windows | Se mantiene |
 | Estado general | No figuraba en el contrato | Campo `overall_status` | Forma parte del formato |
-| Validación del contrato | JSON Schema común | Pruebas del agente | El esquema se creará en la fase 3 |
+| Validación del contrato | JSON Schema común | Pruebas del agente | [Esquema](CONTRATO.md) creado en la fase 3; el agente no lo usa |

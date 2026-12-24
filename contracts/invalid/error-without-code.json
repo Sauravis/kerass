@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "report_id": "00000000-0000-4000-8000-000000000009",
+  "collected_at": "2027-01-15T09:30:00Z",
+  "overall_status": "warning",
+  "agent": {
+    "installation_id": "11111111-1111-4111-8111-111111111111",
+    "version": "0.1.0",
+    "runtime": "powershell-5.1"
+  },
+  "system": {
+    "os_name": "windows-11",
+    "os_build": 26100
+  },
+  "checks": [
+    {
+      "id": "disk.free_space",
+      "target": "C:",
+      "status": "ok",
+      "values": {
+        "free_bytes": 40000000000,
+        "free_percent": 8,
+        "total_bytes": 500000000000
+      }
+    },
+    {
+      "id": "service.state",
+      "target": "ServicioEjemplo",
+      "status": "error"
+    }
+  ],
+  "findings": [
+    {
+      "rule": "disk.low_space",
+      "rule_version": 1,
+      "target": "C:",
+      "severity": "warning"
+    }
+  ],
+  "agent_health": {
+    "duration_ms": 5000,
+    "queued_reports": 0,
+    "dropped_reports": 0
+  }
+}

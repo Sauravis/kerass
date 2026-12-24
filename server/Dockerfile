@@ -7,16 +7,20 @@ WORKDIR /src
 # Primero solo los archivos de proyecto: si no cambian, Docker reutiliza los paquetes ya descargados.
 COPY global.json Directory.Build.props Kerass.Server.slnx ./
 COPY src/Kerass.Api/Kerass.Api.csproj src/Kerass.Api/
+COPY src/Kerass.Core/Kerass.Core.csproj src/Kerass.Core/
 COPY tests/Kerass.IntegrationTests/Kerass.IntegrationTests.csproj tests/Kerass.IntegrationTests/
+COPY tests/Kerass.UnitTests/Kerass.UnitTests.csproj tests/Kerass.UnitTests/
 RUN dotnet restore Kerass.Server.slnx
 COPY . .
+# Kerass.Core lleva el esquema dentro. "contracts" es un contexto adicional, definido en compose.yaml.
+COPY --from=contracts report.schema.json /contracts/
 RUN dotnet build Kerass.Server.slnx -c Release --no-restore
 
-# Etapa 2: pruebas. Se ejecuta directamente el programa de pruebas de xUnit.
+# Etapa 2: pruebas. Se ejecutan los dos programas de xUnit; si falla alguno, el código de salida es 1.
 FROM build AS test
 ENV TESTINGPLATFORM_TELEMETRY_OPTOUT=1
 USER $APP_UID
-ENTRYPOINT ["dotnet", "tests/Kerass.IntegrationTests/bin/Release/net10.0/Kerass.IntegrationTests.dll"]
+ENTRYPOINT ["sh", "-c", "code=0; for name in UnitTests IntegrationTests; do dotnet tests/Kerass.$name/bin/Release/net10.0/Kerass.$name.dll || code=1; done; exit $code"]
 
 # Etapa 3: preparar solo los archivos que necesita la API.
 FROM build AS publish

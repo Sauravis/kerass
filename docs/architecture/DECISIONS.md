@@ -8,7 +8,7 @@ Registro de decisiones de KERASS y referencia para resolver dudas: si otro docum
 | **Recomendada** | Propuesta razonada, **todavía sin aprobar** | Sección 3 |
 | **Pendiente** | Falta información o una elección | Sección 4 |
 
-Los números no cambian nunca, aunque cambie el estado. Si una decisión se sustituye, se conserva y se enlaza la nueva. Que una decisión esté aprobada no significa que esté implementada. **Solo están implementados la primera versión del agente PowerShell (fase 1) y el [esqueleto del servicio central](../SERVIDOR.md) (entrega 1 de la fase 3A)**, que todavía no recibe informes. El resto del servidor, el panel, la integración con LEVIAIR, las reparaciones y la IA son diseño.
+Los números no cambian nunca, aunque cambie el estado. Si una decisión se sustituye, se conserva y se enlaza la nueva. Que una decisión esté aprobada no significa que esté implementada. **Solo están implementados la primera versión del agente PowerShell (fase 1), el [esqueleto del servicio central](../SERVIDOR.md) (entrega 1 de la fase 3A), el [contrato JSON Schema](../CONTRATO.md) (bloque 2A), su [validador en C#](../SERVIDOR.md#kerasscore-el-validador) (bloque 2B) y una [ruta provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida informes sin guardarlos (bloque 2C)**. El resto del servidor, el panel, la integración con LEVIAIR, las reparaciones y la IA son diseño.
 
 ## 1. Decisiones aprobadas
 
@@ -117,6 +117,7 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Diseño anterior:** el esquema existía desde el principio.
 - **Por qué:** hasta entonces ningún otro programa lee los informes.
 - **Consecuencia:** mientras tanto, el formato se comprueba con las pruebas del agente y tres ejemplos.
+- **Situación el 24 de diciembre de 2026:** esquema creado en el [bloque 2A](PHASE-3.md#entrega-2-contrato-y-validación) y explicado en [CONTRATO.md](../CONTRATO.md). Implementado y probado.
 
 ### D-28. Validación en Windows 11 y PowerShell 7 durante la fase 2
 
@@ -183,7 +184,7 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Condición:** la fase 3 **no se considerará terminada hasta completar la integración con LEVIAIR**.
 - **Por qué:** la integración necesita antes un servicio que reciba los informes.
 - **Alcance de la autorización:** cubre la planificación y la documentación. Cada entrega necesita su propia autorización.
-- **Situación el 24 de diciembre de 2026:** 3A está en progreso, con la [entrega 1](../SERVIDOR.md#resultados) completada. La entrega 2 está pendiente y sin autorizar. 3B no ha empezado.
+- **Situación el 24 de diciembre de 2026:** 3A está en progreso, con la [entrega 1](../SERVIDOR.md#resultados) completada. De la entrega 2 están completados el bloque 2A, cerrado documentalmente, los bloques 2B, 2C y 2D, aprobados, y el 2E, completado. Las entregas siguientes no están autorizadas. 3B no ha empezado.
 
 ### D-01. Monolito modular
 
@@ -241,6 +242,73 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Decisión:** antes de cada entrega que necesite descargas o instalaciones se presenta una lista con cada componente, su procedencia, su finalidad y el espacio aproximado, y **se espera autorización**.
 - **Por qué:** permite saber qué entra en el equipo y para qué.
 - **Consecuencia:** más pausas. Un componente que no esté en la lista necesita una autorización nueva.
+
+### D-37. Contrato 1.0 estricto y herramienta para probarlo
+
+*Aprobada el 24 de diciembre de 2026, para el bloque 2A. Completada el mismo día con el criterio sobre campos desconocidos.*
+
+- **Decisión:** el esquema acepta exclusivamente la versión 1.0 y describe lo que el agente hace hoy, sin restricciones que no garantice. Se prueba con `JsonSchema.Net` 8.0.5, solo como dependencia de pruebas.
+- **Campos desconocidos:** el servidor rechazará un informe 1.0 con campos no definidos en el contrato, igual que el esquema. `Kerass.Core` lo hace (D-38), y el servicio responde 422 (D-39).
+- **Por qué:** no existe ninguna otra versión del contrato. La 8.0.5 tiene licencia MIT; desde la serie 9, la licencia pide una cuota a quien supera ciertos ingresos.
+- **Diseño anterior:** aceptar también versiones 1.x posteriores y descartar los campos desconocidos.
+- **Alternativa descartada:** la última versión de la biblioteca, por su licencia.
+- **Consecuencia:** un campo nuevo exige una versión nueva del esquema, y el servidor deberá admitirla antes de que los agentes la envíen. La biblioteca queda fijada en una serie antigua, algo aceptable porque solo lee archivos del repositorio.
+- **Situación:** esquema implementado y probado. Quedan tres [mejoras pendientes](../CONTRATO.md#mejoras-pendientes), sin autorizar.
+
+### D-38. Validador con intérprete propio del esquema
+
+*Aprobada el 24 de diciembre de 2026, para el bloque 2B.*
+
+- **Decisión:** `Kerass.Core` valida los informes interpretando `contracts/report.schema.json`, incrustado al compilar. El intérprete admite solo las construcciones que usa ese esquema y falla al cargar ante cualquier otra.
+- **Por qué:** mantiene una sola fuente de verdad sin exponer una biblioteca externa a datos de fuera.
+- **Alternativas descartadas:** repetir las reglas en C#, porque habría dos definiciones que mantener iguales; usar `JsonSchema.Net` en el servidor, porque es una serie antigua que se aceptó solo para leer archivos del repositorio (D-37). En las pruebas hace de árbitro.
+- **Límites:** 256 KB, 200 comprobaciones, 200 hallazgos y 8 niveles. Son del servidor, no del contrato.
+- **Plazos:** dos segundos por informe y uno por patrón, sin que un patrón pueda superar lo que le queda al informe. Si se agotan, el informe no se acepta y el error es de categoría `Timeout`.
+- **Patrones:** solo los que significan lo mismo en JavaScript y en .NET; los demás impiden cargar el esquema.
+- **Errores:** sin valores del informe ni nombres de campos desconocidos.
+- **Aplazado:** las clases de C# con la estructura del informe. Validar no las necesita; se decidirán cuando haya que guardar informes.
+- **Consecuencia:** el intérprete es código propio que hay que mantener, y ampliar si el esquema usa construcciones nuevas.
+- **Situación:** [implementado y probado](../SERVIDOR.md#kerasscore-el-validador). Bloque 2B completado y aprobado el 24 de diciembre de 2026.
+
+### D-39. Recepción HTTP provisional
+
+*Aprobada el 24 de diciembre de 2026, para el bloque 2C.*
+
+- **Ruta:** `POST /api/v1/agent/reports/validate`. Un informe válido recibe 200 con `{"status":"valid","stored":false}`. No se usa la ruta definitiva porque su 202 significa «guardado», y aquí no se guarda nada.
+- **Plazo de validación agotado (`Timeout`):** 503 con `Retry-After`. No demuestra que el informe sea incorrecto; con un 422, el agente lo apartaría y podría perderse uno correcto.
+- **Recepción lenta:** 408 si el cuerpo tarda más de 30 segundos en llegar. Es otro plazo, distinto del de validación.
+- **Duplicados:** no se detectan. Validar dos veces no tiene efectos, y una lista en memoria se perdería al reiniciar. Llegará con la base de datos.
+- **Límite:** 60 peticiones por minuto en total. No distingue equipos, porque todavía no hay identidad.
+- **Acceso:** sin autenticación, publicada solo en `127.0.0.1` y solo con datos ficticios.
+- **Errores:** *Problem Details* con código propio y lugar del error, sin nada de lo recibido. En los registros, solo resultado, tamaño y duración (ampliado en D-40 para los errores 500).
+- **Riesgos aceptados:** un solo cliente puede agotar el cupo de todos; cualquier programa de este equipo puede usar la ruta; y un informe que siempre agotara el plazo se reintentaría hasta caducar en la cola del agente.
+- **Consecuencia:** adelanta una parte de los límites y del formato de errores de la entrega 6. La ruta se retirará cuando exista la definitiva.
+- **Situación:** [implementado y probado](../SERVIDOR.md#recepción-de-informes-provisional). Bloque 2C completado y aprobado el 24 de diciembre de 2026.
+
+### D-40. Resistencia de la recepción HTTP
+
+*Aprobada el 24 de diciembre de 2026, para el bloque 2D.*
+
+- **Cupo:** ventana deslizante de 60 peticiones por minuto, en tramos de un segundo. Una ventana fija admitía una ráfaga doble al cambiar de minuto.
+- **Errores 500:** se registran además el tipo de excepción y el método, que son nombres del código. Nunca el mensaje ni datos recibidos. Amplía D-39.
+- **Conexiones:** 100 simultáneas como máximo y 10 segundos para enviar las cabeceras. El mismo plazo se aplica a las conexiones que no envían nada; si no, bastaría con callar para ocuparlas más tiempo.
+- **Validaciones:** cuatro a la vez. Si no queda un hueco en 2 segundos, 503 con `Retry-After`.
+- **Contenedor:** 1 CPU y 100 procesos e hilos, además de los 256 MB que ya tenía.
+- **Apagado:** 5 segundos para terminar lo pendiente. `compose.yaml` fija 10 antes del cierre forzado, porque el Docker de este equipo lo forzaba a los 3.
+- **Pruebas:** una espera los 30 segundos reales de recepción. El acceso desde otro equipo se comprueba a mano, con un móvil.
+- **Alternativa descartada:** medir primero y limitar solo si hiciera falta. El resultado dependería de este equipo.
+- **Consecuencia:** son valores iniciales. Si se usa con más equipos, habrá que revisarlos con la prueba de carga de la entrega 8.
+- **Situación:** [implementado y probado](../SERVIDOR.md#casos-hostiles-bloque-2d), incluida la prueba desde un móvil, que no pudo acceder. Bloque 2D completado y aprobado el 24 de diciembre de 2026.
+
+### D-41. Un único informe real
+
+*Aprobada el 24 de diciembre de 2026, para el bloque 2E.*
+
+- **Decisión:** excepción única a los [controles exigidos antes de recibir informes](SECURITY.md#10-controles-mínimos-por-etapa), para enviar **un** informe real del agente al servicio local, sin HTTPS ni credencial.
+- **Por qué:** los ejemplos ficticios no demuestran que la salida real del agente cumpla el contrato por el recorrido completo.
+- **Condiciones:** solo en `127.0.0.1`; inspección automática y revisión humana antes de enviar; sin guardar el informe; sin reintentos; sin cambiar el agente, el contrato ni los ejemplos. El envío lo hizo el usuario, sin mostrar el contenido a herramientas externas.
+- **Alcance:** la excepción **está agotada**. No autoriza otro envío ni la recepción habitual, que siguen exigiendo todos los controles.
+- **Situación:** [completada](../SERVIDOR.md#informe-real-bloque-2e). El informe fue aceptado y no quedó guardado.
 
 ## 2. Requisitos técnicos aprobados
 
@@ -347,11 +415,11 @@ Resueltas. Se conserva el resumen como historial:
 | Avisos de RAM | Sin avisos hasta tener historial | Avisa con una sola medición | Se mantiene (D-24) |
 | Conectividad | Prueba HTTPS propia | Comprobación nativa de Windows | Se mantiene (D-25) |
 | `overall_status` | No figuraba en el contrato | Incluido en el informe | Se incorpora al formato (D-26) |
-| JSON Schema común | Un único esquema | No existe | Se creará en la fase 3 (D-27) |
+| JSON Schema común | Un único esquema | Creado en la fase 3A; el agente no lo usa | Resuelto (D-27, D-37) |
 
 ### Panel y alcance del servicio central
 
-El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-36; el resto se decidirá antes de la entrega correspondiente.
+El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-41; el resto se decidirá antes de la entrega correspondiente.
 
 ### Para fases posteriores
 
@@ -359,10 +427,11 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 |---|---|
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
-| Autorizar la entrega 2 de la fase 3A, contrato y validación | Empezar a implementarla |
+| Autorizar la entrega 3, base de datos y aislamiento | Empezar a implementarla |
+| Decidir un máximo de reintentos para un informe que siempre agote el plazo de validación (D-39) | Entrega 9 de la fase 3 |
+| Autorizar las [mejoras pendientes del contrato](../CONTRATO.md#mejoras-pendientes); una exige modificar el agente | Sin fecha |
 | Probar HTTPS con Caddy | Entrega 7 de la fase 3 |
-| Revisar el resto del diseño del servicio central ([decisiones P-8 a P-18](PHASE-3.md#14-decisiones)) | La entrega que se indica en cada una |
-| Crear el JSON Schema (D-27) | Integración entre agente y servidor, en la fase 3 |
+| Revisar el resto del diseño del servicio central ([decisiones P-9 a P-18](PHASE-3.md#14-decisiones)) | La entrega que se indica en cada una |
 | Asignar fase al panel | Sin fecha |
 | Verificar la API de LEVIAIR ([lista](OVERVIEW.md#leviair-pendiente-de-verificar)) | Bloque 3B |
 | Retención de incidencias y auditoría | Fase 3 |

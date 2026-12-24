@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Solo para pruebas. Se fija en la 8: desde la 9 cambia la licencia. -->
+    <PackageReference Include="JsonSchema.Net" Version="[8.0.5]" />
+    <PackageReference Include="xunit.v3" Version="[4.0.4]" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Kerass.Core/Kerass.Core.csproj" />
+  </ItemGroup>
+</Project>
