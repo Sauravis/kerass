@@ -8,6 +8,7 @@ WORKDIR /src
 COPY global.json Directory.Build.props Kerass.Server.slnx ./
 COPY src/Kerass.Api/Kerass.Api.csproj src/Kerass.Api/
 COPY src/Kerass.Core/Kerass.Core.csproj src/Kerass.Core/
+COPY src/Kerass.Storage/Kerass.Storage.csproj src/Kerass.Storage/
 COPY tests/Kerass.IntegrationTests/Kerass.IntegrationTests.csproj tests/Kerass.IntegrationTests/
 COPY tests/Kerass.UnitTests/Kerass.UnitTests.csproj tests/Kerass.UnitTests/
 RUN dotnet restore Kerass.Server.slnx

@@ -1,0 +1,69 @@
+using Kerass.Storage;
+using Npgsql;
+using Xunit;
+
+namespace Kerass.IntegrationTests;
+
+// PostgreSQL real y desechable. Cada prueba crea sus propias organizaciones: no hace falta vaciarlo ni molestan entre sí.
+internal static class TestDatabase
+{
+    private static readonly string Host = Environment.GetEnvironmentVariable("KERASS_TEST_DB_HOST")
+        ?? throw new InvalidOperationException("Falta KERASS_TEST_DB_HOST: ejecuta las pruebas con Docker Compose.");
+
+    public static readonly NpgsqlDataSource AsOwner = NpgsqlDataSource.Create(Connect("kerass_owner", "prueba-propietaria"));
+    public static readonly NpgsqlDataSource AsApi = NpgsqlDataSource.Create(ApiConnection);
+    public static readonly NpgsqlDataSource AsAdmin = NpgsqlDataSource.Create(Connect("kerass_admin", "prueba-administracion"));
+
+    public static string ApiConnection => Connect("kerass_api", "prueba-api");
+
+    private static CancellationToken Stop => TestContext.Current.CancellationToken;
+
+    public static string Connect(string user, string password, string? host = null, int pool = 5) =>
+        $"Host={host ?? Host};Database=kerass;Username={user};Password={password};Maximum Pool Size={pool};Timeout=10;GSS Encryption Mode=Disable";
+
+    public static async Task<DeviceIdentity> NewDeviceAsync(Guid? organization = null)
+    {
+        var device = new DeviceIdentity(organization ?? Guid.NewGuid(), Guid.NewGuid());
+        if (organization is null) { await RunAsync(AsAdmin, device, "INSERT INTO organizations (id, name) VALUES ($1, 'Ficticia')", device.OrganizationId); }
+        await RunAsync(AsAdmin, device, "INSERT INTO devices (id, organization_id, alias) VALUES ($1, $2, 'Puesto ficticio')", device.DeviceId, device.OrganizationId);
+        return device;
+    }
+
+    // Ejecuta una orden como una cuenta, indicando o no quién pregunta. Devuelve las filas afectadas.
+    public static Task<int> RunAsync(NpgsqlDataSource account, DeviceIdentity? identity, string sql, params object[] values) =>
+        InTransactionAsync(account, identity, sql, values, command => command.ExecuteNonQueryAsync(Stop));
+
+    public static Task<T> ReadAsync<T>(NpgsqlDataSource account, DeviceIdentity? identity, string sql, params object[] values) =>
+        InTransactionAsync(account, identity, sql, values, async command => (T)(await command.ExecuteScalarAsync(Stop))!);
+
+    // El código de error de PostgreSQL, o null si la orden se ha admitido.
+    public static async Task<string?> ErrorOfAsync(NpgsqlDataSource account, DeviceIdentity? identity, string sql, params object[] values)
+    {
+        try
+        {
+            await RunAsync(account, identity, sql, values);
+            return null;
+        }
+        catch (PostgresException error) { return error.SqlState; }
+    }
+
+    private static async Task<T> InTransactionAsync<T>(
+        NpgsqlDataSource account, DeviceIdentity? identity, string sql, object[] values, Func<NpgsqlCommand, Task<T>> run)
+    {
+        await using var connection = await account.OpenConnectionAsync(Stop);
+        await using var transaction = await connection.BeginTransactionAsync(Stop);
+        if (identity is not null)
+        {
+            await using var set = new NpgsqlCommand(
+                "SELECT set_config('kerass.organization_id', $1, true), set_config('kerass.device_id', $2, true)", connection);
+            set.Parameters.Add(new() { Value = identity.OrganizationId.ToString() });
+            set.Parameters.Add(new() { Value = identity.DeviceId.ToString() });
+            await set.ExecuteNonQueryAsync(Stop);
+        }
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var value in values) { command.Parameters.Add(new() { Value = value }); }
+        var result = await run(command);
+        await transaction.CommitAsync(Stop);
+        return result;
+    }
+}

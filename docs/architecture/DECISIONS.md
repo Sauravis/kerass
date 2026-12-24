@@ -8,7 +8,7 @@ Registro de decisiones de KERASS y referencia para resolver dudas: si otro docum
 | **Recomendada** | Propuesta razonada, **todavía sin aprobar** | Sección 3 |
 | **Pendiente** | Falta información o una elección | Sección 4 |
 
-Los números no cambian nunca, aunque cambie el estado. Si una decisión se sustituye, se conserva y se enlaza la nueva. Que una decisión esté aprobada no significa que esté implementada. **Solo están implementados la primera versión del agente PowerShell (fase 1), el [esqueleto del servicio central](../SERVIDOR.md) (entrega 1 de la fase 3A), el [contrato JSON Schema](../CONTRATO.md) (bloque 2A), su [validador en C#](../SERVIDOR.md#kerasscore-el-validador) (bloque 2B) y una [ruta provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida informes sin guardarlos (bloque 2C)**. El resto del servidor, el panel, la integración con LEVIAIR, las reparaciones y la IA son diseño.
+Los números no cambian nunca, aunque cambie el estado. Si una decisión se sustituye, se conserva y se enlaza la nueva. Que una decisión esté aprobada no significa que esté implementada. **Solo están implementados la primera versión del agente PowerShell (fase 1), el [esqueleto del servicio central](../SERVIDOR.md) (entrega 1 de la fase 3A), el [contrato JSON Schema](../CONTRATO.md) (bloque 2A), su [validador en C#](../SERVIDOR.md#kerasscore-el-validador) (bloque 2B) una [ruta provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida informes sin guardarlos (bloque 2C) y la [base de datos](../SERVIDOR.md#base-de-datos), todavía sin conectar a esa ruta (entrega 3)**. El resto del servidor, el panel, la integración con LEVIAIR, las reparaciones y la IA son diseño.
 
 ## 1. Decisiones aprobadas
 
@@ -184,7 +184,7 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Condición:** la fase 3 **no se considerará terminada hasta completar la integración con LEVIAIR**.
 - **Por qué:** la integración necesita antes un servicio que reciba los informes.
 - **Alcance de la autorización:** cubre la planificación y la documentación. Cada entrega necesita su propia autorización.
-- **Situación el 24 de diciembre de 2026:** 3A está en progreso, con la [entrega 1](../SERVIDOR.md#resultados) completada. De la entrega 2 están completados el bloque 2A, cerrado documentalmente, los bloques 2B, 2C y 2D, aprobados, y el 2E, completado. Las entregas siguientes no están autorizadas. 3B no ha empezado.
+- **Situación el 24 de diciembre de 2026:** 3A está en progreso, con la [entrega 1](../SERVIDOR.md#resultados) completada. De la entrega 2 están completados el bloque 2A, cerrado documentalmente, los bloques 2B, 2C y 2D, aprobados, y el 2E, completado. La entrega 3 está completada y aprobada (D-42). Las siguientes no están autorizadas. 3B no ha empezado.
 
 ### D-01. Monolito modular
 
@@ -214,7 +214,7 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Por qué:** reúne tablas relacionales, JSON y seguridad por filas, con soporte hasta noviembre de 2030.
 - **Alternativas descartadas:** MySQL, sin seguridad por filas nativa; SQLite, con concurrencia limitada; TimescaleDB, InfluxDB, Redis y RabbitMQ, sin necesidad demostrada.
 - **Condición:** la misma verificación previa a la entrega 1 que D-06, **cumplida** con la [misma prueba](PHASE-3.md#prueba-en-marcha-de-net-10-y-postgresql-18), que guardó y leyó un registro JSONB.
-- **Qué no aprueba:** la cola de trabajos en la base de datos queda fuera por D-01. Las particiones, el uso de seguridad por filas (D-12) y el modelo de datos siguen pendientes.
+- **Qué no aprueba:** la cola de trabajos en la base de datos queda fuera por D-01. Las particiones siguen pendientes. La seguridad por filas y las primeras tablas se aprobaron después, en D-42.
 
 ### D-15. Docker Compose en local y agente en Windows
 
@@ -310,6 +310,23 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Alcance:** la excepción **está agotada**. No autoriza otro envío ni la recepción habitual, que siguen exigiendo todos los controles.
 - **Situación:** [completada](../SERVIDOR.md#informe-real-bloque-2e). El informe fue aceptado y no quedó guardado.
 
+### D-42. Base de datos y aislamiento
+
+*Aprobada el 24 de diciembre de 2026, para la entrega 3.*
+
+- **Acceso:** `Npgsql` y SQL propio, sin Entity Framework Core (cambia la recomendación de P-9). Son pocas consultas, y permisos, RLS e inserción sin duplicados exigen SQL de todos modos. **Alternativa:** EF Core, más cómodo con muchas tablas, pero oculta lo que aquí interesa controlar y aprender.
+- **Tablas:** `organizations`, `devices` y `reports`. Los informes y el registro de recepción comparten tabla, lo que simplifica D-22: separarlos solo compensa con particiones.
+- **Aislamiento:** aprueba D-12. RLS en las tres tablas desde el principio, también por equipo. El contexto se fija en cada transacción; sin él no se ve nada.
+- **Cuentas:** propietaria, API y administración. La de la API no es propietaria ni tiene `BYPASSRLS`.
+- **Identificadores:** aprueba D-20 para el servidor: `device_id` lo asigna él, al azar.
+- **Duplicados:** clave única de organización, equipo e informe, y huella SHA-256 de los bytes recibidos. Los mismos datos con otros espacios cuentan como otro contenido; el agente reenvía el mismo archivo, así que no le afecta.
+- **Migraciones:** archivos SQL numerados que aplica un contenedor aparte con la cuenta propietaria. La API nunca tiene esa contraseña.
+- **Red:** sin puerto publicado, en una red interna de KERASS.
+- **Conservación:** contenido, 7 días salvo el último informe de cada equipo; resto de la fila, 30 días. La limpieza se implementará en la entrega 8.
+- **Qué no autoriza:** conectar la ruta HTTP al guardado ni recibir informes reales.
+- **Límite:** RLS protege de errores del programa, no de una API completamente controlada por un atacante.
+- **Situación:** [implementada y probada](../SERVIDOR.md#base-de-datos-entrega-3), con 396 pruebas correctas de 396. Entrega 3 completada y aprobada el 24 de diciembre de 2026, con [limitaciones pendientes](../SERVIDOR.md#limitaciones).
+
 ## 2. Requisitos técnicos aprobados
 
 El **qué** está aprobado; el **cómo** es una recomendación que puede ajustarse.
@@ -364,6 +381,8 @@ El **qué** está aprobado; el **cómo** es una recomendación que puede ajustar
 
 #### D-12. Organizaciones separadas desde el modelo inicial
 
+> Aprobada para el servicio central en [D-42](#d-42-base-de-datos-y-aislamiento).
+
 - **Recomendación:** `organization_id` en todos los datos, con filtro en la aplicación y RLS. La interfaz gestionaría una sola organización al principio.
 - **Alternativas:** añadirlo más tarde, con una migración arriesgada; una base por organización, más costosa de operar.
 - **Consecuencia:** algo más de trabajo en cada tabla y prueba.
@@ -388,6 +407,8 @@ El **qué** está aprobado; el **cómo** es una recomendación que puede ajustar
 
 #### D-20. Identificadores aleatorios
 
+> Aprobada para el servidor en [D-42](#d-42-base-de-datos-y-aislamiento). El `installation_id` del agente ya funciona así.
+
 - **Recomendación:** `installation_id` generado al azar en el equipo y `device_id` asignado por el servidor en el alta. Ninguno se calcula a partir de datos del equipo.
 - **Alternativas:** nombre del equipo, que cambia y a menudo contiene el nombre de una persona; dirección MAC, número de serie o SID, que permiten rastrear el equipo fuera de KERASS; `MachineGuid`, que puede repetirse en equipos clonados.
 - **Consecuencia:** tras reinstalar, un administrador debe vincular el equipo con su ficha anterior para conservar el historial.
@@ -399,6 +420,8 @@ El **qué** está aprobado; el **cómo** es una recomendación que puede ajustar
 - **Consecuencia:** el servidor puede recibir informes antiguos y debe tratarlos por la hora de medición.
 
 #### D-22. Registro de recepción contra duplicados
+
+> Sustituida por [D-42](#d-42-base-de-datos-y-aislamiento): una sola tabla, sin particiones.
 
 - **Recomendación:** tabla pequeña **sin particionar** con clave única de equipo e informe, más un procesamiento repetible sin efectos adicionales.
 - **Alternativa:** clave única en la tabla de informes. En PostgreSQL, si está particionada por fecha, la clave debe incluir la fecha y no impediría un duplicado recibido otro día.
@@ -419,7 +442,7 @@ Resueltas. Se conserva el resumen como historial:
 
 ### Panel y alcance del servicio central
 
-El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-41; el resto se decidirá antes de la entrega correspondiente.
+El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-42; el resto se decidirá antes de la entrega correspondiente.
 
 ### Para fases posteriores
 
@@ -427,11 +450,12 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 |---|---|
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
-| Autorizar la entrega 3, base de datos y aislamiento | Empezar a implementarla |
+| Autorizar la entrega 4, identidad de los equipos | Empezar a implementarla |
+| Averiguar por qué se reinicia el worker de LEVIAIR. Observado el 24 de diciembre de 2026: 4 reinicios en unas 3 horas, sin falta de memoria en el contenedor. **Causa sin confirmar.** Es una incidencia independiente de KERASS; no se ha investigado ni modificado nada | Sin fecha; requiere autorización |
 | Decidir un máximo de reintentos para un informe que siempre agote el plazo de validación (D-39) | Entrega 9 de la fase 3 |
 | Autorizar las [mejoras pendientes del contrato](../CONTRATO.md#mejoras-pendientes); una exige modificar el agente | Sin fecha |
 | Probar HTTPS con Caddy | Entrega 7 de la fase 3 |
-| Revisar el resto del diseño del servicio central ([decisiones P-9 a P-18](PHASE-3.md#14-decisiones)) | La entrega que se indica en cada una |
+| Revisar el resto del diseño del servicio central ([decisiones P-11 y P-14 a P-18](PHASE-3.md#14-decisiones)) | La entrega que se indica en cada una |
 | Asignar fase al panel | Sin fecha |
 | Verificar la API de LEVIAIR ([lista](OVERVIEW.md#leviair-pendiente-de-verificar)) | Bloque 3B |
 | Retención de incidencias y auditoría | Fase 3 |

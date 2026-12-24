@@ -1,0 +1,3 @@
+# Estos archivos se ejecutan en Linux: con finales de línea de Windows fallarían.
+*.sh text eol=lf
+*.sql text eol=lf

@@ -1,6 +1,6 @@
 # Tecnologías de KERASS
 
-> **Estado: están en uso PowerShell, en el agente de la fase 1, y ASP.NET Core con .NET 10 y Docker Compose, en el [servicio central](../SERVIDOR.md)** (entrega 1 y parte de la 2 de la fase 3A). El agente se ha probado en Windows 10 con PowerShell 5.1 y 7.6.6. La validación en Windows 11 está aplazada (D-32). El [laboratorio de la fase 2](#laboratorio-virtual-fase-2) usa Hyper-V. Las demás tecnologías son diseño futuro. Están **aprobados** el agente en dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04), los sistemas operativos (D-17), .NET 10 (D-06), PostgreSQL 18 (D-07), Docker Compose (D-15) y el SDK de .NET en contenedor (D-35). La compatibilidad básica de .NET 10 con PostgreSQL 18 está [comprobada en este equipo](PHASE-3.md#prueba-en-marcha-de-net-10-y-postgresql-18), pero el servicio todavía no usa base de datos. El resto son recomendaciones sin aprobar. No se ha instalado .NET en Windows. Versiones y fechas de soporte consultadas el 23 y el 24 de diciembre de 2026.
+> **Estado: están en uso PowerShell, en el agente de la fase 1, y ASP.NET Core con .NET 10, PostgreSQL 18 y Docker Compose, en el [servicio central](../SERVIDOR.md)** (entregas 1 a 3 de la fase 3A). El agente se ha probado en Windows 10 con PowerShell 5.1 y 7.6.6. La validación en Windows 11 está aplazada (D-32). El [laboratorio de la fase 2](#laboratorio-virtual-fase-2) usa Hyper-V. Las demás tecnologías son diseño futuro. Están **aprobados** el agente en dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04), los sistemas operativos (D-17), .NET 10 (D-06), PostgreSQL 18 (D-07), Docker Compose (D-15) y el SDK de .NET en contenedor (D-35). La compatibilidad básica de .NET 10 con PostgreSQL 18 está [comprobada en este equipo](PHASE-3.md#prueba-en-marcha-de-net-10-y-postgresql-18). El acceso a los datos usa `Npgsql` y SQL propio, sin Entity Framework Core (D-42). El resto son recomendaciones sin aprobar. No se ha instalado .NET en Windows. Versiones y fechas de soporte consultadas el 23 y el 24 de diciembre de 2026.
 
 ## 1. Resumen
 
@@ -212,7 +212,7 @@ kerass/
 
 La compatibilidad básica de .NET 10 y PostgreSQL 18 ya está comprobada: compilar, conectar, guardar y leer JSON, y conservar los datos ([resultados](PHASE-3.md#prueba-en-marcha-de-net-10-y-postgresql-18)). La entrega 1 comprobó además una API mínima iniciada con Docker Compose ([resultados](../SERVIDOR.md#resultados)). Falta:
 
-- **.NET 10:** Entity Framework Core y la memoria consumida por el servicio cuando reciba y guarde informes.
+- **.NET 10:** la memoria consumida por el servicio cuando reciba y guarde informes.
 - **.NET 10 en Windows 10 22H2:** la [lista oficial](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md) no incluye la edición Pro. No afecta al servidor en contenedores; habrá que tenerlo en cuenta para el agente de la fase 4.
 - **PostgreSQL 18:** carga estimada, aislamiento entre organizaciones y control de duplicados, con datos simulados.
 - **Docker Compose:** arrancar juntos la API, PostgreSQL y el proxy. Solo se ha probado con la API y sus pruebas.

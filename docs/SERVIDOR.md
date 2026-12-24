@@ -1,6 +1,6 @@
 # Servicio central
 
-Servicio central de KERASS, en desarrollo: la [entrega 1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca) y parte de la [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) de la fase 3A. Responde si está en marcha y, de forma provisional, [comprueba informes ficticios](#recepción-de-informes-provisional). **No guarda informes**, no usa base de datos, no identifica agentes y no se comunica con LEVIAIR.
+Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. Responde si está en marcha y, de forma provisional, [comprueba informes ficticios](#recepción-de-informes-provisional). Tiene una [base de datos](#base-de-datos) que separa organizaciones y equipos, pero **la API todavía no guarda los informes que recibe**: antes tiene que saber identificar a los agentes. Tampoco se comunica con LEVIAIR.
 
 Las reglas están en `Kerass.Core`, una biblioteca que [valida informes](#kerasscore-el-validador) según el [contrato](CONTRATO.md).
 
@@ -17,14 +17,19 @@ Docker Desktop. No hay que instalar .NET en Windows: se compila dentro de un con
 Desde la carpeta del repositorio, en PowerShell:
 
 ```powershell
-# Ejecutar las pruebas
+# Solo la primera vez: crear las contraseñas de la base de datos
+powershell -ExecutionPolicy Bypass -File .\deploy\New-KerassEnv.ps1
+
+# Ejecutar las pruebas y retirar después su base de datos
 docker compose -f deploy/compose.yaml run --rm --build tests
+docker compose -f deploy/compose.yaml --profile test rm -sf tests-db tests-migrate
 
-# Arrancar el servicio
-docker compose -f deploy/compose.yaml up -d --build api
+# Arrancar la base de datos, aplicar las migraciones y arrancar el servicio
+docker compose -f deploy/compose.yaml up -d --build
 
-# Comprobar que responde
+# Comprobar que está en marcha y que puede trabajar
 curl.exe -i http://127.0.0.1:5080/health/live
+curl.exe -i http://127.0.0.1:5080/health/ready
 
 # Comprobar un informe de ejemplo
 curl.exe -i -H "Content-Type: application/json" --data-binary "@contracts/examples/report-ok.json" http://127.0.0.1:5080/api/v1/agent/reports/validate
@@ -32,7 +37,7 @@ curl.exe -i -H "Content-Type: application/json" --data-binary "@contracts/exampl
 # Ver sus registros
 docker compose -f deploy/compose.yaml logs api
 
-# Detenerlo y retirar sus contenedores y su red
+# Detenerlo y retirar sus contenedores y sus redes. Los datos se conservan
 docker compose -f deploy/compose.yaml --profile test down
 ```
 
@@ -42,7 +47,9 @@ docker compose -f deploy/compose.yaml --profile test down
 | `run --rm` | Ejecuta una tarea y borra su contenedor al terminar |
 | `up -d` | Arranca el servicio en segundo plano |
 | `--build` | Vuelve a crear la imagen si el código ha cambiado |
-| `--profile test` | Incluye también el contenedor de pruebas |
+| `--profile test` | Incluye también los contenedores de pruebas |
+
+> **Con `down -v` se borraría también la base de datos.** No hay copia de seguridad hasta la entrega 8.
 
 La primera vez se descargan las imágenes y los paquetes. Las pruebas terminan con el código `0` si todo va bien y con otro distinto si algo falla.
 
@@ -51,11 +58,12 @@ La primera vez se descargan las imágenes y los paquetes. Las pruebas terminan c
 | Petición | Respuesta | Por qué |
 |---|---|---|
 | `GET /health/live` | 200, `Healthy` | El programa está en marcha |
+| `GET /health/ready` | 200, `Healthy`, o 503, `Unhealthy` | Puede trabajar: la base de datos responde y tiene las tablas |
 | Una ruta que no existe | 404 | No se da por buena cualquier dirección |
 | `POST /health/live` | 405 | La ruta solo admite consultas `GET` |
 | Una cabecera `Host` distinta de `localhost` o `127.0.0.1` | 400 | Lista `AllowedHosts` |
 
-**`/health/ready` no existe todavía.** Indicará si el servicio puede trabajar, base de datos incluida. Llegará con PostgreSQL en la entrega 3; ahora diría lo mismo que `live`.
+**Por qué hay dos rutas de salud.** Si la base de datos se para, reiniciar la API no arregla nada: `live` sigue dando 200 y `ready` da 503. `ready` contesta en unos 2 segundos como máximo y se recupera sola. Tras reiniciar la base, la primera consulta puede dar todavía 503: la API descarta entonces la conexión antigua y abre otra.
 
 ### Recepción de informes (provisional)
 
@@ -96,17 +104,82 @@ La primera vez se descargan las imágenes y los paquetes. Las pruebas terminan c
 - **Registros.** Una línea por petición con resultado, bytes leídos y duración. De un error 500 se añaden el tipo de excepción y el método donde ocurrió, nunca el mensaje, que podría citar el informe.
 - **Arranque.** El esquema se carga una vez, al empezar. Si no se puede cargar, el servicio no arranca.
 
+## Base de datos
+
+> Entrega 3, completada y aprobada el 24 de diciembre de 2026. Decisiones en [D-42](architecture/DECISIONS.md#d-42-base-de-datos-y-aislamiento).
+
+PostgreSQL 18 en un contenedor propio. Solo contiene datos si se añaden a mano: ninguna ruta HTTP escribe en ella.
+
+| Tabla | Contiene | Reglas que hace cumplir la base |
+|---|---|---|
+| `organizations` | Organizaciones | Nombre obligatorio |
+| `devices` | Equipos | Cada uno, de una organización; `installation_id` no se repite dentro de ella |
+| `reports` | Informes: unas columnas para buscar y el informe completo en `body` | Un solo informe por equipo e identificador; no puede apuntar a un equipo de otra organización; estado y huella con valores posibles |
+| `schema_migrations` | Qué migraciones se han aplicado | Solo la ve la cuenta propietaria |
+
+Una **migración** es un cambio de estructura en un archivo numerado de `deploy/db/migrations/`. El servicio `migrate` aplica las que faltan, cada una entera o nada, y termina. Una migración aplicada no se modifica: se añade otra.
+
+### Aislamiento entre organizaciones y equipos
+
+La **seguridad por filas** (RLS) hace que PostgreSQL oculte las filas ajenas aunque el programa olvide un filtro. Antes de cada operación, el programa indica en nombre de quién actúa:
+
+1. Abre una **transacción**: un grupo de órdenes que se aplica entero o no se aplica.
+2. Indica la organización y el equipo, **solo para esa transacción**.
+3. Lee o escribe. La base compara cada fila con esos valores.
+4. Confirma. Los valores desaparecen.
+
+El paso 2 es importante porque las conexiones se reutilizan: si el valor durase más, la petición siguiente vería datos del equipo anterior. Si no se indica nada, no se ve ninguna fila.
+
+| Cuenta | La usa | Puede |
+|---|---|---|
+| `kerass_owner` | `migrate` | Crear y cambiar tablas |
+| `kerass_api` | La API | Leer su equipo, y leer y añadir informes de ese equipo. Ni modificar, ni borrar, ni cambiar tablas |
+| `kerass_admin` | Nadie todavía; será la herramienta de la entrega 4 | Gestionar una organización; vaciar o borrar informes, no alterarlos |
+| `postgres` | Solo la creación inicial | Todo: es la cuenta de superusuario de PostgreSQL |
+
+Ninguna de las tres primeras puede saltarse la seguridad por filas, tampoco la propietaria.
+
+> **Qué no evita.** RLS protege de errores del programa. Quien controlase por completo la API podría indicar otra organización, porque es la API quien dice en nombre de quién actúa.
+
+### Guardar un informe
+
+`ReportStore`, en `Kerass.Storage`, guarda un informe ya validado. Lo usan solo las pruebas.
+
+| Resultado | Cuándo |
+|---|---|
+| `Saved` | Es nuevo |
+| `AlreadySaved` | Ya estaba, con los mismos bytes: el agente lo ha reenviado |
+| `Conflict` | Mismo identificador con otro contenido. Se conserva el primero |
+
+Para distinguir los dos últimos se guarda una **huella** SHA-256 de los bytes recibidos. No se pregunta antes si existe: dos envíos simultáneos recibirían ambos un «no». Se intenta insertar y la clave única decide.
+
+### Conservación
+
+| Dato | Plazo |
+|---|---|
+| Contenido del informe (`body`) | 7 días, salvo el último informe de cada equipo |
+| Resto de la fila | 30 días, para reconocer reenvíos |
+
+**Son los plazos decididos, no algo que ya ocurra:** la limpieza automática llegará en la entrega 8. Hasta entonces no se borra nada.
+
+### Contraseñas
+
+`New-KerassEnv.ps1` crea `deploy/.env` con valores aleatorios y no los muestra. Git no lo incluye. Si el archivo se pierde, los datos siguen en su volumen, pero habrá que asignar contraseñas nuevas a las cuentas. Las que aparecen en `compose.yaml` son de la base de pruebas, que vive en memoria y no contiene nada.
+
 ## Cómo está organizado
 
 ```mermaid
 flowchart LR
     W["Windows<br/>127.0.0.1:5080"] --> A["Contenedor api<br/>puerto 8080"]
-    T["Contenedor tests<br/>sin red"] -.->|"API en memoria"| C["Kerass.Api"]
+    C --> B[("Contenedor db<br/>sin puerto")]
+    M["Contenedor migrate"] --> B
+    T["Contenedor tests<br/>red interna"] -.->|"API en memoria"| C["Kerass.Api"]
     A --> C
     C --> V
     T -.->|"llama directamente"| V["Kerass.Core"]
     T -.->|"solo lectura"| K[("contracts/")]
     K -->|"esquema, al compilar"| V
+    T -.->|"Kerass.Storage"| E[("Contenedor tests-db<br/>en memoria")]
 ```
 
 | Archivo | Función |
@@ -119,17 +192,22 @@ flowchart LR
 | `server/src/Kerass.Api/RequestBody.cs` | Lectura del cuerpo con límite de tamaño y de tiempo |
 | `server/src/Kerass.Api/ValidationGate.cs` | Cuántos informes se validan a la vez |
 | `server/src/Kerass.Api/HttpError.cs` | Todos los errores HTTP, en un solo lugar |
+| `server/src/Kerass.Api/DatabaseCheck.cs` | Comprobación de la base para `/health/ready` |
 | `server/src/Kerass.Api/appsettings.json` | Configuración: nombres admitidos y detalle de los registros |
 | `server/src/Kerass.Core/` | [Validador](#kerasscore-el-validador) de informes, sin HTTP ni base de datos |
-| `server/tests/Kerass.IntegrationTests/` | Pruebas de la API |
+| `server/src/Kerass.Storage/` | [Guardado](#guardar-un-informe) en PostgreSQL |
+| `server/tests/Kerass.IntegrationTests/` | Pruebas de la API y de la base de datos |
 | `server/tests/Kerass.UnitTests/` | Pruebas del [contrato](CONTRATO.md#pruebas) y de `Kerass.Core`, sin API |
 | `server/Dockerfile` | Cómo se crean las imágenes |
 | `server/.dockerignore` | Qué no se copia a ellas |
 | `deploy/compose.yaml` | Cómo se ejecutan los contenedores |
+| `deploy/New-KerassEnv.ps1` y `.env.example` | Contraseñas locales |
+| `deploy/db/init/` | Creación de las cuentas y de la base, una sola vez |
+| `deploy/db/migrate.sh` y `migrations/` | Migraciones |
 
 `Program.cs` tiene las dos partes de cualquier aplicación ASP.NET Core: primero se registran los **servicios** que necesita y después se definen las **rutas** que atiende.
 
-**Separación:** `Kerass.Api` se ocupa de HTTP y `Kerass.Core`, de las reglas. Así las reglas no dependen de la web. La API entrega los bytes sin interpretarlos y traduce el resultado a HTTP.
+**Separación:** `Kerass.Api` se ocupa de HTTP; `Kerass.Core`, de las reglas; y `Kerass.Storage`, de PostgreSQL. Así las reglas no dependen de la web ni de la base de datos. La API entrega los bytes sin interpretarlos y traduce el resultado a HTTP.
 
 ### Kerass.Core: el validador
 
@@ -178,13 +256,14 @@ Recibe los bytes de un informe y devuelve una lista de errores, vacía si es vá
 | Qué se fija | Dónde |
 |---|---|
 | SDK de .NET, 10.0.405 | `global.json`, y la imagen en el `Dockerfile` |
-| Imágenes de Docker | `Dockerfile`, con su huella `sha256` |
+| Imágenes de Docker | `Dockerfile` y `compose.yaml`, con su huella `sha256` |
+| `Npgsql` 10.0.4, el conector de .NET para PostgreSQL | `Kerass.Storage`, con versión exacta |
 | Paquetes de las pruebas: `xunit.v3` 4.0.4, `Microsoft.AspNetCore.Mvc.Testing` 10.0.16 y `JsonSchema.Net` 8.0.5 | Los dos proyectos de `server/tests/`, con versión exacta |
 | Ejecutor de pruebas | Lo incorpora `xunit.v3`: cada proyecto de pruebas es un programa que se ejecuta directamente |
 
 `global.json` **solo fija el SDK**; no elige el ejecutor de pruebas. Por eso no se usa el comando `dotnet test`, que no se ha probado con esta configuración.
 
-Ni la API ni `Kerass.Core` usan paquetes externos. Los paquetes que necesitan a su vez los de pruebas no tienen un archivo de bloqueo propio; se podrá añadir si crece su número.
+El servicio usa un único paquete externo, `Npgsql`; `Kerass.Core` sigue sin ninguno. Los paquetes que necesitan a su vez los de pruebas no tienen un archivo de bloqueo propio; se podrá añadir si crece su número.
 
 ## Seguridad del contenedor
 
@@ -198,11 +277,47 @@ Ni la API ni `Kerass.Core` usan paquetes externos. Los paquetes que necesitan a 
 | Sin arranque automático | Solo funciona cuando se pide |
 | Telemetría de las herramientas de .NET desactivada | No envían datos de uso |
 
+La base de datos tiene las mismas medidas y, además, **ningún puerto publicado**: está en una red interna, sin salida a Internet, que solo comparte con la API y `migrate`. Sus registros omiten las filas, las órdenes y los valores que causan un error, porque podrían contener datos de un informe.
+
 Todavía **no hay HTTPS** ni autenticación. Es aceptable porque solo responde a este equipo y solo se usan datos ficticios. La ruta de salud se reservará a la red interna cuando exista el proxy, en la entrega 7.
 
 ## Resultados
 
 Los del contrato están en [su guía](CONTRATO.md#pruebas).
+
+### Base de datos (entrega 3)
+
+> Completada y aprobada el 24 de diciembre de 2026. Lo que queda pendiente está en [Limitaciones](#limitaciones).
+
+| Comprobación | Resultado |
+|---|---|
+| Compilación | 0 errores y 0 avisos |
+| Pruebas automáticas | 396 de 396, sin omisiones: las 354 anteriores y 42 nuevas |
+| Acceso a otra organización o a otro equipo, con consultas sin filtro | No se ve ni se escribe nada ajeno |
+| Reutilizar la misma conexión, también tras un error | No recuerda al equipo anterior |
+| Operaciones prohibidas a la cuenta de la API | 19 de 19 rechazadas |
+| Veinte guardados simultáneos | Un solo informe; los otros 19, reenvío o conflicto según su contenido |
+| Guardado cancelado a mitad | No deja nada y se puede repetir |
+| Registros de la base de pruebas | Sin contenido de informes ni contraseñas |
+
+Se repiten con el comando de pruebas, salvo la última. Las siguientes también fueron comprobaciones manuales:
+
+| Comprobación | Resultado |
+|---|---|
+| Creación desde cero | Un comando y 4,5 segundos, con las imágenes ya creadas |
+| Sin `deploy/.env` | La base no arranca, con un mensaje claro |
+| Datos tras recrear el contenedor y tras cortarlo de golpe | Se conservan |
+| Aplicar otra vez las migraciones | No cambia nada |
+| Base detenida | `ready` 503 y `live` 200; al volver la base, `ready` 200 sin reiniciar la API |
+| Acceso | Sin puerto en Windows; la base no puede salir a Internet |
+
+| Recurso | Medición |
+|---|---|
+| PostgreSQL en reposo | 20 MiB de memoria de 256 |
+| API en reposo | 27 MiB de 256 |
+| PostgreSQL durante las pruebas | Unos 100 MiB, con los datos en memoria |
+| Base recién creada en disco | 63 MB |
+| RAM libre mínima del equipo | 1,48 GiB, con LEVIAIR y otras aplicaciones abiertas. La vigilancia detuvo dos intentos por bajar de 1,5; la ejecución definitiva no bajó de 2,58 |
 
 ### Informe real (bloque 2E)
 
@@ -351,4 +466,10 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - El cupo y las conexiones son comunes: un solo cliente puede agotarlos y dejar fuera a los demás.
 - Una validación en curso no se interrumpe si el cliente se va: termina en 2 segundos como máximo.
 - Los 60 informes simultáneos miden el pico de memoria; tampoco son una prueba de carga.
-- No hay comprobación de salud automática de Docker (`healthcheck`). Se valorará en la entrega 3.
+- La API no tiene comprobación de salud automática de Docker (`healthcheck`); la base de datos, sí.
+- **La API no usa todavía el guardado:** se conectará en la entrega 5. Tampoco hay una herramienta para crear organizaciones y equipos, que llegará en la 4.
+- RLS no protege si un atacante controla la API por completo ([explicación](#aislamiento-entre-organizaciones-y-equipos)).
+- No hay limpieza automática, copia de seguridad ni cifrado propio de la base.
+- No se ha medido la base con muchos informes.
+- La conexión entre la API y la base no va cifrada: no sale de la red interna de Docker.
+- Con muchas aplicaciones abiertas, compilar puede dejar este equipo con menos de 1,5 GiB libres.

@@ -1,0 +1,9 @@
+<!-- Acceso a PostgreSQL. Está aparte para que Kerass.Core siga sin dependencias. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Npgsql" Version="[10.0.4]" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Kerass.Core/Kerass.Core.csproj" />
+  </ItemGroup>
+</Project>

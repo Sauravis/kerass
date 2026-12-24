@@ -1,6 +1,6 @@
 # Fase 3: servicio central. Propuesta de diseño y hoja de trabajo
 
-> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una [ruta provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida un informe y no lo guarda (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). El resto no está implementado. **3A está en progreso**; **3B está pendiente**, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7 del [apartado 14](#14-decisiones)); el resto del diseño sigue siendo una propuesta. El agente local existe, pero todavía no envía informes al servicio. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
+> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una [ruta provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida un informe y no lo guarda (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento, todavía sin conectar a la ruta HTTP (D-42). El resto no está implementado. **3A está en progreso**; **3B está pendiente**, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente local existe, pero todavía no envía informes al servicio. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
 
 ## 1. Qué vamos a construir
 
@@ -229,12 +229,13 @@ El valor original se conserva. Un reloj incorrecto no es motivo para rechazar un
 
 ## 7. Modelo de datos
 
+> La entrega 3 ha creado `organizations`, `devices` y `reports`, con lo aprobado en [D-42](DECISIONS.md#d-42-base-de-datos-y-aislamiento). Lo demás es propuesta: las otras tablas llegarán en la entrega 4, y las columnas del último estado y la hora efectiva, en la 5.
+
 ```mermaid
 erDiagram
     ORGANIZATIONS ||--o{ DEVICES : tiene
     DEVICES ||--o{ ENROLLMENT_TOKENS : recibe
     DEVICES ||--o{ AGENT_CREDENTIALS : usa
-    DEVICES ||--o{ REPORT_RECEIPTS : registra
     DEVICES ||--o{ REPORTS : envia
     ORGANIZATIONS ||--o{ AUDIT_LOG : genera
 ```
@@ -245,15 +246,14 @@ erDiagram
 | `devices` | `id`, `organization_id`, `alias`, `installation_id`, `created_at`, `last_seen_at`, `last_report_id`, `last_effective_at`, `last_status`, `last_agent_version` | `installation_id` único dentro de la organización; vacío hasta el alta |
 | `enrollment_tokens` | `id`, `organization_id`, `device_id`, `token_hash`, `expires_at`, `used_at` | Un solo uso |
 | `agent_credentials` | `id`, `organization_id`, `device_id`, `secret_hash`, `created_at`, `revoked_at` | Una activa por equipo |
-| `report_receipts` | `organization_id`, `device_id`, `report_id`, `content_hash`, `received_at` | **Clave única: equipo e informe** |
-| `reports` | `organization_id`, `device_id`, `report_id`, `schema_version`, `collected_at`, `received_at`, `effective_at`, `clock_suspect`, `overall_status`, `body` | `body` es JSONB, ya validado: un informe con campos desconocidos no llega aquí |
+| `reports` | `organization_id`, `device_id`, `report_id`, `content_hash`, `schema_version`, `collected_at`, `received_at`, `effective_at`, `clock_suspect`, `overall_status`, `body` | **Clave única: organización, equipo e informe.** `body` es JSONB, ya validado: un informe con campos desconocidos no llega aquí |
 | `audit_log` | `id`, `organization_id`, `occurred_at`, `actor`, `action`, `subject`, `result` | Solo se añaden filas |
 
 Puntos que conviene entender:
 
 - **Columnas y JSONB a la vez.** Lo que se busca con frecuencia va en columnas; el informe completo, en `body`. JSONB es un tipo de PostgreSQL que guarda JSON y permite consultarlo.
-- **Recepción e informe separados (D-22).** El contenido se puede borrar a los 7 días y seguir reconociendo duplicados durante 30.
-- **Índice por equipo y hora efectiva**, para obtener rápido los últimos informes.
+- **Una sola tabla para la recepción y el informe (D-42).** `body` se puede vaciar a los 7 días y seguir reconociendo duplicados durante 30 con el resto de la fila.
+- **Índice por equipo y hora de recepción**, para obtener rápido los últimos informes. La entrega 5 valorará cambiarlo por la hora efectiva.
 - **Fechas `timestamptz`**, que evitan errores de zona horaria.
 - **El alias** debe describir el puesto («Recepción 2»), no a la persona.
 
@@ -268,21 +268,23 @@ La segunda barrera es **RLS** (*Row-Level Security*): PostgreSQL oculta las fila
 | Cuenta | La usa | Puede |
 |---|---|---|
 | Propietaria | Las migraciones | Crear y modificar tablas |
-| API | El servicio | Añadir informes y actualizar el último estado. Ni borra informes ni cambia tablas |
+| API | El servicio | Leer su equipo y añadir informes. Ni borra informes ni cambia tablas. Actualizar el último estado llegará en la entrega 5 |
 | Administración | La herramienta de consola | Gestionar equipos y limpiar datos antiguos |
 
-Una **migración** es un cambio de la estructura guardado como archivo numerado: permite recrear la base desde cero. Se aplicarían con un comando explícito, no al arrancar la API, porque entonces la API necesitaría permisos de propietaria.
+Una **migración** es un cambio de la estructura guardado como archivo numerado: permite recrear la base desde cero. Las aplica un contenedor aparte antes de arrancar la API, no la propia API, porque entonces necesitaría permisos de propietaria.
 
 ### Acceso desde C#
 
-Se propone **Entity Framework Core** con el proveedor de PostgreSQL, que traduce entre objetos de C# y tablas. Es lo habitual en .NET. Los permisos, RLS y la inserción sin duplicados se escribirían en SQL visible, porque ahí interesa aprender y controlar lo que ocurre. La alternativa es usar solo SQL: menos piezas, pero más código repetitivo.
+**`Npgsql` con SQL propio, sin Entity Framework Core** (D-42). Npgsql es el conector: envía a PostgreSQL las órdenes que escribimos. EF Core traduciría entre objetos y tablas, pero para tan pocas consultas añade una pieza más, y lo delicado (permisos, RLS e inserción sin duplicados) habría que escribirlo en SQL igualmente.
 
 ### Conservación y volumen
 
-| Dato | Propuesta |
+Las dos primeras filas están aprobadas (D-42); la limpieza se implementará en la entrega 8.
+
+| Dato | Plazo |
 |---|---|
-| Informes | 7 días, y siempre el último de cada equipo |
-| Registro de recepción | 30 días |
+| Contenido de los informes | 7 días, y siempre el último de cada equipo |
+| Resto de la fila del informe | 30 días |
 | Tokens usados o caducados | 30 días |
 | Equipos | Hasta que se eliminen a mano |
 | Auditoría | 1 año; pendiente de decidir |
@@ -425,7 +427,7 @@ Hecha leyendo documentación oficial, los metadatos publicados de imágenes y pa
 | .NET 10 LTS | [Soporte hasta el 14 de noviembre de 2028](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core). Hay imágenes oficiales para el procesador del equipo (`linux/amd64`), con .NET 10.0.16 y SDK 10.0.405 |
 | .NET 10 en Windows 10 Pro 22H2 | **No figura como admitido.** Se evita con el SDK en contenedor |
 | PostgreSQL 18 | [Soporte hasta el 14 de noviembre de 2030](https://www.postgresql.org/support/versioning/). Imagen oficial con la 18.7 |
-| Entity Framework Core y PostgreSQL | El proveedor Npgsql 10.0.4 está hecho para .NET 10, exige EF Core 10.0.15 o posterior de la misma serie y [contempla PostgreSQL 18](https://www.npgsql.org/efcore/release-notes/10.0.html). Usar EF Core sigue pendiente (P-9) |
+| Entity Framework Core y PostgreSQL | El proveedor Npgsql 10.0.4 está hecho para .NET 10, exige EF Core 10.0.15 o posterior de la misma serie y [contempla PostgreSQL 18](https://www.npgsql.org/efcore/release-notes/10.0.html). Al final no se usa EF Core (D-42) |
 | Pruebas | xUnit 4.0.4 (paquete `xunit.v3`) admite .NET 8 y posteriores |
 | Caddy | Imagen oficial 2.11.9 para el procesador del equipo |
 | Memoria | 16 GB en total; unos 8,7 GB libres en ese momento, con Docker parado |
@@ -467,7 +469,7 @@ La imagen de PostgreSQL 18 [guarda los datos en otra carpeta](https://hub.docker
 |---|---|
 | Una API ASP.NET Core en funcionamiento | [Comprobado](../SERVIDOR.md#resultados) después, en la entrega 1 |
 | Docker Compose: los contenedores se iniciaron uno a uno | [Comprobado](../SERVIDOR.md#resultados) después, en la entrega 1 |
-| Entity Framework Core | Entrega 3, si se aprueba (P-9) |
+| Entity Framework Core | No se usará (D-42) |
 | HTTPS mediante Caddy | Antes de la entrega 7, en una prueba propia. La imagen no se ha descargado |
 | Comportamiento bajo carga | Entrega 8 |
 | Integración con LEVIAIR | Bloque 3B |
@@ -523,6 +525,8 @@ flowchart LR
 
 ### Entrega 3. Base de datos y aislamiento
 
+- **Estado:** completada y aprobada, con [396 pruebas correctas de 396](../SERVIDOR.md#base-de-datos-entrega-3) y [limitaciones pendientes](../SERVIDOR.md#limitaciones). Incluye el guardado sin duplicados, que se adelanta de la entrega 5 y todavía no usa ninguna ruta HTTP.
+
 - **Objetivo:** guardar datos con reglas que la propia base hace cumplir.
 - **Tareas:** añadir PostgreSQL, las migraciones, las tres cuentas, RLS y `/health/ready`.
 - **Aprenderás:** tablas, claves, índices, transacciones, migraciones y mínimo privilegio.
@@ -538,7 +542,7 @@ flowchart LR
 ### Entrega 5. Recepción sin duplicados
 
 - **Objetivo:** recibir y guardar informes de forma fiable. Es el núcleo del servicio.
-- **Tareas:** ruta de informes, transacción, hash, conflicto 409, hora efectiva, último estado y consulta desde la herramienta.
+- **Tareas:** conectar la ruta de informes al guardado de la entrega 3, conflicto 409, hora efectiva, último estado y consulta desde la herramienta.
 - **Aprenderás:** idempotencia, concurrencia y transacciones reales.
 - **Criterios de aceptación:** veinte envíos simultáneos dejan un informe; un contenido distinto recibe 409; un informe atrasado no sustituye al último estado; un reloj adelantado no lo bloquea.
 
@@ -621,16 +625,16 @@ Con esto se cerraría el bloque 3A. El 3B empezaría verificando la [API de LEVI
 | P-6 | Monolito modular (D-01), sin worker en 3A | Aprobada; sin servicios adicionales hasta que hagan falta |
 | P-7 | Descargar las imágenes oficiales y los paquetes de cada entrega | Aprobado: autorización entrega por entrega, con lista previa (D-36) |
 | P-8 | Biblioteca de JSON Schema para las pruebas | Aprobada: `JsonSchema.Net` 8.0.5, solo para pruebas (D-37) |
+| P-9 | Entity Framework Core o solo SQL | Aprobado solo SQL, con `Npgsql` (D-42) |
+| P-10 | Organizaciones y RLS desde el principio (D-12) | Aprobada (D-42) |
+| P-12 | Identificadores aleatorios (D-20) | Aprobada (D-42) |
+| P-13 | Registro contra duplicados (D-22), sin particiones | Aprobado en la misma tabla de informes (D-42) |
 
 ### Pendientes, cada una antes de su entrega
 
 | N.º | Decisión | Antes de | Recomendación |
 |---|---|---|---|
-| P-9 | Entity Framework Core o solo SQL | Entrega 3 | EF Core, con SQL visible en lo delicado |
-| P-10 | Organizaciones y RLS desde el principio (D-12) | Entrega 3 | Sí |
 | P-11 | Credencial por agente (D-11) y administración solo por consola | Entrega 4 | Sí |
-| P-12 | Identificadores aleatorios (D-20) | Entrega 4 | Sí |
-| P-13 | Registro contra duplicados (D-22), sin particiones | Entrega 5 | Sí |
 | P-14 | Confiar en la autoridad certificadora local | Entrega 7 | Sí, de forma temporal |
 | P-15 | Plazos de conservación | Entrega 8 | Los del apartado 7 |
 | P-16 | Modificar el agente: envío (D-02) y cola (D-21) | Entrega 9 | Módulo separado y desactivado por defecto |

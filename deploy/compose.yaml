@@ -1,6 +1,40 @@
 # Entorno local de KERASS. No es una configuración de producción.
 name: kerass
 
+# Ajustes comunes de los contenedores de PostgreSQL.
+x-postgres: &postgres
+  image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+  user: postgres
+  restart: "no"
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  mem_limit: 256m
+  cpus: 1.0
+  pids_limit: 100
+  logging:
+    driver: json-file
+    options:
+      max-size: "5m"
+      max-file: "2"
+
+x-database: &database
+  <<: *postgres
+  # Los tres ajustes "log_" evitan que un error escriba en los registros la fila, la orden o sus valores.
+  command: >-
+    postgres
+    -c shared_buffers=64MB -c max_connections=30 -c min_wal_size=32MB -c max_wal_size=128MB
+    -c log_error_verbosity=terse -c log_min_error_statement=panic -c log_parameter_max_length_on_error=0
+  healthcheck:
+    # Por red y no por el archivo local: mientras se crea la base solo responde este último.
+    test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres", "-d", "kerass"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+  stop_grace_period: 30s
+
 services:
   api:
     image: kerass-api:dev
@@ -9,6 +43,14 @@ services:
       additional_contexts:
         contracts: ../contracts   # De aquí solo se copia el esquema.
       target: final
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      ConnectionStrings__Kerass: "Host=db;Database=kerass;Username=kerass_api;Password=${KERASS_DB_API_PASSWORD:-};Maximum Pool Size=10;Timeout=2;Command Timeout=5;GSS Encryption Mode=Disable"
+    networks:
+      - default
+      - data
     ports:
       # Solo accesible desde este equipo. Puerto 5080 fuera, 8080 dentro del contenedor.
       - "127.0.0.1:5080:8080"
@@ -30,7 +72,41 @@ services:
         max-size: "5m"
         max-file: "2"
 
-  # Solo se ejecuta cuando se pide expresamente.
+  # Sin puerto publicado: solo la alcanzan los contenedores de la red "data".
+  db:
+    <<: *database
+    environment:
+      POSTGRES_PASSWORD: ${KERASS_DB_SUPERUSER_PASSWORD:-}
+      KERASS_DB_OWNER_PASSWORD: ${KERASS_DB_OWNER_PASSWORD:-}
+      KERASS_DB_API_PASSWORD: ${KERASS_DB_API_PASSWORD:-}
+      KERASS_DB_ADMIN_PASSWORD: ${KERASS_DB_ADMIN_PASSWORD:-}
+    networks:
+      - data
+    volumes:
+      - database:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=999,gid=999,mode=0775
+
+  # Aplica las migraciones y termina. Es el único que usa la cuenta propietaria.
+  migrate:
+    <<: *postgres
+    entrypoint: ["sh", "/db/migrate.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGDATABASE: kerass
+      PGUSER: kerass_owner
+      PGPASSWORD: ${KERASS_DB_OWNER_PASSWORD:-}
+    networks:
+      - data
+    volumes:
+      - ./db:/db:ro
+
+  # Lo siguiente solo se ejecuta cuando se pide expresamente.
   tests:
     image: kerass-tests:dev
     profiles: ["test"]
@@ -39,9 +115,14 @@ services:
       additional_contexts:
         contracts: ../contracts
       target: test
-    network_mode: none     # Las pruebas no necesitan red.
+    depends_on:
+      tests-migrate:
+        condition: service_completed_successfully
+    networks:
+      - test
     environment:
       KERASS_CONTRACTS_DIR: /contracts
+      KERASS_TEST_DB_HOST: tests-db
     volumes:
       - ../contracts:/contracts:ro   # El esquema y los ejemplos, en solo lectura.
     cap_drop:
@@ -49,3 +130,48 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 1g
+
+  # Base desechable: vive en memoria y desaparece al detenerla. Sus contraseñas son ficticias y no protegen nada.
+  tests-db:
+    <<: *database
+    profiles: ["test"]
+    environment:
+      POSTGRES_PASSWORD: prueba-superusuario
+      KERASS_DB_OWNER_PASSWORD: prueba-propietaria
+      KERASS_DB_API_PASSWORD: prueba-api
+      KERASS_DB_ADMIN_PASSWORD: prueba-administracion
+    networks:
+      - test
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=999,gid=999,mode=0775
+      - /var/lib/postgresql:uid=999,gid=999,mode=0700,size=180m
+
+  tests-migrate:
+    <<: *postgres
+    profiles: ["test"]
+    entrypoint: ["sh", "/db/migrate.sh"]
+    depends_on:
+      tests-db:
+        condition: service_healthy
+    environment:
+      PGHOST: tests-db
+      PGDATABASE: kerass
+      PGUSER: kerass_owner
+      PGPASSWORD: prueba-propietaria
+    networks:
+      - test
+    volumes:
+      - ./db:/db:ro
+
+networks:
+  # "internal": sin salida a Internet ni entrada desde fuera.
+  data:
+    internal: true
+  test:
+    internal: true
+
+volumes:
+  database:

@@ -16,13 +16,14 @@ namespace Kerass.IntegrationTests;
 
 // La API real, con sus límites o su validador sustituidos cuando una prueba lo necesita, y sus registros capturados.
 // El cupo de peticiones es alto salvo que se pida otro, para que las pruebas no lo agoten.
-internal sealed class TestApi(ReceptionLimits? limits = null, ValidateReport? validate = null, Action<IApplicationBuilder>? before = null) : WebApplicationFactory<Program>
+internal sealed class TestApi(ReceptionLimits? limits = null, ValidateReport? validate = null, Action<IApplicationBuilder>? before = null, string? database = null) : WebApplicationFactory<Program>
 {
     public static readonly ReceptionLimits ManyRequests = new() { RequestsPerWindow = 100_000 };
 
     public LogCapture Logs { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder
+        .UseSetting("ConnectionStrings:Kerass", database)
         .ConfigureLogging(logging => logging.AddProvider(Logs))
         .ConfigureTestServices(services =>
         {

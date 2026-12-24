@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Kerass.Api/Kerass.Api.csproj" />
     <Project Path="src/Kerass.Core/Kerass.Core.csproj" />
+    <Project Path="src/Kerass.Storage/Kerass.Storage.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Kerass.IntegrationTests/Kerass.IntegrationTests.csproj" />
