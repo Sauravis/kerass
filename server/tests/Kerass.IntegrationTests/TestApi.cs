@@ -18,7 +18,7 @@ namespace Kerass.IntegrationTests;
 // La API real, con sus límites o su validador sustituidos cuando una prueba lo necesita, y sus registros capturados.
 // Sin base de datos, acepta cualquier credencial y no guarda nada: esas pruebas tratan de HTTP. AgentApiTests usa la base real.
 // El cupo de peticiones es alto salvo que se pida otro, para que las pruebas no lo agoten.
-internal sealed class TestApi(AgentLimits? limits = null, ValidateReport? validate = null, Action<IApplicationBuilder>? before = null, string? database = null, (string Certificate, string Key)? https = null, SaveReport? save = null) : WebApplicationFactory<Program>
+internal sealed class TestApi(AgentLimits? limits = null, ValidateReport? validate = null, Action<IApplicationBuilder>? before = null, string? database = null, (string Certificate, string Key)? https = null, SaveReport? save = null, IReadOnlyDictionary<string, string>? itsm = null) : WebApplicationFactory<Program>
 {
     public static readonly AgentLimits ManyRequests = new()
     {
@@ -37,6 +37,7 @@ internal sealed class TestApi(AgentLimits? limits = null, ValidateReport? valida
         .UseSetting("ConnectionStrings:Kerass", database)
         .UseSetting("Kestrel:Certificates:Default:Path", https?.Certificate)
         .UseSetting("Kestrel:Certificates:Default:KeyPath", https?.Key)
+        .Also(host => { foreach (var (key, value) in itsm ?? new Dictionary<string, string>()) { host.UseSetting("Itsm:" + key, value); } })
         .ConfigureLogging(logging => logging.AddProvider(Logs))
         .ConfigureTestServices(services =>
         {
@@ -82,6 +83,15 @@ internal sealed class TestApi(AgentLimits? limits = null, ValidateReport? valida
         var content = new ByteArrayContent(bytes);
         content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
         return content;
+    }
+}
+
+internal static class HostExtensions
+{
+    public static IWebHostBuilder Also(this IWebHostBuilder host, Action<IWebHostBuilder> change)
+    {
+        change(host);
+        return host;
     }
 }
 

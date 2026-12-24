@@ -12,8 +12,8 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
     public const int BadUsage = 2;
     public const int Unavailable = 3;
 
-    private const int DefaultAuditLimit = 50;
-    private const int MaxAuditLimit = 500;
+    private const int DefaultLimit = 50;
+    private const int MaxLimit = 500;
 
     private const string Help =
         """
@@ -25,11 +25,18 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
           device enroll --organization <id> --device <id>    Muestra un código de alta, una sola vez
           device revoke --organization <id> --device <id>    Quita el acceso y anula el código pendiente
           audit list    --organization <id> [--limit <1-500>]
+          incident list  --organization <id> [--limit <1-500>]
+          incident close --organization <id> --incident <id>  Cierra lo que ningún informe puede cerrar
+          ticket list    --organization <id> [--limit <1-500>]
+          ticket retry   --organization <id> --ticket <id>    Repite un envío fallido
+          itsm status    --organization <id>                  Estado de la cola de tickets
+          itsm resume    --organization <id>                  Reanuda el envío, tras corregir la causa
 
         El alias describe el puesto ("Recepción 2"), no a la persona.
         """;
 
     private readonly DeviceAdministration _administration = new(database);
+    private readonly IncidentAdministration _incidents = new(database);
 
     public async Task<int> RunAsync(string[] args, CancellationToken cancellation)
     {
@@ -73,6 +80,12 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
             "device enroll" => EnrollAsync(options.Only("--organization", "--device"), cancellation),
             "device revoke" => RevokeAsync(options.Only("--organization", "--device"), cancellation),
             "audit list" => ListAuditAsync(options.Only("--organization", "--limit"), cancellation),
+            "incident list" => ListIncidentsAsync(options.Only("--organization", "--limit"), cancellation),
+            "incident close" => CloseIncidentAsync(options.Only("--organization", "--incident"), cancellation),
+            "ticket list" => ListTicketsAsync(options.Only("--organization", "--limit"), cancellation),
+            "ticket retry" => RetryTicketAsync(options.Only("--organization", "--ticket"), cancellation),
+            "itsm status" => ShowQueueAsync(options.Only("--organization"), cancellation),
+            "itsm resume" => ResumeAsync(options.Only("--organization"), cancellation),
             _ => throw new UsageException("Esa orden no existe."),
         };
     }
@@ -129,10 +142,82 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
 
     private async Task<int> ListAuditAsync(Options options, CancellationToken cancellation)
     {
-        var entries = await _administration.ListAuditAsync(options.Id("--organization"), options.Number("--limit", DefaultAuditLimit, MaxAuditLimit), cancellation);
+        var entries = await _administration.ListAuditAsync(options.Id("--organization"), options.Number("--limit", DefaultLimit, MaxLimit), cancellation);
         return await TableAsync("No hay entradas en esa organización.", ["FECHA (UTC)", "CUENTA", "ACCIÓN", "EQUIPO"],
             entries.Select(item => new[] { Date(item.OccurredAt), item.Actor, item.Action, item.DeviceId?.ToString() ?? "-" }));
     }
+
+    private async Task<int> ListIncidentsAsync(Options options, CancellationToken cancellation)
+    {
+        var incidents = await _incidents.ListIncidentsAsync(options.Id("--organization"), Limit(options), cancellation);
+        return await TableAsync("No hay incidencias en esa organización.", ["ID", "ESTADO", "GRAVEDAD", "REGLA", "OBJETO", "ABIERTA (UTC)", "VISTA (UTC)", "EQUIPO"],
+            incidents.Select(item => new[] { item.Id.ToString(), item.ResolvedBy switch { null => "abierta", "admin" => "cerrada a mano", _ => "resuelta" },
+                item.Severity == "critical" ? "crítica" : "aviso", item.Rule, item.Target, Date(item.OpenedAt), Date(item.LastSeenAt), item.Alias }));
+    }
+
+    private async Task<int> CloseIncidentAsync(Options options, CancellationToken cancellation)
+    {
+        var closed = await _incidents.CloseIncidentAsync(options.Id("--organization"), options.Id("--incident"), cancellation);
+        await output.WriteLineAsync(closed
+            ? "Incidencia cerrada. Si el problema continúa, el próximo informe abrirá otra."
+            : "La incidencia ya estaba cerrada. No se ha cambiado nada.");
+        return Done;
+    }
+
+    private async Task<int> ListTicketsAsync(Options options, CancellationToken cancellation)
+    {
+        var tickets = await _incidents.ListTicketsAsync(options.Id("--organization"), Limit(options), cancellation);
+        return await TableAsync("No hay tickets en esa organización.", ["ID", "REFERENCIA", "ESTADO", "INTENTOS", "ÚLTIMO ERROR", "PRÓXIMO INTENTO (UTC)", "TICKET", "EQUIPO"],
+            tickets.Select(item => new[] { item.Id.ToString(), item.Reference, Describe(item), item.Attempts.ToString(CultureInfo.InvariantCulture),
+                item.LastError ?? "-", Date(item.NextAttemptAt), item.ExternalId ?? "-", item.Alias }));
+    }
+
+    private async Task<int> RetryTicketAsync(Options options, CancellationToken cancellation)
+    {
+        var retried = await _incidents.RetryTicketAsync(options.Id("--organization"), options.Id("--ticket"), cancellation);
+        await output.WriteLineAsync(retried
+            ? "Se volverá a intentar. Antes se comprobará si el ticket ya existe."
+            : "Ese envío no ha fallado. No se ha cambiado nada.");
+        return Done;
+    }
+
+    private async Task<int> ShowQueueAsync(Options options, CancellationToken cancellation)
+    {
+        var queue = await _incidents.ReadQueueAsync(options.Id("--organization"), cancellation);
+        await output.WriteLineAsync(
+            $"""
+            Envío:              {(queue.PausedAt is { } since ? $"en pausa desde {Date(since)} UTC, por {queue.PauseReason}" : "activo")}
+            Pendientes:         {queue.Pending}
+            Enviándose:         {queue.Sending}
+            Enviados:           {queue.Sent}
+            Fallidos:           {queue.Failed}
+            Cancelados:         {queue.Cancelled}
+            Pendiente antiguo:  {Date(queue.OldestPendingAt)}
+            Fallos seguidos:    {queue.Failures}
+            En espera hasta:    {Date(queue.WaitUntil)}
+            Último envío:       {Date(queue.LastSuccessAt)}
+            """);
+        return Done;
+    }
+
+    private async Task<int> ResumeAsync(Options options, CancellationToken cancellation)
+    {
+        var resumed = await _incidents.ResumeAsync(options.Id("--organization"), cancellation);
+        await output.WriteLineAsync(resumed ? "Envío reanudado." : "El envío no estaba en pausa. No se ha cambiado nada.");
+        return Done;
+    }
+
+    private static int Limit(Options options) => options.Number("--limit", DefaultLimit, MaxLimit);
+
+    private static string Describe(TicketSummary ticket) => ticket.State switch
+    {
+        "pending" => "pendiente",
+        "sending" => "enviándose",
+        "sent" => ticket.Duplicated ? "enviado, duplicado" : "enviado",
+        "failed" => "fallido",
+        "cancelled" => "cancelado",
+        _ => throw new ArgumentOutOfRangeException(nameof(ticket)),
+    };
 
     private async Task<int> TableAsync(string whenEmpty, string[] headers, IEnumerable<string[]> content)
     {
@@ -152,6 +237,8 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
         await error.WriteLineAsync(message);
         return code;
     }
+
+    private static string Date(DateTime? value) => value is { } date ? Date(date) : "-";
 
     private static string Date(DateTime value) => value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 

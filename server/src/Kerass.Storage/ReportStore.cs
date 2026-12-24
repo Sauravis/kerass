@@ -24,7 +24,8 @@ public enum SaveResult
 
 // Guarda informes en PostgreSQL. El equipo sale de la credencial, que se comprueba en la misma transacción que guarda:
 // revocarla mientras el informe está en camino también impide guardarlo.
-public sealed class ReportStore(NpgsqlDataSource database)
+// ticketOrganization: la organización con plataforma de tickets, si hay alguna.
+public sealed class ReportStore(NpgsqlDataSource database, Guid? ticketOrganization = null)
 {
     public async Task<SaveResult> SaveAsync(
         byte[] credentialHash, ReadOnlyMemory<byte> json, ValidationResult validation, CancellationToken cancellation)
@@ -38,11 +39,18 @@ public sealed class ReportStore(NpgsqlDataSource database)
         // Salir antes de confirmar lo deshace todo.
         var device = await AgentAccess.AuthenticateAsync(connection, credentialHash, cancellation);
         if (device is null) { return SaveResult.NotAuthorized; }
-        await SetIdentityAsync(connection, device, cancellation);
-        if (await ReadInstallationAsync(connection, device, cancellation) != InstallationIn(json)) { return SaveResult.OtherInstallation; }
+        var run = new Commands(connection, cancellation);
+        await run.ActAsAsync(device.OrganizationId, device.DeviceId);
+        using var report = JsonDocument.Parse(json);
+        if (await ReadInstallationAsync(connection, device, cancellation) != report.RootElement.GetProperty("agent").GetProperty("installation_id").GetGuid()) { return SaveResult.OtherInstallation; }
 
         var result = SaveResult.Saved;
-        if (!await InsertAsync(connection, device, hash, json, cancellation))
+        if (await InsertAsync(connection, device, hash, json, cancellation))
+        {
+            // Un reenvío no se evalúa otra vez.
+            await IncidentTracker.ApplyAsync(run, device, report.RootElement, withTickets: device.OrganizationId == ticketOrganization);
+        }
+        else
         {
             var saved = await ReadHashAsync(connection, device, json, cancellation);
             result = saved.AsSpan().SequenceEqual(hash) ? SaveResult.AlreadySaved : SaveResult.Conflict;
@@ -51,22 +59,6 @@ public sealed class ReportStore(NpgsqlDataSource database)
         // Sin llegar aquí, todo se deshace.
         await transaction.CommitAsync(cancellation);
         return result;
-    }
-
-    // El "true" final limita los valores a esta transacción: la conexión se reutiliza y no debe recordar al equipo anterior.
-    private static async Task SetIdentityAsync(NpgsqlConnection connection, DeviceIdentity device, CancellationToken cancellation)
-    {
-        await using var command = new NpgsqlCommand(
-            "SELECT set_config('kerass.organization_id', $1, true), set_config('kerass.device_id', $2, true)", connection);
-        command.Parameters.Add(new() { Value = device.OrganizationId.ToString() });
-        command.Parameters.Add(new() { Value = device.DeviceId.ToString() });
-        await command.ExecuteNonQueryAsync(cancellation);
-    }
-
-    private static Guid InstallationIn(ReadOnlyMemory<byte> json)
-    {
-        using var report = JsonDocument.Parse(json);
-        return report.RootElement.GetProperty("agent").GetProperty("installation_id").GetGuid();
     }
 
     private static async Task<Guid?> ReadInstallationAsync(NpgsqlConnection connection, DeviceIdentity device, CancellationToken cancellation)

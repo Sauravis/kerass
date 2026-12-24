@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Kerass.Storage;
 using Xunit;
 using static Kerass.IntegrationTests.TestDatabase;
@@ -12,7 +13,7 @@ public sealed class UpgradeTests
 
     [Fact]
     public async Task Cada_migracion_consta_una_sola_vez() =>
-        Assert.Equal(["0001_initial.sql", "0002_identity.sql"],
+        Assert.Equal(["0001_initial.sql", "0002_identity.sql", "0003_incidents.sql", "0004_tickets.sql"],
             await ReadAsync<string[]>(AsOwner, null, "SELECT array_agg(name ORDER BY name) FROM schema_migrations"));
 
     [Fact]
@@ -27,9 +28,18 @@ public sealed class UpgradeTests
     }
 
     [Fact]
-    public async Task Los_equipos_anteriores_no_reciben_acceso_ni_entradas_de_auditoria()
+    public async Task La_credencial_y_la_auditoria_anteriores_siguen_iguales()
     {
-        foreach (var table in new[] { "enrollment_codes", "agent_credentials", "audit_log" })
+        Assert.Equal(Previous, await AuthenticateAsync(SHA256.HashData("credencial anterior"u8)));
+        Assert.Equal("kerass_admin|code.issued,kerass_api|device.enrolled", await ReadAsync<string>(AsAdmin, Previous,
+            "SELECT string_agg(actor || '|' || action, ',' ORDER BY id) FROM audit_log WHERE device_id = $1", Previous.DeviceId));
+    }
+
+    // Los informes anteriores no abren incidencias por su cuenta: se empieza con el siguiente que llegue.
+    [Fact]
+    public async Task La_actualizacion_no_crea_incidencias_ni_tickets()
+    {
+        foreach (var table in new[] { "device_status", "incidents", "tickets", "itsm_status" })
         {
             Assert.Equal(0L, await ReadAsync<long>(AsAdmin, Previous, $"SELECT count(*) FROM {table}"));
         }

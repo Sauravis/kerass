@@ -11,6 +11,14 @@ PGUSER=kerass_admin PGPASSWORD=$KERASS_DB_ADMIN_PASSWORD psql -q -o /dev/null -v
 PGUSER=kerass_api PGPASSWORD=$KERASS_DB_API_PASSWORD psql -q -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -c "$context" \
   -c "INSERT INTO reports (organization_id, device_id, report_id, content_hash, schema_version, collected_at, overall_status, body) VALUES ('00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000f1', sha256('anterior'), '1.0', '2026-01-03Z', 'ok', '{\"dato\": 1}')"
 
+# Lo que añade la identidad: un código, una credencial y su entrada de auditoría.
+sh /db/migrate.sh 0002_identity.sql
+PGUSER=kerass_admin PGPASSWORD=$KERASS_DB_ADMIN_PASSWORD psql -q -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -c "$context" \
+  -c "INSERT INTO enrollment_codes (organization_id, device_id, code_hash) VALUES ('00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000d1', sha256('codigo anterior'))" \
+  -c "INSERT INTO audit_log (organization_id, device_id, action) VALUES ('00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000d1', 'code.issued')"
+PGUSER=kerass_api PGPASSWORD=$KERASS_DB_API_PASSWORD psql -q -o /dev/null -v ON_ERROR_STOP=1 \
+  -c "SELECT enroll_device(sha256('codigo anterior'), '00000000-0000-4000-8000-0000000000e1', sha256('credencial anterior'))"
+
 sh /db/migrate.sh
 # Repetirlo no debe cambiar nada.
 sh /db/migrate.sh

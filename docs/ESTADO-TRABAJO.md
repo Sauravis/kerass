@@ -1,0 +1,273 @@
+# Estado del trabajo
+
+> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado ese día tras la validación final. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
+
+## En resumen
+
+- **Bloque 3B.1** (incidencias y envío de tickets): implementado y **validado con el simulador, aprobado y cerrado**.
+- **Git:** 3B.1 está en un commit local de `main`, posterior a `ba9704b`. Hay 6 commits locales sin publicar.
+- **La base real no ha cambiado:** sigue en la migración `0002`.
+- **LEVIAIR real nunca se ha conectado.** El único destino probado es un simulador.
+
+> **No ejecutar `docker compose up` con `deploy/compose.yaml`, ni arrancar `kerass-migrate-1`.** Aplicarían `0003` y `0004` a la base real. Antes hacen falta una copia de seguridad comprobada y autorización (D-44).
+
+## Bloque 3B.1
+
+| Entrega | Contenido | Estado |
+|---|---|---|
+| A | Incidencias: apertura, cierre con dos informes correctos seguidos, encargos | Implementada |
+| B | Cola, adaptador de LEVIAIR y simulador | Implementada |
+| C | Tarea de envío, órdenes de administración y documentación | Implementada; recorrido real por HTTPS correcto |
+
+El funcionamiento está en la [guía del servicio](SERVIDOR.md#incidencias) y las decisiones, en [D-46](architecture/DECISIONS.md#d-46-incidencias-y-envío-de-tickets).
+
+## Archivos de 3B.1
+
+21 modificados y 20 nuevos, contando este documento. Están en un único commit local. No hay cambios en `agent/` ni en `contracts/`.
+
+**Modificados**
+
+- `CLAUDE.md`
+- `README.md`
+- `deploy/db/tests/migrate-with-data.sh`
+- `docs/SERVIDOR.md`
+- `docs/VISION.md`
+- `docs/architecture/DECISIONS.md`
+- `docs/architecture/OVERVIEW.md`
+- `docs/architecture/PHASE-3.md`
+- `docs/architecture/SECURITY.md`
+- `server/Dockerfile`
+- `server/Kerass.Server.slnx`
+- `server/src/Kerass.Admin/AdminCli.cs`
+- `server/src/Kerass.Api/AgentServices.cs`
+- `server/src/Kerass.Api/Kerass.Api.csproj`
+- `server/src/Kerass.Storage/DeviceAdministration.cs`
+- `server/src/Kerass.Storage/Kerass.Storage.csproj`
+- `server/src/Kerass.Storage/ReportStore.cs`
+- `server/tests/Kerass.IntegrationTests/IsolationTests.cs`
+- `server/tests/Kerass.IntegrationTests/Kerass.IntegrationTests.csproj`
+- `server/tests/Kerass.IntegrationTests/TestApi.cs`
+- `server/tests/Kerass.IntegrationTests/UpgradeTests.cs`
+
+**Nuevos**
+
+- `deploy/db/migrations/0003_incidents.sql`
+- `deploy/db/migrations/0004_tickets.sql`
+- `server/src/Kerass.Api/Tickets.cs`
+- `server/src/Kerass.Core/IncidentRules.cs`
+- `server/src/Kerass.Core/TicketText.cs`
+- `server/src/Kerass.Itsm/ITicketPlatform.cs`
+- `server/src/Kerass.Itsm/Kerass.Itsm.csproj`
+- `server/src/Kerass.Itsm/LeviairPlatform.cs`
+- `server/src/Kerass.Storage/AdminOperations.cs`
+- `server/src/Kerass.Storage/Commands.cs`
+- `server/src/Kerass.Storage/IncidentAdministration.cs`
+- `server/src/Kerass.Storage/IncidentTracker.cs`
+- `server/src/Kerass.Storage/TicketQueue.cs`
+- `server/tests/Kerass.IntegrationTests/IncidentTests.cs`
+- `server/tests/Kerass.IntegrationTests/TestIncidents.cs`
+- `server/tests/Kerass.IntegrationTests/TicketTests.cs`
+- `server/tests/Kerass.LeviairSimulator/Kerass.LeviairSimulator.csproj`
+- `server/tests/Kerass.LeviairSimulator/Simulator.cs`
+- `server/tests/Kerass.UnitTests/IncidentRulesTests.cs`
+- `docs/ESTADO-TRABAJO.md`
+
+## Pruebas
+
+| Prueba | Estado |
+|---|---|
+| Defectos introducidos a propósito | 32 detectados de 32 |
+| Imágenes definitivas (`3b-prueba`) | Compiladas con el código actual y ejecutadas |
+| **Batería completa con la imagen definitiva** | **667 correctas de 667:** 294 unitarias y 373 de integración |
+| **Recorrido por HTTPS matando la API durante un envío** | **Correcto:** 6 encargos, 6 tickets y 0 duplicados |
+
+## Migraciones y bases de datos
+
+| Base | Migraciones | Contenido |
+|---|---|---|
+| Real, `kerass-db-1`, en el volumen `kerass_database` | `0001` y `0002` | 1 organización, 1 equipo, 0 informes, 0 credenciales y 6 entradas de auditoría |
+| Desechable, `kerass-tests-db-1`, en memoria | Ninguna: se vacía al detenerla | Datos ficticios, que se crean de nuevo en cada prueba |
+
+La API real, `kerass-api-1`, es una versión anterior al bloque 4C.
+
+## Contenedores, imágenes y servicios
+
+| Contenedor | Estado | Después de reiniciar el equipo |
+|---|---|---|
+| `kerass-db-1` y `kerass-api-1` | Detenidos desde el reinicio. Se arrancan con `docker start` | No arrancan solos |
+| `kerass-migrate-1` y `kerass-certificate-1` | Terminados | No arrancan solos |
+| `kerass-tests-db-1`, `kerass-tests-migrate-1`, `kerass-tests-dev3b`, `kerass-tests-final3b`, `kerass-tests-cert3b` y los de los dos recorridos (`kerass-tests-api3b*`, `sim3b*` y `admin3b-*`) | Detenidos | No arrancan solos |
+| Seis de LEVIAIR: `worker`, `nginx`, `php`, `mysql`, `node` y `mailpit` | En marcha | Arrancan al abrir Docker Desktop |
+
+| Imagen | Para qué |
+|---|---|
+| `kerass-tests:3b-prueba`, `kerass-api:3b-prueba` y `kerass-admin:3b-prueba` | Validación de 3B.1 |
+| `kerass-tests:dev`, `kerass-api:dev`, `kerass-admin:dev` y `kerass-certificate:dev` | Versiones anteriores y creación del certificado |
+
+No queda ninguna prueba ni espera en segundo plano. Limpiar contenedores, imágenes, volúmenes o cachés necesita autorización.
+
+## Cómo retomar el trabajo
+
+Todas las órdenes se ejecutan en **Git Bash**, desde la carpeta del repositorio. **Los pasos 3 y 4 ya están hechos;** se conservan por si hay que repetirlos. Lo siguiente es el paso 5.
+
+### 1. Comprobar el punto de partida
+
+Abrir Docker Desktop y esperar a que termine de arrancar. Después:
+
+```bash
+git log -2 --format='%h %s'      # el commit de 3B.1 y, antes, ba9704b
+git status --short               # sin resultado
+docker images | grep 3b-prueba  # tres imágenes
+powershell -NoProfile -Command "'{0:N2} GiB libres' -f ((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB)"
+```
+
+**Con menos de 1,8 GiB, no seguir.** Hay que repetir la última orden durante los pasos 3 y 4 y detener la prueba si baja de ese valor.
+
+### 2. Comprobar la base real, si hace falta
+
+Esto la arranca sin aplicar migraciones:
+
+```bash
+docker start kerass-db-1
+docker exec kerass-db-1 psql -U postgres -d kerass -Atc "SELECT name FROM schema_migrations ORDER BY name"
+```
+
+Deben aparecer solo `0001_initial.sql` y `0002_identity.sql`. Para usar también la API: `docker start kerass-api-1`. Las pruebas no necesitan ninguna de las dos.
+
+### 3. Batería completa con la imagen definitiva
+
+```bash
+export MSYS_NO_PATHCONV=1
+docker start kerass-tests-db-1
+until [ "$(docker inspect -f '{{.State.Health.Status}}' kerass-tests-db-1)" = healthy ]; do sleep 1; done
+docker start -a kerass-tests-migrate-1
+docker run --name kerass-tests-final3b --network kerass_test --memory 1g --cap-drop ALL \
+  --security-opt no-new-privileges -e KERASS_CONTRACTS_DIR=/contracts -e KERASS_TEST_DB_HOST=tests-db \
+  -v "$(pwd -W)/contracts:/contracts:ro" kerass-tests:3b-prueba
+echo "código $?"
+```
+
+Lo correcto es código 0, sin fallos ni omisiones. Para detenerla: `docker stop kerass-tests-final3b`. Para repetirla hay que ejecutar antes `docker restart kerass-tests-db-1` y usar otro nombre de contenedor.
+
+Si el código cambia, las imágenes dejan de valer y hay que compilarlas otra vez, de una en una para gastar menos memoria.
+
+### 4. Recorrido por HTTPS
+
+Los scripts del [anexo](#anexo-scripts-del-recorrido-por-https) se guardan fuera del repositorio, en `%LOCALAPPDATA%\KERASS-prueba-3b1`, con el nombre indicado y finales de línea LF. Primero se crea un certificado de prueba, que no se instala en Windows:
+
+```bash
+export MSYS_NO_PATHCONV=1
+W="$(cygpath -m "$LOCALAPPDATA")/KERASS-prueba-3b1"
+mkdir -p "$W/cert4c"
+# Guardar aquí run3b.sh, e2e3b.sh y codes.js, y después:
+docker run --network none --tmpfs /tmp -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -v "$W/cert4c:/certificates" \
+  --name kerass-tests-cert3b kerass-certificate:dev
+bash "$W/run3b.sh"
+docker stop kerass-tests-api3b kerass-tests-sim3b kerass-tests-db-1
+```
+
+Tarda unos 5 minutos: la reserva de un envío interrumpido caduca a los 2 minutos y 45 segundos. Necesita Node.js en Windows.
+
+**Resultado correcto**
+
+- `ready 200` al empezar, tras reiniciar la API y al reanudar la base. Con la base congelada, 503.
+- Las cuatro altas, 201. Todos los informes, 202.
+- El informe repetido deja dos tickets: contiene dos problemas críticos distintos.
+- Al matar la API hay un encargo en `sending`.
+- Al final, **6 tickets, 6 referencias distintas y 0 duplicados**.
+- En los registros, `secretos: api 0, base 0`.
+
+### 5. Terminar
+
+1. Base real y LEVIAIR: comprobados tras la validación, sin cambios.
+2. Revisión del usuario: hecha. Los [resultados](SERVIDOR.md#incidencias-y-tickets-bloque-3b1) están anotados.
+3. Pendiente, con autorización: publicar los commits, limpieza de los recursos `kerass-tests-*` y aplicación de `0003` y `0004` a la base real.
+
+**Sin autorizar:** los bloques 3B.2 y 4D, conectar con el LEVIAIR real, y hacer commits, push, etiquetas o releases.
+
+## Anexo: scripts del recorrido por HTTPS
+
+Son los que se usaron en la validación. Para repetirla hay que cambiar antes los nombres de los contenedores, porque los anteriores siguen ahí. Usan solo cuentas y contraseñas ficticias.
+
+### run3b.sh
+
+```bash
+# Se ejecuta desde la raíz del repositorio, en Git Bash.
+set -u
+W="$(cygpath -m "$LOCALAPPDATA")/KERASS-prueba-3b1"; R="$(pwd -W)"
+[ -f "$R/contracts/report.schema.json" ] && [ -f "$W/cert4c/kerass.pem" ] || { echo "Falta el certificado o no es la carpeta del repositorio"; exit 1; }
+export MSYS_NO_PATHCONV=1
+A=kerass-tests-api3b; I=kerass-tests-sim3b; D=kerass-tests-db-1; O=aaaaaaaa-0000-4000-8000-000000000001
+q() { docker exec $D psql -U postgres -d kerass -Atc "$1"; }
+s() { docker exec $I sh /e2e.sh "$@"; }
+until_() { for n in $(seq 1 $1); do [ "$(eval "$2")" = "$3" ] && { echo "$4: a los $n s"; return; }; sleep 1; done; echo "$4: NO, $(eval "$2")"; }
+ram() { powershell -NoProfile -Command "'RAM libre {0:N2} GiB' -f ((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB)"; }
+docker restart $D >/dev/null; until [ "$(docker inspect -f '{{.State.Health.Status}}' $D)" = healthy ]; do sleep 1; done
+docker start -a kerass-tests-migrate-1 2>&1 | tail -1
+node $W/codes.js
+docker exec -i -e PGPASSWORD=prueba-administracion $D psql -q -o /dev/null -h 127.0.0.1 -U kerass_admin -d kerass --single-transaction -v ON_ERROR_STOP=1 < $W/seed.sql
+docker run -d --name $I --network kerass_test --cap-drop ALL --security-opt no-new-privileges --memory 256m --user 1654 -v "$W/cert4c:/cert:ro" -v "$W/e2e3b.sh:/e2e.sh:ro" -v "$R/contracts:/contracts:ro" --entrypoint dotnet kerass-tests:3b-prueba tests/Kerass.LeviairSimulator/bin/Release/net10.0/Kerass.LeviairSimulator.dll /tmp/tickets.jsonl 9000 >/dev/null
+docker run -d --name $A --network container:$I --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --memory 256m --cpus 1 --pids-limit 100 -v "$W/cert4c:/certificates:ro" \
+ -e ASPNETCORE_HTTP_PORTS= -e ASPNETCORE_HTTPS_PORTS=8443 -e Kestrel__Certificates__Default__Path=/certificates/kerass.pem -e Kestrel__Certificates__Default__KeyPath=/certificates/kerass.key \
+ -e "ConnectionStrings__Kerass=Host=tests-db;Database=kerass;Username=kerass_api;Password=prueba-api;Maximum Pool Size=10;Timeout=2;Command Timeout=5;GSS Encryption Mode=Disable" \
+ -e Itsm__OrganizationId=$O -e Itsm__BaseAddress=http://127.0.0.1:9000 -e Itsm__Email=kerass@ficticio.test -e Itsm__Password=clave-ficticia-del-simulador -e Itsm__CategoryId=3 kerass-api:3b-prueba >/dev/null
+sleep 3; ram; r=$(s ready); echo "$r"; [ "$r" = "ready 200" ] || { echo "Sin conexión: se detiene"; exit 1; }
+s enroll
+echo "--- 1. informe critico repetido"
+s send 1 1 report-problems; s send 1 1 report-problems; s send 1 1 report-problems
+until_ 30 's count' 2 'dos tickets (dos hallazgos criticos)'
+echo "--- 2. muerte de la API con el ticket creado y sin respuesta"
+s fault create '{"Kind":5,"DelayMs":12000}'
+s send 2 2 report-problems
+until_ 30 's count' 3 'ticket creado, respuesta pendiente'
+docker kill $A >/dev/null; echo "API muerta; encargos: $(q "SELECT string_agg(state||' '||n, ', ' ORDER BY state) FROM (SELECT state, count(*) n FROM tickets GROUP BY state) x")"
+sleep 13; docker start $A >/dev/null; sleep 3; s ready
+echo "--- 3. con el envio detenido, los informes se guardan; base congelada 12 s"
+s send 3 3 report-problems
+docker pause $D >/dev/null; sleep 12; s ready; docker unpause $D >/dev/null; sleep 2; s ready
+s send 4 4 report-ok
+docker stats --no-stream --format 'memoria {{.Name}} {{.MemUsage}}' $A $I $D; ram
+until_ 230 "q \"SELECT count(*) FROM tickets WHERE state = 'sent'\"" 6 'los seis encargos enviados'
+echo "tickets $(s count), referencias distintas $(q "SELECT count(DISTINCT external_id) FROM tickets"), duplicados $(q "SELECT count(*) FROM tickets WHERE duplicated")"
+s tickets | sort | uniq -c
+echo "--- 4. herramienta"
+for o in "incident list" "ticket list" "itsm status"; do docker run --name "kerass-tests-admin3b-${o%% *}" --network kerass_test --read-only --tmpfs /tmp --cap-drop ALL --memory 128m -e "ConnectionStrings__Kerass=Host=tests-db;Database=kerass;Username=kerass_admin;Password=prueba-administracion;Maximum Pool Size=1;GSS Encryption Mode=Disable" kerass-admin:3b-prueba $o --organization $O | head -9; done
+echo "--- 5. registros"
+docker logs $A 2>&1 | grep -oE '(Ticket: )?resultado [a-z_]+' | sort | uniq -c
+echo "secretos: api $(docker logs $A 2>&1 | grep -cE 'kerass_(agent|enroll)_|prueba-api|clave-ficticia|ficticio.test|KERASS-|-4000-8000-'), base $(docker logs $D 2>&1 | grep -cE 'kerass_(agent|enroll)_|prueba-api|clave-ficticia|KERASS-|-4000-8000-')"
+ram
+```
+
+### e2e3b.sh
+
+```bash
+# Dentro del contenedor del simulador, con la API en la misma red.  $1 = paso
+cd /tmp; U=https://localhost:8443/api/v1/agent; P=/cert/kerass.pem
+send() { sed "s/11111111-1111-4111-8111-111111111111/$(printf '%08x' $1)-0000-4000-8000-000000000001/; s/\"report_id\": *\"[^\"]*\"/\"report_id\":\"$(printf '00000000-0000-4000-8000-%012x' $2)\"/" /contracts/examples/$3.json > r
+  curl -s --cacert $P -o /dev/null -w "$3 equipo $1: %{http_code} en %{time_total} s\n" -H "Authorization: Bearer $(cat cred$1)" -H 'Content-Type: application/json' --data-binary @r $U/reports; }
+case $1 in
+ enroll) i=0; head -4 /cert/codes | while read c; do i=$((i+1)); curl -s --cacert $P -w '%{http_code} ' -o b -H "Authorization: Bearer $c" -H 'Content-Type: application/json' -d "{\"installation_id\":\"$(printf '%08x' $i)-0000-4000-8000-000000000001\"}" $U/enroll; sed 's/.*"credential":"\([^"]*\)".*/\1/' b > cred$i; done; echo altas;;
+ send) send $2 $3 $4;;
+ fault) curl -s -H 'Content-Type: application/json' -d "$3" http://127.0.0.1:9000/simulator/faults/$2;;
+ tickets) curl -s http://127.0.0.1:9000/simulator/tickets | grep -o '"title":"[^"]*"' | sed 's/KERASS-[0-9A-Z]*/REF/';;
+ count) curl -s http://127.0.0.1:9000/simulator/tickets | grep -o '"title"' | wc -l;;
+ ready) curl -s --cacert $P -o /dev/null -w 'ready %{http_code}\n' https://localhost:8443/health/ready;;
+esac
+```
+
+### codes.js
+
+```js
+// Nueve equipos ficticios con su código, para la base desechable. Escribe el SQL en seed.sql y los códigos en cert4c/codes.
+const c = require("crypto"), fs = require("fs"), path = require("path");
+const o = "aaaaaaaa-0000-4000-8000-000000000001";
+let sql = `SELECT set_config('kerass.organization_id','${o}',true);INSERT INTO organizations(id,name) VALUES('${o}','Ficticia');\n`;
+const codes = [];
+for (let i = 1; i <= 9; i++) {
+  const d = `bbbbbbbb-0000-4000-8000-00000000000${i}`, k = "kerass_enroll_" + c.randomBytes(32).toString("base64url");
+  codes.push(k);
+  sql += `INSERT INTO devices(id,organization_id,alias) VALUES('${d}','${o}','Puesto');INSERT INTO enrollment_codes(organization_id,device_id,code_hash) VALUES('${o}','${d}',decode('${c.createHash("sha256").update(k).digest("hex")}','hex'));\n`;
+}
+fs.writeFileSync(path.join(__dirname, "cert4c", "codes"), codes.join("\n") + "\n");
+fs.writeFileSync(path.join(__dirname, "seed.sql"), sql);
+```

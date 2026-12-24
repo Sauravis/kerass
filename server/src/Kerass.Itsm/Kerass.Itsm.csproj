@@ -1,0 +1,6 @@
+<!-- Plataformas de tickets. No conoce la base de datos ni las incidencias, y no necesita paquetes externos. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kerass.IntegrationTests" />
+  </ItemGroup>
+</Project>

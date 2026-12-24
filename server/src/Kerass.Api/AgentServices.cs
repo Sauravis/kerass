@@ -24,7 +24,11 @@ internal static class AgentServices
         services.AddSingleton<DeviceLimiter>();
         services.AddSingleton<AuthenticateAgent>(provider => new AgentAccess(provider.GetRequiredService<NpgsqlDataSource>()).AuthenticateAsync);
         services.AddSingleton<EnrollAgent>(provider => new AgentAccess(provider.GetRequiredService<NpgsqlDataSource>()).EnrollAsync);
-        services.AddSingleton<SaveReport>(provider => new ReportStore(provider.GetRequiredService<NpgsqlDataSource>()).SaveAsync);
+        services.AddSingleton<SaveReport>(provider => new ReportStore(
+            provider.GetRequiredService<NpgsqlDataSource>(), provider.GetRequiredService<TicketSettings>().OrganizationId).SaveAsync);
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(provider => TicketSettings.Read(provider.GetRequiredService<IConfiguration>()));
+        services.AddHostedService<TicketWorker>();
         services.AddRateLimiter(options =>
         {
             // Una sola cuenta por ruta para todos: aquí todavía no se sabe quién pregunta, y Docker oculta su dirección.

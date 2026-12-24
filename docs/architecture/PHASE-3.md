@@ -1,6 +1,6 @@
 # Fase 3: servicio central. Propuesta de diseño y hoja de trabajo
 
-> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, implementado y probado, pendiente de revisión:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). El resto no está implementado. **3A está en progreso**; **3B está pendiente**, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente local existe, pero todavía no envía informes al servicio. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
+> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, aprobado:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). **Del bloque 3B está aprobado el 3B.1,** [incidencias](../SERVIDOR.md#incidencias) y [tickets](../SERVIDOR.md#tickets), con un LEVIAIR simulado (D-46). El resto no está implementado, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente local existe, pero todavía no envía informes al servicio. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
 
 ## 1. Qué vamos a construir
 
@@ -15,7 +15,7 @@ La hoja de ruta aprobada (D-23) llama a la fase 3 «Integración con LEVIAIR», 
 | Bloque | Contenido | En este documento |
 |---|---|---|
 | **3A** | Servicio central: recibir, validar y guardar | Sí |
-| **3B** | Integración con LEVIAIR para crear tickets | No. Tendrá su propio diseño y autorización |
+| **3B** | Integración con LEVIAIR para crear tickets | No. Tiene su propio diseño ([D-45](DECISIONS.md#d-45-alta-recepción-guardada-e-integración-con-leviair) y [D-46](DECISIONS.md#d-46-incidencias-y-envío-de-tickets)) |
 
 La fase 3 no se considerará terminada hasta completar también el bloque 3B.
 
@@ -540,7 +540,7 @@ flowchart LR
   |---|---|---|
   | 4A | HTTPS en la API y, una vez comprobado, retirada de HTTP | **Validado y cerrado:** [solo HTTPS](../SERVIDOR.md#https), con 403 pruebas correctas de 403 |
   | 4B | Migración, funciones, permisos y herramienta administrativa, en [cuatro bloques](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa): 4B.1 a 4B.4 | Implementado, probado y [aplicado al entorno del usuario](../SERVIDOR.md#entorno-del-usuario-bloque-4b4) |
-  | 4C | Alta, autenticación, límites y guardado de informes ([D-45](DECISIONS.md#d-45-alta-recepción-guardada-e-integración-con-leviair)) | [Implementado y probado](../SERVIDOR.md#alta-y-recepción-guardada-bloque-4c), pendiente de revisión |
+  | 4C | Alta, autenticación, límites y guardado de informes ([D-45](DECISIONS.md#d-45-alta-recepción-guardada-e-integración-con-leviair)) | [Implementado y probado](../SERVIDOR.md#alta-y-recepción-guardada-bloque-4c) y aprobado |
   | 4D | Alta y credencial protegida en el agente, sin envío de informes | Sin autorizar |
 
 - **Objetivo:** que cada equipo tenga una credencial propia y revocable.
@@ -550,7 +550,7 @@ flowchart LR
 
 ### Entrega 5. Recepción sin duplicados
 
-- **Estado:** el bloque 4C ha adelantado la ruta definitiva, el guardado y el conflicto 409 (D-45). Quedan la hora efectiva, el último estado y la consulta desde la herramienta.
+- **Estado:** el bloque 4C ha adelantado la ruta definitiva, el guardado y el conflicto 409 (D-45). El 3B.1 ha añadido la hora efectiva y el último estado (D-46). Queda la consulta desde la herramienta.
 - **Objetivo:** recibir y guardar informes de forma fiable. Es el núcleo del servicio.
 - **Tareas:** conectar la ruta de informes al guardado de la entrega 3, conflicto 409, hora efectiva, último estado y consulta desde la herramienta.
 - **Aprenderás:** idempotencia, concurrencia y transacciones reales.
@@ -593,7 +593,7 @@ flowchart LR
 - **Aprenderás:** cuentas de servicio, tareas programadas, cortafuegos y redes virtuales.
 - **Criterios de aceptación:** el cliente del laboratorio informa durante 24 horas; una parada del servidor no pierde informes; el fallo de DNS interno llega al servidor; se documenta lo que no se haya probado.
 
-Con esto se cerraría el bloque 3A. El 3B empezaría verificando la [API de LEVIAIR](OVERVIEW.md#leviair-pendiente-de-verificar).
+Con esto se cerraría el bloque 3A. Del 3B queda el 3B.2, que empieza verificando la [API de LEVIAIR](OVERVIEW.md#leviair-pendiente-de-verificar).
 
 ## 13. Dependencias y riesgos
 

@@ -264,7 +264,7 @@ Un actualizador automático es, en la práctica, ejecución remota de código co
 | Montar el laboratorio (fase 2) | Red aislada, datos ficticios y contraseñas exclusivas del laboratorio |
 | Recibir informes (fase 3) | TLS, credencial por agente, validación, control de duplicados, límites y aislamiento probado |
 | Publicar el panel (sin fase asignada) | Sesiones seguras, roles, CSRF y auditoría |
-| Conectar un ITSM (fase 3) | Credencial mínima y datos revisados |
+| Conectar un ITSM (fase 3) | Credencial mínima y datos revisados. Los datos ya están [limitados](../SERVIDOR.md#tickets) y probados con un simulador; la cuenta mínima corresponde al bloque 3B.2 |
 | Ejecutar acciones (fase 4) | mTLS, MFA, ejecutor separado, firma, interruptor general y revisión específica |
 | Usar IA (fase 5) | Depuración de datos y decisión sobre qué puede salir de la organización |
 | Uso en una empresa real | Revisión externa, copias de seguridad probadas y análisis de privacidad |

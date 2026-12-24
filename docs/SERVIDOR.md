@@ -2,7 +2,9 @@
 
 Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. [Da de alta equipos](#alta-de-un-equipo) y [recibe y guarda sus informes](#recepción-de-informes) en una [base de datos](#base-de-datos) que separa organizaciones y equipos. **Solo se ha probado con datos ficticios:** el agente todavía no se comunica con él, ni él con LEVIAIR.
 
-De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). El 4C, alta y recepción guardada, está implementado y probado en bases desechables, pendiente de revisión. El 4D, el cambio en el agente, no está autorizado.
+De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y sin aplicar al entorno del usuario. El 4D, el cambio en el agente, no está autorizado.
+
+Del bloque 3B, la integración con LEVIAIR, está implementado el 3B.1: [incidencias](#incidencias) y [tickets](#tickets). Se ha probado con bases desechables y un **LEVIAIR simulado**, y está aprobado. **Nunca se ha conectado al LEVIAIR real.**
 
 Las reglas están en `Kerass.Core`, una biblioteca que [valida informes](#kerasscore-el-validador) según el [contrato](CONTRATO.md).
 
@@ -157,6 +159,71 @@ Un equipo averiado agota su cupo, no el de los demás. Los dos cupos comunes se 
 - **Registros.** Una línea por petición con resultado, bytes leídos y duración. De un error 500 se añaden el tipo de excepción y el método donde ocurrió, nunca el mensaje, que podría citar el informe.
 - **Arranque.** El esquema se carga una vez, al empezar. Si no se puede cargar, el servicio no arranca.
 
+## Incidencias
+
+> Bloque 3B.1, implementado y probado con datos ficticios ([D-46](architecture/DECISIONS.md#d-46-incidencias-y-envío-de-tickets)). No está aplicado al entorno del usuario.
+
+Un informe es una foto de un momento. Una **incidencia** es el problema que continúa entre una foto y otra: cien informes con el disco C: lleno son una sola incidencia. La identifican el equipo, la regla y el objeto, por ejemplo `disk.low_space` en `C:`.
+
+Al guardar un informe nuevo, en la misma transacción:
+
+| El informe | Qué pasa con la incidencia |
+|---|---|
+| Señala un problema nuevo | Se abre |
+| Lo señala otra vez | Sigue abierta. La cuenta de informes correctos vuelve a cero |
+| Demuestra que está bien | Se cuenta un informe correcto. Con **dos seguidos**, se cierra |
+| No lo pudo medir, o no lo aclara | Sigue abierta. La cuenta vuelve a cero |
+| Es más antiguo que el último aplicado | El informe se guarda y no cambia ninguna incidencia |
+
+- **Que el problema no aparezca no basta.** El agente tampoco lo señala si no pudo medirlo o si otra avería lo explica. Con el equipo sin red, por ejemplo, deja de avisar del DNS, y eso no significa que funcione. `IncidentRules.cs` indica qué prueba exige cada regla.
+- **Si un problema cerrado reaparece,** es otra incidencia.
+- **Relojes equivocados.** Se usa la hora del informe, salvo que esté más de 5 minutos en el futuro o más de 25 horas en el pasado. Entonces cuenta la hora de recepción.
+- **Todo o nada.** Si falla cualquier paso, no se guarda ni el informe, y el agente puede reenviarlo.
+- **En fila.** Dos informes simultáneos de un equipo se aplican uno detrás de otro.
+
+## Tickets
+
+> Bloque 3B.1. Solo se ha probado con un simulador. **`compose.yaml` no incluye esta configuración**, así que el entorno del usuario no puede enviar nada. Activarla corresponde al bloque 3B.2, sin autorizar.
+
+Una incidencia **crítica** crea un **encargo**: una fila que dice «falta crear este ticket». Se guarda junto con la incidencia, así que no se pierde si KERASS se apaga. Una tarea de la propia API revisa los encargos cada 10 segundos y los envía de uno en uno. Los informes no esperan a LEVIAIR: si está apagado, se siguen guardando.
+
+**Qué contiene un ticket:** una referencia, el problema, el nombre que el administrador dio al equipo (*alias*) y la hora. Solo se nombran discos y servicios. No lleva el informe, identificadores internos, credenciales, direcciones IP, usuarios ni nombres DNS. Como el alias sí se envía, **no debe contener datos personales**.
+
+### Cómo se evitan los duplicados
+
+LEVIAIR no ofrece una clave para reconocer repeticiones. Si la respuesta se pierde, no se sabe si el ticket existe. Por eso el título lleva una referencia única, como `[KERASS-7H2K9M4XQ0PT]`:
+
+1. El encargo se reserva y se guarda como «enviando» antes de contactar con LEVIAIR.
+2. Si algo queda en duda, se esperan al menos 2 minutos, por si LEVIAIR estaba terminando.
+3. Antes de repetir, se busca la referencia. Si está, se anota ese ticket. Solo se crea si LEVIAIR responde que no existe.
+
+Si el proceso muere a mitad, la reserva caduca a los 2 minutos y 45 segundos y se sigue por el paso 3.
+
+| Situación | Qué hace KERASS |
+|---|---|
+| El problema se resuelve antes del primer intento | Cancela el encargo |
+| El problema se resuelve después | El envío sigue. KERASS no cierra ni comenta tickets |
+| LEVIAIR no responde o da un error 5xx | Reintenta tras 1, 2, 4... minutos, hasta una hora |
+| LEVIAIR pide esperar (429) | Respeta su plazo, con una hora como máximo |
+| Rechaza el ticket | Lo marca como fallido, a la espera de una persona |
+| Rechaza la cuenta | Pausa todos los envíos **al primer intento**: LEVIAIR bloquea la cuenta al quinto |
+| Ya se han creado 20 tickets en una hora | Los demás esperan. Los dudosos también cuentan |
+
+### Configuración
+
+| Variable de la API | Contenido |
+|---|---|
+| `Itsm__OrganizationId` | La única organización de KERASS que crea tickets |
+| `Itsm__BaseAddress` | Dirección de la plataforma. Exige HTTPS, salvo dentro del mismo equipo o contenedor |
+| `Itsm__Email` y `Itsm__Password` | Cuenta técnica |
+| `Itsm__CategoryId` | Categoría de los tickets |
+
+Sin ninguna, hay incidencias pero no encargos. Con solo algunas, la API no arranca e indica cuál falta, sin mostrar valores. Al activarla, una incidencia crítica que siguiera abierta crea su encargo con el siguiente informe que la señale.
+
+### El simulador
+
+`server/tests/Kerass.LeviairSimulator` imita las cuatro peticiones que usa KERASS: iniciar sesión, consultarla, buscar y crear. También provoca fallos: cortes, respuestas perdidas, lentas o ilegibles y sesiones caducadas. **Está escrito leyendo el código de LEVIAIR; no demuestra que el de verdad se comporte igual.** No forma parte de la imagen de la API.
+
 ## HTTPS
 
 > Bloque 4A, implementado el 24 de diciembre de 2026 ([D-43](architecture/DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos)). **La API solo atiende HTTPS**, en `https://localhost:5443`. No hay puerto HTTP ni redirección: una redirección llegaría cuando la credencial ya se hubiera enviado sin cifrar. Un usuario de Windows que no confíe en el certificado no puede conectar.
@@ -213,7 +280,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy\Set-KerassCertificate.ps1 -Act
 
 > Entrega 3, completada y aprobada el 24 de diciembre de 2026. Decisiones en [D-42](architecture/DECISIONS.md#d-42-base-de-datos-y-aislamiento).
 
-PostgreSQL 18 en un contenedor propio. Solo contiene datos si se añaden a mano: ninguna ruta HTTP escribe en ella.
+PostgreSQL 18 en un contenedor propio. Escriben en ella las rutas de alta e informes, la tarea de tickets y la herramienta de administración.
 
 | Tabla | Contiene | Reglas que hace cumplir la base |
 |---|---|---|
@@ -223,9 +290,15 @@ PostgreSQL 18 en un contenedor propio. Solo contiene datos si se añaden a mano:
 | `enrollment_codes` | Códigos de alta, solo su huella | Uno abierto por equipo; 15 minutos y un solo uso |
 | `agent_credentials` | Credenciales de los agentes, solo su huella | Una activa por equipo; revocar no tiene marcha atrás |
 | `audit_log` | Qué cuenta hizo qué y cuándo | Solo se añaden filas |
+| `incidents` | [Incidencias](#incidencias) | Una sola abierta por equipo, regla y objeto; una cerrada no se reabre |
+| `device_status` | Último informe aplicado de cada equipo | Una fila por equipo |
+| `tickets` | [Encargos](#tickets) de ticket | Uno por incidencia y referencia única |
+| `itsm_status` | Esperas y pausas de los envíos | Una fila por organización |
 | `schema_migrations` | Qué migraciones se han aplicado | Solo la ve la cuenta propietaria |
 
 Una **migración** es un cambio de estructura en un archivo numerado de `deploy/db/migrations/`. El servicio `migrate` aplica las que faltan, cada una entera o nada, y termina. Una migración aplicada no se modifica: se añade otra.
+
+> **`0003_incidents.sql` y `0004_tickets.sql` no están aplicadas en la base del usuario.** `docker compose up` las aplicaría. Antes hacen falta una [copia de seguridad](#copia-de-seguridad) comprobada y autorización (D-44).
 
 ### Aislamiento entre organizaciones y equipos
 
@@ -241,8 +314,8 @@ El paso 2 es importante porque las conexiones se reutilizan: si el valor durase 
 | Cuenta | La usa | Puede |
 |---|---|---|
 | `kerass_owner` | `migrate` | Crear y cambiar tablas |
-| `kerass_api` | La API | Leer su equipo, leer y añadir informes de ese equipo, y ejecutar las [dos funciones de identidad](#identidad-de-los-equipos). Ni modificar, ni borrar, ni cambiar tablas |
-| `kerass_admin` | La [herramienta de administración](#herramienta-de-administración) | Listar las organizaciones y gestionar la indicada: emitir y cancelar códigos, revocar credenciales y leer la auditoría. Vaciar o borrar informes, no alterarlos |
+| `kerass_api` | La API | Leer su equipo, leer y añadir informes de ese equipo, y ejecutar las [dos funciones de identidad](#identidad-de-los-equipos). Seguir las incidencias de ese equipo y los encargos de su organización. Ni borrar, ni alterar informes o textos de tickets, ni cambiar tablas |
+| `kerass_admin` | La [herramienta de administración](#herramienta-de-administración) | Listar las organizaciones y gestionar la indicada: emitir y cancelar códigos, revocar credenciales, cerrar incidencias, reintentar tickets y leer la auditoría. Vaciar o borrar informes, no alterarlos |
 | `postgres` | Solo la creación inicial | Todo: es la cuenta de superusuario de PostgreSQL |
 
 Ninguna de las tres primeras puede saltarse la seguridad por filas, tampoco la propietaria.
@@ -287,6 +360,12 @@ docker compose -f deploy/compose.yaml run --rm --build admin device list --organ
 | `device enroll --organization <id> --device <id>` | Anula el código anterior y muestra uno nuevo, una sola vez |
 | `device revoke --organization <id> --device <id>` | Quita el acceso y anula el código pendiente |
 | `audit list --organization <id> [--limit <1-500>]` | Muestra lo último que se ha hecho; 50 entradas si no se indica otra cosa |
+| `incident list --organization <id> [--limit <1-500>]` | Lista las incidencias |
+| `incident close --organization <id> --incident <id>` | Cierra una a mano y cancela su encargo si no se había intentado |
+| `ticket list --organization <id> [--limit <1-500>]` | Lista los encargos y su estado |
+| `ticket retry --organization <id> --ticket <id>` | Vuelve a intentar uno fallido. Antes lo busca |
+| `itsm status --organization <id>` | Muestra si los envíos están activos, en espera o en pausa |
+| `itsm resume --organization <id>` | Reanuda los envíos tras una pausa |
 
 | Código de salida | Significa |
 |---|---|
@@ -365,15 +444,18 @@ flowchart LR
 | `server/src/Kerass.Api/AgentRequest.cs` | Lo común a las dos: respuesta, registro, fallos y lectura de la credencial |
 | `server/src/Kerass.Api/AgentLimits.cs` | Valores de los límites y cupo de cada equipo |
 | `server/src/Kerass.Api/AgentServices.cs` | Conexión de las rutas con el validador y la base |
+| `server/src/Kerass.Api/Tickets.cs` | [Envío de tickets](#tickets): configuración y tarea de fondo |
 | `server/src/Kerass.Api/RequestBody.cs` | Lectura del cuerpo con límite de tamaño y de tiempo |
 | `server/src/Kerass.Api/ValidationGate.cs` | Cuántos informes se validan a la vez |
 | `server/src/Kerass.Api/HttpError.cs` | Todos los errores HTTP, en un solo lugar |
 | `server/src/Kerass.Api/DatabaseCheck.cs` | Comprobación de la base para `/health/ready` |
 | `server/src/Kerass.Api/appsettings.json` | Configuración: nombres admitidos y detalle de los registros |
-| `server/src/Kerass.Core/` | [Validador](#kerasscore-el-validador) de informes, sin HTTP ni base de datos |
-| `server/src/Kerass.Storage/` | Acceso a PostgreSQL: alta y autenticación, [guardado](#guardar-un-informe) de informes, operaciones administrativas y secretos |
+| `server/src/Kerass.Core/` | [Validador](#kerasscore-el-validador) de informes, reglas de las incidencias y texto de los tickets, sin HTTP ni base de datos |
+| `server/src/Kerass.Itsm/` | Comunicación con LEVIAIR, tras una interfaz que permite añadir otra plataforma |
+| `server/src/Kerass.Storage/` | Acceso a PostgreSQL: alta y autenticación, [guardado](#guardar-un-informe) de informes, seguimiento de incidencias, cola de tickets, operaciones administrativas y secretos |
 | `server/src/Kerass.Admin/` | [Herramienta de administración](#herramienta-de-administración): interpreta las órdenes y muestra el resultado |
 | `server/tests/Kerass.IntegrationTests/` | Pruebas de la API y de la base de datos |
+| `server/tests/Kerass.LeviairSimulator/` | [Simulador](#el-simulador) de LEVIAIR |
 | `server/tests/Kerass.UnitTests/` | Pruebas del [contrato](CONTRATO.md#pruebas) y de `Kerass.Core`, sin API |
 | `server/Dockerfile` | Cómo se crean las imágenes |
 | `server/.dockerignore` | Qué no se copia a ellas |
@@ -387,7 +469,7 @@ flowchart LR
 
 `Program.cs` tiene las dos partes de cualquier aplicación ASP.NET Core: primero se registran los **servicios** que necesita y después se definen las **rutas** que atiende.
 
-**Separación:** `Kerass.Api` se ocupa de HTTP; `Kerass.Core`, de las reglas; y `Kerass.Storage`, de PostgreSQL. Así las reglas no dependen de la web ni de la base de datos. La API entrega los bytes sin interpretarlos y traduce el resultado a HTTP.
+**Separación:** `Kerass.Api` se ocupa de HTTP; `Kerass.Core`, de las reglas; `Kerass.Storage`, de PostgreSQL; y `Kerass.Itsm`, de la plataforma de tickets. Así las reglas no dependen de la web ni de la base de datos. La API entrega los bytes sin interpretarlos y traduce el resultado a HTTP.
 
 ### Kerass.Core: el validador
 
@@ -465,9 +547,35 @@ Las conexiones usan solo [HTTPS](#https) y toda ruta exige una credencial, salvo
 
 Los del contrato están en [su guía](CONTRATO.md#pruebas).
 
+### Incidencias y tickets (bloque 3B.1)
+
+Obtenidos el 24 de diciembre de 2026, solo con datos ficticios, bases desechables y el simulador. **No se ha aplicado al entorno del usuario ni se ha conectado al LEVIAIR real.**
+
+| Comprobación | Resultado |
+|---|---|
+| Todas las pruebas, con la imagen definitiva | 667 correctas de 667, sin omisiones: 294 unitarias y 373 de integración |
+| Defectos introducidos a propósito | 32 detectados de 32: 28 en copias del código y 4 en la estructura de una base desechable. Dos se detectaron tras mejorar las pruebas |
+| Actualización desde `0002` con datos ficticios | Los datos anteriores siguen iguales; repetirla no cambia nada |
+
+Recorrido manual por HTTPS, con la imagen definitiva y el simulador en otro proceso:
+
+| Paso | Resultado |
+|---|---|
+| Un informe con dos problemas críticos, enviado tres veces | Dos tickets, a los 6 segundos |
+| Matar la API con un ticket creado y sin respuesta | Al volver esperó a que caducara la reserva, encontró el ticket y lo anotó: 3 minutos y 3 segundos en total |
+| Otro informe mientras ese envío estaba detenido | Guardado |
+| Congelar la base 12 segundos | `ready` 503; después, 200 sin reiniciar la API |
+| Al terminar | **6 encargos, 6 tickets y 0 duplicados**, con las mismas referencias en los dos lados |
+| Secretos, referencias o identificadores en los registros | Ninguno |
+| Memoria | API, 34 MiB; PostgreSQL, 74 MiB con sus datos en memoria |
+
+Un primer intento del recorrido no llegó a conectar con la API, porque el cliente de prueba no tenía permiso para leer el certificado. Se corrigió el script, no el servicio, y se repitió entero.
+
+La RAM libre del equipo no bajó de 5,6 GiB en la validación. Al compilar, con más programas abiertos, había llegado a 1,3.
+
 ### Alta y recepción guardada (bloque 4C)
 
-Obtenidos el 24 de diciembre de 2026, solo con datos ficticios y bases desechables. **No se ha aplicado al entorno del usuario.** No añade ninguna migración.
+Obtenidos el 24 de diciembre de 2026, solo con datos ficticios y bases desechables. **No se ha aplicado al entorno del usuario.** Aprobado. No añade ninguna migración.
 
 | Comprobación | Resultado |
 |---|---|
@@ -747,7 +855,12 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - El cupo común y las conexiones los puede agotar un solo programa de este equipo, aunque no tenga credencial. Cada equipo identificado tiene además su propio cupo.
 - Los cupos están en memoria: reiniciar la API los pone a cero.
 - Un `report_id` en conflicto y los intentos de alta fallidos quedan en los registros técnicos, sin decir de qué equipo son, y no en la auditoría.
-- No se guarda cuál es el último estado de cada equipo ni se señalan los relojes equivocados. La herramienta tampoco muestra informes.
+- El último estado de cada equipo se guarda, pero ninguna orden lo muestra. Tampoco se señalan los relojes equivocados ni se muestran los informes.
+- **La integración solo se ha probado con el simulador.** Si LEVIAIR cambia o se comporta de otra forma, se verá en el bloque 3B.2.
+- Si LEVIAIR terminase de crear un ticket más de 2 minutos después de cortarse la conexión, podría haber un duplicado. KERASS lo señala si encuentra varios con la misma referencia, pero no los borra.
+- Una incidencia no se cierra sola si el equipo deja de enviar informes, si desaparece el disco o si la regla no se reconoce. Se puede cerrar a mano.
+- La integración atiende a una sola organización.
+- Las incidencias y los encargos no se borran: falta decidir su conservación.
 - Una validación en curso no se interrumpe si el cliente se va: termina en 2 segundos como máximo.
 - Los 60 informes simultáneos miden el pico de memoria; tampoco son una prueba de carga.
 - La API no tiene comprobación de salud automática de Docker (`healthcheck`); la base de datos, sí.

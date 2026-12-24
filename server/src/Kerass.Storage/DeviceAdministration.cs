@@ -16,12 +16,8 @@ public sealed record IssuedCode(Secret Code, string Alias, DateTime ExpiresAt, b
 
 public sealed record AuditEntry(DateTime OccurredAt, string Actor, string Action, Guid? DeviceId);
 
-// La organización o el equipo no existen. No distingue si pertenecen a otra organización.
-public sealed class NotFoundException(string message) : Exception(message);
-
-// Operaciones administrativas, con la cuenta kerass_admin (D-44).
-// Cada cambio y su entrada de auditoría van en la misma transacción: o se hacen los dos o ninguno.
-public sealed class DeviceAdministration(NpgsqlDataSource database)
+// Organizaciones, equipos y su acceso, con la cuenta kerass_admin (D-44).
+public sealed class DeviceAdministration(NpgsqlDataSource database) : AdminOperations(database)
 {
     // Sin caracteres de control ni invisibles: al listarlo podría alterar la terminal o parecer otro nombre.
     public static bool IsValidName(string name) =>
@@ -131,61 +127,7 @@ public sealed class DeviceAdministration(NpgsqlDataSource database)
         if (!IsValidName(name)) { throw new ArgumentException("El nombre no es válido.", nameof(name)); }
     }
 
-    private static async Task RequireOrganizationAsync(Commands run, Guid organization)
-    {
-        var found = await run.ReadAsync("SELECT id FROM organizations WHERE id = $1", row => row.GetGuid(0), organization);
-        if (found.Count == 0) { throw new NotFoundException("No existe esa organización."); }
-    }
-
-    // Siempre lo primero: el alta también bloquea la ficha antes que nada, así que no se cruzan (D-44).
-    private static async Task<string> LockDeviceAsync(Commands run, Guid organization, Guid device)
-    {
-        var found = await run.ReadAsync("SELECT alias FROM devices WHERE organization_id = $1 AND id = $2 FOR UPDATE", row => row.GetString(0), organization, device);
-        return found.Count == 1 ? found[0] : throw new NotFoundException("No existe ese equipo en esa organización.");
-    }
-
     private static Task<int> CancelCodesAsync(Commands run, Guid organization, Guid device) => run.ExecuteAsync(
         "UPDATE enrollment_codes SET cancelled_at = clock_timestamp() WHERE organization_id = $1 AND device_id = $2 AND used_at IS NULL AND cancelled_at IS NULL",
         organization, device);
-
-    // La cuenta y la hora las pone la base de datos.
-    private static Task<int> AuditAsync(Commands run, Guid organization, Guid? device, string action) => run.ExecuteAsync(
-        "INSERT INTO audit_log (organization_id, device_id, action) VALUES ($1, $2, $3)", organization, device, action);
-
-    private async Task<T> InTransactionAsync<T>(Guid? organization, Func<Commands, Task<T>> work, CancellationToken cancellation)
-    {
-        await using var connection = await database.OpenConnectionAsync(cancellation);
-        await using var transaction = await connection.BeginTransactionAsync(cancellation);
-        var run = new Commands(connection, cancellation);
-        if (organization is not null) { await run.ExecuteAsync("SELECT set_config('kerass.organization_id', $1, true)", organization.ToString()); }
-        var result = await work(run);
-        // Sin llegar aquí, todo se deshace.
-        await transaction.CommitAsync(cancellation);
-        return result;
-    }
-
-    private sealed class Commands(NpgsqlConnection connection, CancellationToken cancellation)
-    {
-        public async Task<int> ExecuteAsync(string sql, params object?[] values)
-        {
-            await using var command = Create(sql, values);
-            return await command.ExecuteNonQueryAsync(cancellation);
-        }
-
-        public async Task<List<T>> ReadAsync<T>(string sql, Func<NpgsqlDataReader, T> convert, params object?[] values)
-        {
-            await using var command = Create(sql, values);
-            await using var reader = await command.ExecuteReaderAsync(cancellation);
-            var rows = new List<T>();
-            while (await reader.ReadAsync(cancellation)) { rows.Add(convert(reader)); }
-            return rows;
-        }
-
-        private NpgsqlCommand Create(string sql, object?[] values)
-        {
-            var command = new NpgsqlCommand(sql, connection);
-            foreach (var value in values) { command.Parameters.Add(new() { Value = value ?? DBNull.Value }); }
-            return command;
-        }
-    }
 }
