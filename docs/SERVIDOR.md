@@ -27,7 +27,7 @@ docker compose -f deploy/compose.yaml run --rm --build tests
 docker compose -f deploy/compose.yaml --profile test rm -sf tests-db tests-migrate
 
 # Arrancar la base de datos, aplicar las migraciones pendientes y arrancar el servicio.
-# AVISO: en el entorno del usuario no se debe ejecutar hasta autorizar el bloque 4B.4 (D-44): aplicaría 0002_identity.sql
+# Si hay una migración nueva, antes hay que hacer una copia de seguridad (más abajo, en "Copia de seguridad")
 docker compose -f deploy/compose.yaml up -d --build
 
 # Solo la primera vez: ver el certificado y confiar en él (más abajo, en "Confianza en Windows")
@@ -204,7 +204,7 @@ Ninguna de las tres primeras puede saltarse la seguridad por filas, tampoco la p
 
 ### Identidad de los equipos
 
-> Bloque 4B.1, implementado el 24 de diciembre de 2026 ([D-44](architecture/DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)). **Solo existe en las bases de prueba:** no se ha aplicado al entorno del usuario, y la API no lo usa todavía.
+> Bloque 4B.1, implementado el 24 de diciembre de 2026 ([D-44](architecture/DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)). Aplicado al entorno del usuario en el bloque 4B.4. **La API no lo usa todavía:** llegará en el 4C.
 
 `0002_identity.sql` añade las tres tablas y dos funciones, que solo puede ejecutar `kerass_api`:
 
@@ -219,7 +219,7 @@ Ninguna de las tres primeras puede saltarse la seguridad por filas, tampoco la p
 
 ### Herramienta de administración
 
-> Bloques 4B.2 y 4B.3, implementados el 24 de diciembre de 2026. **No usar todavía en el entorno del usuario:** necesita la migración `0002`, que se aplicará en el bloque 4B.4.
+> Bloques 4B.2 y 4B.3, implementados el 24 de diciembre de 2026. Disponible en el entorno del usuario desde el bloque 4B.4. Los códigos que emite todavía no se pueden canjear: la ruta de alta llegará en el 4C.
 
 Un programa de consola que se ejecuta en un contenedor y termina con la orden:
 
@@ -227,7 +227,9 @@ Un programa de consola que se ejecuta en un contenedor y termina con la orden:
 docker compose -f deploy/compose.yaml run --rm --build admin device list --organization <id>
 ```
 
-`--build` solo hace falta la primera vez o si cambia el código.
+`--build` solo hace falta la primera vez o si cambia el código. Arranca la base de datos si está apagada.
+
+> **La organización `Pruebas` permanece en la base del usuario.** Se creó en el bloque 4B.4, con el equipo `Puesto ficticio 1` y sus entradas de auditoría. Son datos ficticios, sin accesos abiertos. No se pueden borrar con la herramienta, porque la auditoría es inmutable.
 
 | Orden | Qué hace |
 |---|---|
@@ -271,9 +273,21 @@ Para distinguir los dos últimos se guarda una **huella** SHA-256 de los bytes r
 
 **Son los plazos decididos, no algo que ya ocurra:** la limpieza automática llegará en la entrega 8. Hasta entonces no se borra nada.
 
+### Copia de seguridad
+
+Todavía no hay copias automáticas: llegarán en la entrega 8. Antes de aplicar una migración nueva se hace una a mano, **fuera del repositorio** y desde Git Bash, porque PowerShell 5.1 estropea los archivos binarios al redirigirlos:
+
+```bash
+docker exec kerass-db-1 pg_dump -U postgres -d kerass -Fc > "$(cygpath "$LOCALAPPDATA")/KERASS-backups/kerass-$(date +%Y%m%d-%H%M%S).dump"
+```
+
+- **Una copia sin restaurar no está comprobada.** Se restaura con `pg_restore --exit-on-error` en una base desechable que ya tenga las cuentas, creadas por `deploy/db/init/`, y se comparan estructura, permisos y datos.
+- **No incluye las contraseñas de las cuentas:** están en `deploy/.env`.
+- **Está en el mismo disco:** protege de una migración fallida, no de una avería del equipo.
+
 ### Contraseñas
 
-`New-KerassEnv.ps1` crea `deploy/.env` con valores aleatorios y no los muestra. Git no lo incluye. Si el archivo se pierde, los datos siguen en su volumen, pero habrá que asignar contraseñas nuevas a las cuentas. Las que aparecen en `compose.yaml` son de la base de pruebas, que vive en memoria y no contiene nada.
+`New-KerassEnv.ps1` crea `deploy/.env` con valores aleatorios y no los muestra. Solo pueden abrirlo el usuario que lo crea, los administradores y el sistema. Git no lo incluye. Si el archivo se pierde, los datos siguen en su volumen, pero habrá que asignar contraseñas nuevas a las cuentas. Las que aparecen en `compose.yaml` son de la base de pruebas, que vive en memoria y no contiene nada.
 
 ## Cómo está organizado
 
@@ -398,6 +412,21 @@ Las conexiones usan solo [HTTPS](#https), pero todavía **no hay autenticación*
 
 Los del contrato están en [su guía](CONTRATO.md#pruebas).
 
+### Entorno del usuario (bloque 4B.4)
+
+Obtenidos el 24 de diciembre de 2026.
+
+| Comprobación | Resultado |
+|---|---|
+| Copia de seguridad previa | Restaurada en una base desechable: estructura, permisos y datos idénticos |
+| Ensayo de `0002` sobre la copia restaurada | Correcto |
+| Destino de la migración | Confirmado desde el propio contenedor de migraciones antes de aplicarla |
+| Migración `0002` | Aplicada; estructura y permisos idénticos al ensayo y datos anteriores iguales. Repetirla no cambia nada |
+| `live` y `ready` por HTTPS, después | 200 |
+| Permisos de `deploy/.env` | Solo el usuario, administradores y sistema; contenido sin cambios |
+| Las siete órdenes, en la organización `Pruebas` | Correctas. El código se emitió en una terminal desconectada, sin que nadie lo viera, y después se anuló |
+| Modificar, borrar o vaciar la auditoría | Rechazado a la administración y a la propietaria |
+
 ### Herramienta de administración (bloques 4B.2 y 4B.3)
 
 Obtenidos el 24 de diciembre de 2026, siempre en bases desechables.
@@ -421,7 +450,7 @@ Se repiten con el comando de pruebas, salvo la última. También fueron manuales
 | Memoria máxima, en una consulta | 16 MiB de 128 |
 | Defectos introducidos a propósito en copias del código | 3 de 3 detectados |
 
-No se ha probado en una ventana de PowerShell manejada por una persona: queda para el bloque 4B.4.
+Ver el código en una ventana de PowerShell manejada por una persona sigue sin probarse.
 
 ### Base de datos de identidad (bloque 4B.1)
 
@@ -651,9 +680,9 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - Una validación en curso no se interrumpe si el cliente se va: termina en 2 segundos como máximo.
 - Los 60 informes simultáneos miden el pico de memoria; tampoco son una prueba de carga.
 - La API no tiene comprobación de salud automática de Docker (`healthcheck`); la base de datos, sí.
-- **La API no usa todavía el guardado:** se conectará en la entrega 5. La [herramienta de administración](#herramienta-de-administración) existe, pero no se puede usar en el entorno del usuario hasta el bloque 4B.4.
+- **La API no usa todavía el guardado:** se conectará en la entrega 5. La [herramienta de administración](#herramienta-de-administración) ya crea organizaciones y equipos, pero los equipos no pueden darse de alta hasta el bloque 4C.
 - RLS no protege si un atacante controla la API por completo ([explicación](#aislamiento-entre-organizaciones-y-equipos)).
-- No hay limpieza automática, copia de seguridad ni cifrado propio de la base.
+- No hay limpieza automática, copias de seguridad automáticas ni cifrado propio de la base.
 - No se ha medido la base con muchos informes.
 - La conexión entre la API y la base no va cifrada: no sale de la red interna de Docker.
 - Con muchas aplicaciones abiertas, compilar puede dejar este equipo con menos de 1,5 GiB libres.
