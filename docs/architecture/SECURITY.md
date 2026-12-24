@@ -225,6 +225,8 @@ Antes de ejecutar, el ejecutor comprueba todo lo siguiente y rechaza la orden si
 
 ## 8. Auditoría
 
+> Para la fase 3, [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa) aprueba una versión más sencilla, todavía sin implementar: la cuenta usada, sin persona ni IP; solo operaciones completadas; entradas inmutables y conservadas 1 año.
+
 Se registrarían altas y revocaciones de agentes, inicios de sesión, cambios de permisos y configuración, cambios de reglas, y todo el ciclo de las acciones, incluidos rechazos.
 
 Cada entrada incluye quién, qué, sobre qué, cuándo, desde dónde y con qué resultado, sin secretos.

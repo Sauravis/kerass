@@ -1,6 +1,6 @@
 # Fase 3: servicio central. Propuesta de diseño y hoja de trabajo
 
-> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una [ruta provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida un informe y no lo guarda (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento, todavía sin conectar a la ruta HTTP (D-42). **De la entrega 4, el bloque 4A está validado y cerrado:** la API [solo atiende HTTPS](../SERVIDOR.md#https) (D-43). El resto no está implementado. **3A está en progreso**; **3B está pendiente**, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente local existe, pero todavía no envía informes al servicio. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
+> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una [ruta provisional](../SERVIDOR.md#recepción-de-informes-provisional) que valida un informe y no lo guarda (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento, todavía sin conectar a la ruta HTTP (D-42). **De la entrega 4, el bloque 4A está validado y cerrado:** la API [solo atiende HTTPS](../SERVIDOR.md#https) (D-43). El resto no está implementado. **3A está en progreso**; **3B está pendiente**, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente local existe, pero todavía no envía informes al servicio. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
 
 ## 1. Qué vamos a construir
 
@@ -229,7 +229,7 @@ El valor original se conserva. Un reloj incorrecto no es motivo para rechazar un
 
 ## 7. Modelo de datos
 
-> La entrega 3 ha creado `organizations`, `devices` y `reports`, con lo aprobado en [D-42](DECISIONS.md#d-42-base-de-datos-y-aislamiento). Lo demás es propuesta: las otras tablas llegarán en la entrega 4, y las columnas del último estado y la hora efectiva, en la 5.
+> La entrega 3 ha creado `organizations`, `devices` y `reports`, con lo aprobado en [D-42](DECISIONS.md#d-42-base-de-datos-y-aislamiento). Las tablas de códigos, credenciales y auditoría, sin implementar, están definidas en [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa), que prevalece sobre las tres filas de abajo. Las columnas del último estado y la hora efectiva son propuesta para la entrega 5.
 
 ```mermaid
 erDiagram
@@ -279,7 +279,7 @@ Una **migración** es un cambio de la estructura guardado como archivo numerado:
 
 ### Conservación y volumen
 
-Las dos primeras filas están aprobadas (D-42); la limpieza se implementará en la entrega 8.
+Las dos primeras filas están aprobadas en D-42 y la auditoría, en D-44; la limpieza se implementará en la entrega 8.
 
 | Dato | Plazo |
 |---|---|
@@ -287,7 +287,7 @@ Las dos primeras filas están aprobadas (D-42); la limpieza se implementará en 
 | Resto de la fila del informe | 30 días |
 | Tokens usados o caducados | 30 días |
 | Equipos | Hasta que se eliminen a mano |
-| Auditoría | 1 año; pendiente de decidir |
+| Auditoría | 1 año |
 
 Con 50 equipos y un informe cada 5 minutos serían 14.400 al día, unos 0,4 GB por semana según la estimación previa. **Hay que medirlo.** En el laboratorio habrá uno o dos equipos. Las particiones se reconsiderarían si las mediciones muestran un problema.
 
@@ -540,7 +540,7 @@ flowchart LR
   | Bloque | Contenido | Estado |
   |---|---|---|
   | 4A | HTTPS en la API y, una vez comprobado, retirada de HTTP | **Validado y cerrado:** [solo HTTPS](../SERVIDOR.md#https), con 403 pruebas correctas de 403 |
-  | 4B | Migración, funciones, permisos y herramienta administrativa | Sin autorizar |
+  | 4B | Migración, funciones, permisos y herramienta administrativa, en [cuatro bloques](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa): 4B.1 a 4B.4 | Diseño aprobado (D-44). Sin implementar ni autorizar |
   | 4C | Alta, autenticación y límites | Sin autorizar |
   | 4D | Alta y credencial protegida en el agente, sin envío de informes | Sin autorizar |
 

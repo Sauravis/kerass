@@ -369,6 +369,91 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 
 **Situación:** diseño aprobado. Bloque 4A validado y cerrado: la API solo atiende HTTPS. [Está verificado en PowerShell 5.1, `curl.exe` y Chrome](../SERVIDOR.md#https), con el certificado instalado solo para el usuario actual. Lo demás, sin implementar.
 
+> [D-44](#d-44-base-de-datos-de-identidad-y-herramienta-administrativa) detalla el bloque 4B.
+
+### D-44. Base de datos de identidad y herramienta administrativa
+
+*Aprobada el 24 de diciembre de 2026, para el bloque 4B. Desarrolla D-43.*
+
+**Modelo de datos**
+
+Lo añadirá `0002_identity.sql`, sin modificar `0001_initial.sql` ni ninguna fila existente. Las tres tablas llevan `organization_id` y RLS con `FORCE`.
+
+| Tabla | Campos propios | Garantías de la base de datos |
+|---|---|---|
+| `enrollment_codes` | `id`, `device_id`, `code_hash`, `created_at`, `expires_at`, `used_at`, `cancelled_at` | Hash de 32 bytes y único. No puede estar usado y cancelado a la vez. Un código abierto por equipo |
+| `agent_credentials` | `id`, `device_id`, `secret_hash`, `created_at`, `revoked_at` | Hash de 32 bytes y único. Una credencial activa por equipo |
+| `audit_log` | `id` numérico, `device_id` opcional, `occurred_at`, `actor`, `action` | Lista cerrada de acciones. Índice por organización y orden |
+
+- **Relaciones:** códigos y credenciales apuntan a la pareja de organización y equipo. La auditoría no tiene clave foránea al equipo, para conservarse aunque se borre la ficha.
+- **Uno por equipo:** lo impone un índice único parcial, que solo cuenta las filas abiertas o activas.
+- **Caducidad:** los 15 minutos los fija PostgreSQL; la herramienta no puede cambiarlos.
+- **Estado del equipo:** se calcula al consultar, no se guarda.
+
+**Permisos**
+
+- **Administración:** lista las organizaciones; crea fichas y códigos, cancela códigos, revoca credenciales y lee la auditoría de la organización indicada. No lee hashes, no crea credenciales y no ejecuta las dos funciones.
+- **Sin marcha atrás:** las políticas solo permiten pasar de abierto a cancelado y de activo a revocado, nunca al revés.
+- **API:** solo ejecuta las dos funciones de D-43. No accede a estas tablas.
+- **Funciones:** se ejecutan con los permisos de la propietaria, con ruta de búsqueda fija, sin acceso público, con respuesta mínima y borrando el contexto al terminar. Las políticas de la propietaria solo alcanzan el código o la credencial presentados y su equipo.
+- **Bloqueo:** alta, emisión y revocación bloquean primero la ficha del equipo, para que no se crucen.
+
+**Secretos**
+
+- 32 bytes del generador criptográfico de .NET, con prefijo `kerass_enroll_` o `kerass_agent_`. PostgreSQL recibe solo el hash SHA-256, nunca el secreto.
+- El código se muestra una vez. El contenedor de la herramienta no guarda registros, y si la salida está redirigida se niega **antes** de crear el código.
+
+**Herramienta**
+
+Proyecto `Kerass.Admin`, sin paquetes nuevos, en un contenedor que dura lo que la orden. Solo está en la red interna y solo tiene la contraseña de `kerass_admin`.
+
+| Orden | Qué hace |
+|---|---|
+| `organization create` y `organization list` | Crea o lista organizaciones |
+| `device create` y `device list` | Crea una ficha o lista los equipos con su estado |
+| `device enroll` | Cancela el código abierto anterior y emite otro. La credencial vigente sirve hasta que se use el nuevo |
+| `device revoke` | Revoca la credencial y cancela el código pendiente |
+| `audit list` | Muestra las últimas acciones de una organización |
+
+**Seis decisiones que precisan las anteriores**
+
+1. **`installation_id`:** se retira a `kerass_admin` el permiso para fijarlo o cambiarlo, que tenía desde la entrega 3. Solo lo fija el alta.
+2. **Contenido de la auditoría:** la cuenta usada, sin persona ni dirección IP, y solo operaciones completadas. La herramienta usa una cuenta común y no conoce a la persona. Los intentos fallidos irán a los registros técnicos en 4C, porque un código desconocido no pertenece a ninguna organización. Precisa lo previsto en [SECURITY.md](SECURITY.md#8-auditoría).
+3. **Conservación de la auditoría:** 1 año. La limpieza se diseñará en la entrega 8.
+4. **`installation_id` ya asociado a otra ficha de la organización:** se rechaza el alta sin gastar el código. Obliga a usar la ficha correcta y conserva el historial.
+5. **Código:** la lógica de equipos va en `Kerass.Storage`. `Kerass.Core` no cambia y sigue sin dependencias.
+6. **`deploy/.env`:** se restringirán sus permisos a la cuenta del usuario, los administradores y el sistema, en el bloque 4B.4. Ahora hereda permisos que dejan leerlo y modificarlo a cualquier usuario de este Windows.
+
+**Tres condiciones adicionales**
+
+1. **Auditoría inmutable:** las operaciones normales no pueden modificar ni borrar sus entradas. Cada operación y su entrada se confirman en la misma transacción.
+2. **Alta completamente atómica:** si falla cualquier paso, incluida la auditoría, no se consume el código ni se modifica la credencial anterior.
+3. **Sin migrar el entorno del usuario:** `0002_identity.sql` no se ejecutará en él hasta que autorice expresamente el bloque 4B.4. Las pruebas de 4B.1 usan bases desechables.
+
+**Consecuencias**
+
+- `docker compose up` aplica las migraciones pendientes. **Desde que exista `0002` y hasta autorizar 4B.4, no se debe ejecutar en el entorno del usuario.**
+- La limpieza de la auditoría al cumplir 1 año será la única excepción a su inmutabilidad. Necesitará un procedimiento propio, aprobado en la entrega 8; hasta entonces no se borra nada.
+- Hay que adaptar tres comprobaciones existentes: dos exigen que la administración no vea otras organizaciones, lo que D-43 ya permite, y otra contiene la lista exacta de tablas.
+- Añadir un proyecto obliga a descargar de nuevo los mismos paquetes de NuGet, con las mismas versiones.
+
+**Bloques**
+
+| Bloque | Contenido | Terminado cuando |
+|---|---|---|
+| 4B.1 | Migración `0002`, funciones, permisos y arreglo de los volúmenes vacíos que dejan las migraciones | Pasan las pruebas de base de datos y la de actualización desde `0001` con datos ficticios, en bases desechables |
+| 4B.2 | Secretos y operaciones administrativas en C# | Pasan las pruebas de concurrencia, auditoría y filtraciones |
+| 4B.3 | Herramienta de consola y su contenedor | Funcionan todas las órdenes contra la base de pruebas |
+| 4B.4 | Aplicar `0002` en el entorno del usuario, proteger `deploy/.env`, prueba manual y documentación | El usuario comprueba el recorrido con datos ficticios, y los datos previos no cambian |
+
+Cada bloque termina con todas las pruebas correctas y necesita su propia autorización.
+
+**Alternativa descartada:** auditar con disparadores de PostgreSQL. Son más difíciles de saltarse, pero ocultan lógica. En su lugar, cada operación anota su entrada, con permisos que impiden falsear la cuenta o la hora.
+
+**Límites:** quien puede usar Docker en el servidor controla KERASS, también la auditoría. Quien vea un código vigente puede usarlo antes que el equipo legítimo; se corrige revocando y emitiendo otro.
+
+**Situación:** diseño aprobado, **sin implementar**. Ningún bloque está autorizado.
+
 ## 2. Requisitos técnicos aprobados
 
 El **qué** está aprobado; el **cómo** es una recomendación que puede ajustarse.
@@ -486,7 +571,7 @@ Resueltas. Se conserva el resumen como historial:
 
 ### Panel y alcance del servicio central
 
-El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-43; el resto se decidirá antes de la entrega correspondiente.
+El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-44; el resto se decidirá antes de la entrega correspondiente.
 
 ### Para fases posteriores
 
@@ -494,7 +579,7 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 |---|---|
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
-| Autorizar cada bloque restante de la entrega 4: 4B, 4C y 4D (D-43) | Empezar cada uno |
+| Autorizar cada bloque restante de la entrega 4: 4B.1 a 4B.4 (D-44), 4C y 4D (D-43) | Empezar cada uno |
 | Elegir la dirección que usará el agente: `localhost` [tarda 2 segundos más](../SERVIDOR.md#localhost-o-127001) que `127.0.0.1` | Bloque 4D |
 | Decidir la cuenta de Windows del agente programado; determina quién puede leer la credencial (D-05, D-43) | Entrega 10 de la fase 3 |
 | Averiguar por qué se reinicia el worker de LEVIAIR. Observado el 24 de diciembre de 2026: 4 reinicios en unas 3 horas, sin falta de memoria en el contenedor. **Causa sin confirmar.** Es una incidencia independiente de KERASS; no se ha investigado ni modificado nada | Sin fecha; requiere autorización |
@@ -504,7 +589,8 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 | Revisar el resto del diseño del servicio central ([decisiones P-15 a P-18](PHASE-3.md#14-decisiones)) | La entrega que se indica en cada una |
 | Asignar fase al panel | Sin fecha |
 | Verificar la API de LEVIAIR ([lista](OVERVIEW.md#leviair-pendiente-de-verificar)) | Bloque 3B |
-| Retención de incidencias y auditoría | Fase 3 |
+| Retención de incidencias. La de la auditoría está aprobada: 1 año (D-44) | Fase 3 |
+| Procedimiento para limpiar la auditoría al cumplir 1 año, sin romper su inmutabilidad (D-44) | Entrega 8 de la fase 3 |
 | Aprobar el panel en React (D-14) | Panel |
 | Versión de .NET del agente y si admite Windows 10 22H2 | Fase 4 |
 | Primeras acciones del catálogo y su nivel de riesgo | Fase 4 |
