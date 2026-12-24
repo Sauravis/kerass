@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Kerass.Itsm/Kerass.Itsm.csproj" />
     <ProjectReference Include="../Kerass.Storage/Kerass.Storage.csproj" />
   </ItemGroup>
 </Project>

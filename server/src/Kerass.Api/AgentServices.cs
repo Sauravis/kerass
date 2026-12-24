@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using Kerass.Core;
+using Kerass.Itsm;
 using Kerass.Storage;
 using Npgsql;
 
@@ -27,7 +28,11 @@ internal static class AgentServices
         services.AddSingleton<SaveReport>(provider => new ReportStore(
             provider.GetRequiredService<NpgsqlDataSource>(), provider.GetRequiredService<TicketSettings>().OrganizationId).SaveAsync);
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton(provider => TicketSettings.Read(provider.GetRequiredService<IConfiguration>()));
+        services.AddSingleton(provider =>
+        {
+            var configuration = provider.GetRequiredService<IConfiguration>();
+            return TicketSettings.Read(key => configuration[$"Itsm:{key}"]);
+        });
         services.AddHostedService<TicketWorker>();
         services.AddRateLimiter(options =>
         {

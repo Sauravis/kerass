@@ -72,7 +72,7 @@ internal sealed class Sender : IDisposable
     public Sender(Agent agent, LeviairAccount account)
     {
         platform = new(account);
-        sender = new(new TicketQueue(AsApi, agent.Device.OrganizationId), platform, Clock, Logs.CreateLogger("Tickets"));
+        sender = new(new TicketQueue(AsApi, agent.Device.OrganizationId, TicketSettings.HighestPerHour), platform, Clock, Logs.CreateLogger("Tickets"));
         Clock.Advance(TimeSpan.FromSeconds(2));
     }
 

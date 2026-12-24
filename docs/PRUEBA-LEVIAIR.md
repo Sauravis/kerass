@@ -1,6 +1,8 @@
 # Prueba con una copia de LEVIAIR
 
-> Bloque 3B.2, probado y cerrado el 24 de diciembre de 2026 ([D-47](architecture/DECISIONS.md#d-47-prueba-con-una-copia-aislada-de-leviair)). **KERASS no se ha conectado al LEVIAIR real.** Esa conexión es el bloque 3B.3, sin autorizar.
+> Bloque 3B.2, probado y cerrado el 24 de diciembre de 2026 ([D-47](architecture/DECISIONS.md#d-47-prueba-con-una-copia-aislada-de-leviair)). **KERASS no se ha conectado al LEVIAIR real.** Esa conexión es el bloque [3B.3](INTEGRACION-LEVIAIR.md): solo está preparada su entrega 1, también contra esta copia.
+>
+> Los resultados son los de aquel día. Después, el límite por hora y las pausas cambiaron (D-48), y las pruebas y el recorrido se adaptaron.
 
 En 3B.1 los tickets se enviaban a un simulador escrito por nosotros. Aquí se usa el **código real de LEVIAIR** (commit `b842aa6`) con su propia base MySQL, en una copia aislada y con datos ficticios.
 
@@ -37,6 +39,7 @@ bash deploy/leviair-copy/start.sh                # Arrancar la copia y comprobar
 bash deploy/leviair-copy/run-tests.sh            # Pruebas: unos 3 minutos
 bash deploy/leviair-copy/walkthrough.sh          # Recorrido con reinicios: unos 6 minutos
 bash deploy/leviair-copy/inspect.sh              # Comparar las dos bases de datos
+bash deploy/leviair-copy/itsm-test.sh            # Despliegue de 3B.3: unos 4 minutos, sin otras pruebas a la vez
 docker compose -p kerass-leviair-copia stop      # Detener, sin borrar nada
 ```
 
@@ -124,4 +127,4 @@ El código que envía los tickets no necesitó ningún cambio. En KERASS solo se
 - **LEVIAIR anota las referencias.** Sus registros de nginx y PHP guardan la dirección de cada búsqueda, que incluye la referencia del ticket. No es un dato secreto ni personal.
 - No se ha probado el worker de LEVIAIR ni el correo: sus avisos se quedan en la cola de la copia.
 - No es una prueba de carga.
-- **Pendiente para 3B.3:** cómo llegará KERASS al LEVIAIR real, que ahora solo atiende HTTP en `127.0.0.1`; la cuenta técnica real y su categoría; y aplicar `0003` y `0004` a la base real, con copia de seguridad.
+- **La conexión con el LEVIAIR real** se describe en [su guía](INTEGRACION-LEVIAIR.md).

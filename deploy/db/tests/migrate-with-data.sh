@@ -19,6 +19,14 @@ PGUSER=kerass_admin PGPASSWORD=$KERASS_DB_ADMIN_PASSWORD psql -q -o /dev/null -v
 PGUSER=kerass_api PGPASSWORD=$KERASS_DB_API_PASSWORD psql -q -o /dev/null -v ON_ERROR_STOP=1 \
   -c "SELECT enroll_device(sha256('codigo anterior'), '00000000-0000-4000-8000-0000000000e1', sha256('credencial anterior'))"
 
+# Una organización con el envío activo, como permitía la 0004.
+sh /db/migrate.sh 0004_tickets.sql
+other="SELECT set_config('kerass.organization_id', '00000000-0000-4000-8000-0000000000a2', true), set_config('kerass.device_id', '', true)"
+PGUSER=kerass_admin PGPASSWORD=$KERASS_DB_ADMIN_PASSWORD psql -q -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -c "$other" \
+  -c "INSERT INTO organizations (id, name) VALUES ('00000000-0000-4000-8000-0000000000a2', 'Anterior con envío')"
+PGUSER=kerass_api PGPASSWORD=$KERASS_DB_API_PASSWORD psql -q -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -c "$other" \
+  -c "INSERT INTO itsm_status (organization_id) VALUES ('00000000-0000-4000-8000-0000000000a2')"
+
 sh /db/migrate.sh
 # Repetirlo no debe cambiar nada.
 sh /db/migrate.sh

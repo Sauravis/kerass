@@ -504,7 +504,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Límites:** el simulador se ha escrito leyendo el código de LEVIAIR. Un ticket que LEVIAIR termine de crear después de la espera podría quedar duplicado.
 
-**Pendiente para 3B.2:** cómo llega la API a LEVIAIR desde su contenedor, porque `127.0.0.1` es allí el propio contenedor; la cuenta técnica y la categoría; y probar con una copia desechable.
+**Pendiente para 3B.2** (resuelto en D-47 y D-48): cómo llega la API a LEVIAIR desde su contenedor, porque `127.0.0.1` es allí el propio contenedor; la cuenta técnica y la categoría; y probar con una copia desechable.
 
 **Situación:** [implementado](../SERVIDOR.md#incidencias-y-tickets-bloque-3b1) y validado con la imagen definitiva y el simulador, también matando la API durante un envío. Sin aplicar al entorno del usuario. **Bloque 3B.1 aprobado y cerrado** el 24 de diciembre de 2026.
 
@@ -523,6 +523,23 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 **Situación:** [implementada y probada](../PRUEBA-LEVIAIR.md). El adaptador no necesitó cambios. **Bloque 3B.2 aprobado y cerrado** el 24 de diciembre de 2026.
 
 **Aclarado de paso:** el worker de LEVIAIR se reinicia cada hora a propósito, para no acumular memoria (`--max-runtime`, 3.600 segundos). Era una duda pendiente; no es un fallo.
+
+### D-48. Conexión con el LEVIAIR real
+
+*Diseño aprobado el 24 de diciembre de 2026, con autorización para implementar solo la entrega 1.*
+
+1. **Proxy TLS propio de KERASS**, sin cambiar LEVIAIR. No es genérico: un destino y cinco operaciones.
+2. **Red de enlace interna** entre ese proxy y el nginx de LEVIAIR. La primera propuesta metía el proxy en la red de LEVIAIR; se descartó porque desde allí alcanzaba MySQL y PHP.
+3. **Desactivada por defecto:** `compose.yaml` no la incluye; está en `compose.itsm.yaml`.
+4. **Cada arranque empieza en pausa** (migración `0005`). Solo reanuda una persona, y la base impide que lo haga la API.
+5. **Lo acumulado se revisa** uno a uno antes de enviarse. Se aplica a cualquier pausa, también a la de cuenta rechazada.
+6. **De 1 a 20 tickets por hora;** 2 para empezar.
+7. **En LEVIAIR:** categoría nueva «Monitorización», sin grupo; prioridad P3; y un único ticket ficticio, que quedará allí, para la activación.
+8. **Al terminar 3B.3**, el envío se deja en pausa hasta que el agente envíe informes.
+
+**Entregas, cada una con su autorización:** 1, preparación con la copia; 2, actualizar KERASS real sin integración; 3, conexión en pausa, con la cuenta y la red de enlace; 4, activación controlada; 5, cierre.
+
+**Situación:** entrega 1 [implementada y probada](../INTEGRACION-LEVIAIR.md#resultados) contra la copia, y aprobada. Los entornos reales no se han tocado. Entregas 2 a 5, sin autorizar.
 
 ## 2. Requisitos técnicos aprobados
 
@@ -641,7 +658,7 @@ Resueltas. Se conserva el resumen como historial:
 
 ### Panel y alcance del servicio central
 
-El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-47; el resto se decidirá antes de la entrega correspondiente.
+El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-48; el resto se decidirá antes de la entrega correspondiente.
 
 ### Para fases posteriores
 
@@ -649,7 +666,7 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 |---|---|
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
-| Autorizar los bloques siguientes: 3B.3 y 4D (D-45, D-47) | Empezar cada uno |
+| Autorizar los bloques siguientes: entregas 2 a 5 de 3B.3 (D-48) y 4D (D-45) | Empezar cada uno |
 | Elegir la dirección que usará el agente: `localhost` [tarda 2 segundos más](../SERVIDOR.md#localhost-o-127001) que `127.0.0.1` | Bloque 4D |
 | Decidir la cuenta de Windows del agente programado; determina quién puede leer la credencial (D-05, D-43) | Entrega 10 de la fase 3 |
 | Decidir un máximo de reintentos para un informe que siempre agote el plazo de validación (D-39) | Entrega 9 de la fase 3 |
@@ -657,8 +674,7 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 | Certificado con el nombre del servidor para el laboratorio y, si hiciera falta, un proxy como Caddy | Entrega 10 de la fase 3 |
 | Revisar el resto del diseño del servicio central ([decisiones P-15 a P-18](PHASE-3.md#14-decisiones)) | La entrega que se indica en cada una |
 | Asignar fase al panel | Sin fecha |
-| Decidir cómo llega KERASS al LEVIAIR real, que solo atiende HTTP en `127.0.0.1`; su cuenta técnica y su categoría (D-46, D-47) | Bloque 3B.3 |
-| Decidir si los tickets críticos deben tener una prioridad mayor que P3; probablemente exija otro rol o un cambio en LEVIAIR (D-47) | Bloque 3B.3 |
+| Decidir si los tickets críticos deben tener una prioridad mayor que P3; probablemente exija otro rol o un cambio en LEVIAIR. Para 3B.3 se mantiene P3 (D-48) | Sin fecha |
 | Retención de incidencias. La de la auditoría está aprobada: 1 año (D-44) | Fase 3 |
 | Procedimiento para limpiar la auditoría al cumplir 1 año, sin romper su inmutabilidad (D-44) | Entrega 8 de la fase 3 |
 | Aprobar el panel en React (D-14) | Panel |

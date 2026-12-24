@@ -1,17 +1,38 @@
 # Estado del trabajo
 
-> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado ese día al cerrar 3B.2. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
+> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado ese día al terminar la entrega 1 de 3B.3. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
 
 ## En resumen
 
 - **Bloque 3B.1** (incidencias y envío de tickets): implementado y **validado con el simulador, aprobado y cerrado**.
 - **Bloque 3B.2** (prueba con una copia aislada de LEVIAIR): **completado, probado y aprobado**. [Guía y resultados](PRUEBA-LEVIAIR.md).
-- **Bloque 3B.3** (conexión con el LEVIAIR real): **pendiente y sin autorizar.** La fase 3 no está terminada: también faltan 4D y las entregas siguientes de 3A.
+- **Bloque 3B.3** (conexión con el LEVIAIR real): **entrega 1 de 5 implementada y probada con la copia, desactivada y aprobada.** Está en un commit local, sin publicar. [Guía y resultados](INTEGRACION-LEVIAIR.md). Las entregas 2 a 5 no están autorizadas. La fase 3 no está terminada: también faltan 4D y las entregas siguientes de 3A.
 - **Git:** los seis commits de 4B, 4C y 3B.1 ya están publicados en `main`, hasta `e0acb1d`. 3B.2 está en un commit local posterior, sin publicar.
 - **La base real no ha cambiado:** sigue en la migración `0002`.
 - **LEVIAIR real nunca se ha conectado.** Solo se han usado un simulador y una copia de su código.
 
-> **No ejecutar `docker compose up` con `deploy/compose.yaml`, ni arrancar `kerass-migrate-1`.** Aplicarían `0003` y `0004` a la base real. Antes hacen falta una copia de seguridad comprobada y autorización (D-44).
+> **No ejecutar `docker compose up` con `deploy/compose.yaml`, ni arrancar `kerass-migrate-1`.** Aplicarían `0003`, `0004` y `0005` a la base real. Tampoco usar `compose.itsm.yaml` ni conectar el nginx de LEVIAIR real a ninguna red. Antes hacen falta una copia de seguridad comprobada y autorización (D-44).
+
+## Bloque 3B.3, entrega 1
+
+| Comprobación | Resultado |
+|---|---|
+| Pruebas de siempre y nuevas | 667 y 26, todas correctas |
+| Integración con la copia | 69 correctas de 69 |
+| Despliegue contra la copia | 71 comprobaciones correctas |
+| Defectos introducidos a propósito | 7 detectados de 7 |
+
+**Qué falta**
+
+- **Entrega 2:** copia de seguridad, `0003` a `0005` e imágenes nuevas en KERASS real, sin integración. Al cambiar un `.csproj`, la compilación oficial volverá a descargar los paquetes de NuGet, los mismos de ahora: hay que avisar antes.
+- **Entrega 3:** cuenta y categoría en LEVIAIR, creadas por el usuario, y la red de enlace, en pausa.
+- **Entregas 4 y 5:** activación con un ticket ficticio y cierre.
+
+**Recursos conservados**, además de los de 3B.2, todo detenido:
+
+- Proyecto de Docker `kerass-itsm-prueba`: contenedores, 4 redes y 4 volúmenes.
+- Imágenes `kerass-api`, `kerass-admin` y `kerass-leviair-tests` con la etiqueta `3b3-prueba`.
+- La carpeta `itsm` dentro de la de la copia, con claves ficticias.
 
 ## Bloque 3B.2
 
@@ -27,11 +48,10 @@
 
 - Los tickets críticos llegan a LEVIAIR como **P3 (media)**. Se acepta de forma provisional.
 - Se ha probado el código de un commit en modo desarrollo, no la instalación real, el correo ni la carga.
-- Para 3B.3 falta decidir cómo llegará KERASS al LEVIAIR real, su cuenta técnica y su categoría, y aplicar `0003` y `0004` a la base real con una copia de seguridad.
 
 **Recursos conservados.** Todo está detenido y nada se ha borrado. Eliminarlo necesita autorización:
 
-- 26 contenedores, 2 redes y 2 volúmenes, con el prefijo `kerass-leviair-copia`.
+- Contenedores, 3 redes y 2 volúmenes, con el prefijo `kerass-leviair-copia`. La entrega 1 de 3B.3 ha añadido contenedores.
 - 3 imágenes: `kerass-api`, `kerass-leviair-proxy` y `kerass-leviair-tests`, con la etiqueta `3b2-prueba`.
 - La carpeta `%LOCALAPPDATA%\KERASS-leviair-copia`, con claves y certificados ficticios. No debe entrar en Git.
 

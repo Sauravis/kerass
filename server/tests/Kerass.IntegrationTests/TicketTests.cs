@@ -386,7 +386,7 @@ public sealed class TicketTests
     {
         await using var itsm = await TestItsm.StartAsync();
         var agent = await WithTicketAsync();
-        await WithTicketAsync(agent.Device.OrganizationId);
+        var colleague = await WithTicketAsync(agent.Device.OrganizationId);
         itsm.Simulator.AcceptedPassword = "otra";
         for (var i = 0; i < 3; i++)
         {
@@ -404,10 +404,16 @@ public sealed class TicketTests
         Assert.Contains("no estaba en pausa", await CliAsync(agent, "itsm", "resume"));
         using var resumed = new Sender(agent, itsm);
         resumed.Clock.Advance(TimeSpan.FromSeconds(5));
+        // Lo acumulado no sale solo: antes hay que revisarlo (D-48).
+        await resumed.SendAllAsync();
+        Assert.Empty(itsm.Simulator.Tickets);
+        await ReleaseAllAsync(agent);
+        await ReleaseAllAsync(colleague);
         await resumed.SendAllAsync();
 
         Assert.Equal(2, itsm.Simulator.Tickets.Count);
-        Assert.Equal(1L, await ReadAsync<long>(AsAdmin, agent.Device, "SELECT count(*) FROM audit_log WHERE action = 'itsm.resumed'"));
+        // Una al prepararla y otra ahora.
+        Assert.Equal(2L, await ReadAsync<long>(AsAdmin, agent.Device, "SELECT count(*) FROM audit_log WHERE action = 'itsm.resumed'"));
     }
 
     [Theory]
@@ -532,7 +538,7 @@ public sealed class TicketTests
         foreach (var id in new[] { ticket, Guid.NewGuid() }) { Assert.Equal((AdminCli.Rejected, "No existe ese ticket en esa organización."), await FailAsync(mine, "ticket", "retry", "--ticket", $"{id}")); }
         Assert.Contains("No hay incidencias", await CliAsync(mine, "incident", "list"));
         Assert.Contains("No hay tickets", await CliAsync(mine, "ticket", "list"));
-        Assert.Contains("activo", await CliAsync(mine, "itsm", "status"));
+        Assert.Contains("en pausa, sin activar todavía", await CliAsync(mine, "itsm", "status"));
     }
 
     // --- De extremo a extremo, con la API real ---
@@ -543,6 +549,8 @@ public sealed class TicketTests
         await using var itsm = await TestItsm.StartAsync();
         var agent = await NewAgentAsync();
         using var api = NewApi(agent, itsm);
+        await StartedAsync(api);
+        await ResumeAsync(agent);
         var report = Report(agent, 0, free: 2);
 
         for (var i = 0; i < 3; i++) { Assert.Equal(202, (int)(await PostAsync(api, agent, report)).Status); }
@@ -588,7 +596,239 @@ public sealed class TicketTests
         if (value != "") { Assert.DoesNotContain(value, error.ToString()); }
     }
 
+    // --- Pausa, revisión y límite (D-48) ---
+
+    [Fact]
+    public async Task Una_organizacion_nueva_empieza_en_pausa_y_sus_encargos_esperan()
+    {
+        await using var itsm = await TestItsm.StartAsync();
+        var agent = await NewAgentAsync();
+        await SavedAsync(agent, Report(agent, 0, free: 2));
+        using var sender = new Sender(agent, itsm);
+        for (var i = 0; i < 3; i++) { Assert.False(await sender.SendAsync()); sender.Clock.Advance(TimeSpan.FromDays(1)); }
+
+        Assert.Equal("pending 0", await TicketsAsync(agent));
+        Assert.Empty(itsm.Simulator.Requests);
+        Assert.Contains("por initial", await CliAsync(agent, "itsm", "status"));
+        Assert.Matches(@"Retenidos:\s+1\n", await CliAsync(agent, "itsm", "status"));
+    }
+
+    [Fact]
+    public async Task Al_reanudar_solo_sale_lo_nuevo_y_lo_anterior_espera_su_revision()
+    {
+        await using var itsm = await TestItsm.StartAsync();
+        var agent = await NewAgentAsync();
+        await SavedAsync(agent, Report(agent, 0, free: 2));
+        Assert.Contains("Hay 1 retenidos", await CliAsync(agent, "itsm", "resume"));
+        var later = await NewAgentAsync(agent.Device.OrganizationId);
+        await SavedAsync(later, Report(later, 0, free: 2));
+        using var sender = new Sender(agent, itsm);
+
+        await sender.SendAllAsync();
+        Assert.Equal(("pending 0", "sent 1"), (await TicketsAsync(agent), await TicketsAsync(later)));
+
+        var id = (await ReadAsync<Guid>(AsAdmin, agent.Device, "SELECT id FROM tickets WHERE device_id = $1", agent.Device.DeviceId)).ToString();
+        Assert.Matches(@"KERASS-[0-9A-Z]{12}\s+retenido", await CliAsync(agent, "ticket", "list"));
+        Assert.Contains("queda muy poco espacio en C: en Puesto ficticio", await CliAsync(agent, "ticket", "show", "--ticket", id));
+        Assert.Contains("Encargo autorizado", await CliAsync(agent, "ticket", "release", "--ticket", id));
+        Assert.Contains("ya se había autorizado", await CliAsync(agent, "ticket", "release", "--ticket", id));
+        await sender.SendAllAsync();
+
+        Assert.Equal("sent 1", await TicketsAsync(agent));
+        Assert.Equal(2, itsm.Simulator.Tickets.Count);
+        Assert.Equal("itsm.resumed|kerass_admin,ticket.released|kerass_admin", await ReadAsync<string>(AsAdmin, agent.Device,
+            "SELECT string_agg(action || '|' || actor, ',' ORDER BY id) FROM audit_log WHERE action LIKE 'itsm.%' OR action LIKE 'ticket.%'"));
+    }
+
+    [Fact]
+    public async Task La_pausa_manual_detiene_retiene_y_queda_en_la_auditoria()
+    {
+        await using var itsm = await TestItsm.StartAsync();
+        var agent = await WithTicketAsync();
+        using var sender = new Sender(agent, itsm);
+
+        Assert.Contains("Envío en pausa", await CliAsync(agent, "itsm", "pause"));
+        Assert.Contains("ya estaba en pausa", await CliAsync(agent, "itsm", "pause"));
+        Assert.False(await sender.SendAsync());
+        await CliAsync(agent, "itsm", "resume");
+        // Se creó antes de esta reanudación.
+        Assert.False(await sender.SendAsync());
+
+        Assert.Empty(itsm.Simulator.Requests);
+        Assert.Equal("itsm.resumed,itsm.paused,itsm.resumed", await ReadAsync<string>(AsAdmin, agent.Device, "SELECT string_agg(action, ',' ORDER BY id) FROM audit_log WHERE action LIKE 'itsm.%'"));
+    }
+
+    // Autorizar no reanuda: hacen falta las dos cosas.
+    [Fact]
+    public async Task Un_encargo_autorizado_tambien_respeta_la_pausa()
+    {
+        await using var itsm = await TestItsm.StartAsync();
+        var agent = await NewAgentAsync();
+        await SavedAsync(agent, Report(agent, 0, free: 2));
+        await ReleaseAllAsync(agent);
+        using var sender = new Sender(agent, itsm);
+        Assert.False(await sender.SendAsync());
+
+        await ResumeAsync(agent);
+        Assert.True(await sender.SendAsync());
+        Assert.Single(itsm.Simulator.Tickets);
+    }
+
+    // Una pausa a mitad de un envío deja que termine y anote su resultado.
+    [Fact]
+    public async Task Pausar_durante_un_envio_no_pierde_su_resultado()
+    {
+        var agent = await WithTicketAsync();
+        var queue = new TicketQueue(AsApi, agent.Device.OrganizationId);
+        var now = DateTimeOffset.UtcNow.AddSeconds(5);
+        var ticket = await queue.ClaimAsync(now, Stop);
+        await CliAsync(agent, "itsm", "pause");
+
+        Assert.True(await queue.SentAsync(ticket!, "1", false, now, Stop));
+
+        Assert.Equal("sent 1", await TicketsAsync(agent));
+        Assert.Contains("por manual", await CliAsync(agent, "itsm", "status"));
+    }
+
+    // Lo interrumpido tampoco se busca ni se repite solo tras un reinicio.
+    [Fact]
+    public async Task Un_envio_interrumpido_queda_retenido_y_al_autorizarlo_no_se_duplica()
+    {
+        await using var itsm = await TestItsm.StartAsync();
+        var agent = await WithTicketAsync();
+        using var sender = new Sender(agent, itsm);
+        itsm.Simulator.Fail("create", new Fault(FaultKind.CutAfter));
+        await sender.SendAsync();
+        await new TicketQueue(AsApi, agent.Device.OrganizationId).PauseOnStartAsync(DateTimeOffset.UtcNow, Stop);
+        Assert.Contains("por started", await CliAsync(agent, "itsm", "status"));
+        await ResumeAsync(agent);
+        sender.Clock.Advance(Settle);
+        Assert.False(await sender.SendAsync());
+
+        await ReleaseAllAsync(agent);
+        Assert.True(await sender.SendAsync());
+        Assert.Equal("sent 2", await TicketsAsync(agent));
+        Assert.Single(itsm.Simulator.Tickets);
+    }
+
+    // Con la API real: cada arranque vuelve a la pausa aunque antes estuviera reanudado.
+    [Fact]
+    public async Task Cada_arranque_de_la_API_empieza_en_pausa()
+    {
+        await using var itsm = await TestItsm.StartAsync();
+        var agent = await WithTicketAsync();
+        for (var i = 0; i < 2; i++)
+        {
+            using var api = NewApi(agent, itsm);
+            await StartedAsync(api);
+            Assert.Contains("por started", await CliAsync(agent, "itsm", "status"));
+            // Una vuelta completa de la tarea, que es de 10 segundos.
+            if (i == 0) { await Task.Delay(TimeSpan.FromSeconds(11), Stop); }
+            Assert.Empty(itsm.Simulator.Requests);
+            await ResumeAsync(agent);
+        }
+    }
+
+    [Theory]
+    [InlineData("UPDATE itsm_status SET paused_at = NULL, pause_reason = NULL")]
+    [InlineData("UPDATE itsm_status SET resumed_at = now()")]
+    [InlineData("INSERT INTO ticket_releases (organization_id, ticket_id) SELECT organization_id, id FROM tickets")]
+    [InlineData("DELETE FROM ticket_releases")]
+    public async Task La_API_no_puede_reanudar_ni_autorizar(string sql)
+    {
+        var agent = await WithTicketAsync();
+        await CliAsync(agent, "itsm", "pause");
+        Assert.Equal("42501", await ErrorOfAsync(AsApi, null, $"SELECT set_config('kerass.organization_id', '{agent.Device.OrganizationId}', true); {sql}"));
+        Assert.Contains("por manual", await CliAsync(agent, "itsm", "status"));
+    }
+
+    [Fact]
+    public async Task No_se_puede_autorizar_un_ticket_ajeno()
+    {
+        var (mine, stranger) = (await NewAgentAsync(), await WithTicketAsync());
+        var id = $"{await ReadAsync<Guid>(AsAdmin, stranger.Device, "SELECT id FROM tickets")}";
+        foreach (var order in new[] { "release", "show" }) { Assert.Equal((AdminCli.Rejected, "No existe ese ticket en esa organización."), await FailAsync(mine, "ticket", order, "--ticket", id)); }
+        Assert.Equal("42501", await ErrorOfAsync(AsAdmin, mine.Device, $"INSERT INTO ticket_releases (organization_id, ticket_id) VALUES ('{stranger.Device.OrganizationId}', '{id}')"));
+    }
+
+    [Theory, InlineData(1), InlineData(2), InlineData(20)]
+    public async Task El_limite_por_hora_es_el_configurado(int limit)
+    {
+        await using var itsm = await TestItsm.StartAsync();
+        var first = await WithTicketAsync();
+        for (var i = 0; i < limit; i++) { await WithTicketAsync(first.Device.OrganizationId); }
+        using var sender = new Sender(first, itsm, limit);
+
+        await sender.SendAllAsync();
+        Assert.Equal(limit, itsm.Simulator.Tickets.Count);
+        sender.Clock.Advance(TimeSpan.FromMinutes(61));
+        await sender.SendAllAsync();
+        Assert.Equal(limit + 1, itsm.Simulator.Tickets.Count);
+    }
+
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData("", 2)]
+    [InlineData("1", 1)]
+    [InlineData("20", 20)]
+    [InlineData("0", null)]
+    [InlineData("21", null)]
+    [InlineData("-1", null)]
+    [InlineData("muchos", null)]
+    public void El_limite_admite_de_1_a_20_y_por_defecto_es_2(string? value, int? expected)
+    {
+        string? Read(string key) => key switch { "OrganizationId" => $"{Guid.NewGuid()}", "BaseAddress" => "https://itsm-proxy:8443", "Email" => "a", "Password" => "b", "CategoryId" => "3", _ => value };
+        if (expected is { } limit) { Assert.Equal(limit, TicketSettings.Read(Read).MaxPerHour); }
+        else { Assert.Contains("Itsm:MaxPerHour", Assert.Throws<InvalidOperationException>(() => TicketSettings.Read(Read)).Message); }
+    }
+
+    // --- Comprobar la conexión ---
+
+    [Fact]
+    public async Task Comprobar_la_conexion_no_crea_tickets()
+    {
+        await using var itsm = await TestItsm.StartAsync();
+
+        Assert.Equal((AdminCli.Done, "Conexión, cuenta y categoría correctas. No se ha creado ningún ticket."), await CheckAsync(itsm.Account));
+
+        Assert.Equal(["login", "search", "catalog"], itsm.Simulator.Requests);
+        Assert.Empty(itsm.Simulator.Tickets);
+    }
+
+    [Fact]
+    public async Task Comprobar_la_conexion_explica_cada_fallo_sin_mostrar_datos()
+    {
+        await using var itsm = await TestItsm.StartAsync();
+        var account = itsm.Account;
+        var answers = new List<(int Code, string Text)>
+        {
+            await CheckAsync(account with { Password = "incorrecta" }),
+            await CheckAsync(account with { CategoryId = 9_999 }),
+            await CheckAsync(account with { Address = new("http://leviair.example") }),
+            await CheckAsync(null),
+        };
+        itsm.Simulator.Fail("login", new Fault(FaultKind.Status, 429, RetryAfter: 600));
+        answers.Add(await CheckAsync(account));
+        await itsm.StopSimulatorAsync();
+        answers.Add(await CheckAsync(account));
+        await itsm.StartSimulatorAsync();
+
+        Assert.Equal([AdminCli.Rejected, AdminCli.Rejected, AdminCli.BadUsage, AdminCli.BadUsage, AdminCli.Unavailable, AdminCli.Unavailable], answers.Select(answer => answer.Code));
+        Assert.Equal(6, answers.Select(answer => answer.Text).Distinct().Count());
+        Assert.DoesNotContain(answers, answer => answer.Text.Contains("incorrecta", StringComparison.Ordinal) || answer.Text.Contains(Simulator.Email, StringComparison.Ordinal) || answer.Text.Contains("example", StringComparison.Ordinal));
+    }
+
     // --- Ayudas ---
+
+    private static async Task<(int, string)> CheckAsync(LeviairAccount? account)
+    {
+        using var output = new StringWriter { NewLine = "\n" };
+        var code = await ItsmCheck.RunAsync(key => account is null ? null : key switch
+        {
+            "OrganizationId" => $"{Guid.NewGuid()}", "BaseAddress" => $"{account.Address}", "Email" => account.Email, "Password" => account.Password, "CategoryId" => $"{account.CategoryId}", _ => null,
+        }, output, output, Stop);
+        return (code, output.ToString().Trim());
+    }
 
     // Un proceso que envía: su propia sesión, su reloj y sus registros. Todo lo demás está en la base.
     private sealed class Sender : IDisposable
@@ -596,10 +836,10 @@ public sealed class TicketTests
         private readonly LeviairPlatform platform;
         private readonly TicketSender sender;
 
-        public Sender(Agent agent, TestItsm itsm)
+        public Sender(Agent agent, TestItsm itsm, int maxPerHour = 20)
         {
             platform = new(itsm.Account, TimeSpan.FromSeconds(1));
-            sender = new(new TicketQueue(AsApi, agent.Device.OrganizationId), platform, Clock, Logs.CreateLogger("Tickets"));
+            sender = new(new TicketQueue(AsApi, agent.Device.OrganizationId, maxPerHour), platform, Clock, Logs.CreateLogger("Tickets"));
             // La hora de la base y la de este proceso pueden diferir un poco.
             Clock.Advance(TimeSpan.FromSeconds(2));
         }
@@ -633,6 +873,13 @@ public sealed class TicketTests
     };
 
     private static TestApi NewApi(Agent agent, TestItsm itsm) => new(database: ApiConnection, itsm: Settings(agent, itsm));
+
+    // La API se ha puesto en pausa ella misma.
+    private static async Task StartedAsync(TestApi api)
+    {
+        api.NewClient().Dispose();
+        await WaitUntilAsync(() => api.Logs.All.Any(line => line.Contains("envío en pausa", StringComparison.Ordinal)));
+    }
 
     private static Task<Answer> PostAsync(TestApi api, Agent agent, byte[] report) => api.SendAsync(TestApi.Json(report), authorization: "Bearer " + agent.Credential.Reveal());
 

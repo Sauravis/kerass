@@ -3,11 +3,11 @@
 # Dura unos ocho minutos, porque respeta las esperas reales de KERASS. Necesita la base de KERASS sin un recorrido anterior.
 . "$(dirname "$0")/common.sh"
 enough_memory
-agent_name="$project-agent-$(date +%H%M%S)" api=$project-api-1
+agent_name="$project-agent-$(date +%H%M%S)" api=$project-api-$(date +%H%M%S)
 agent() { docker exec "$agent_name" bash /walkthrough/agent.sh "$@"; }
 kerass() { echo "SELECT coalesce(string_agg(state || ' ' || n, ', ' ORDER BY state), 'ninguno') FROM (SELECT state, count(*) n FROM tickets WHERE organization_id = 'aaaaaaaa-0000-4000-8000-000000000001' GROUP BY state) x" | postgres_; }
 leviair() { echo "SELECT count(*) FROM tickets WHERE title LIKE '%Puesto ficticio _'" | mysql_; }
-fail() { echo "FALLO: $1"; docker stop -t 1 "$agent_name" > /dev/null; exit 1; }
+fail() { echo "FALLO: $1"; docker stop -t 1 "$agent_name" "$api" > /dev/null; exit 1; }
 # segundos, orden, resultado esperado, descripción
 until_() { local start=$SECONDS; while [ "$($2 || true)" != "$3" ]; do [ $((SECONDS - start)) -lt "$1" ] || fail "$4: $($2)"; sleep 1; done; echo "  $4: correcto a los $((SECONDS - start)) s"; }
 same() { [ "$1" = "$2" ] && echo "  $3: correcto ($1)" || fail "$3: $1, y se esperaba $2"; }
@@ -16,9 +16,10 @@ same() { [ "$1" = "$2" ] && echo "  $3: correcto ($1)" || fail "$3: $1, y se esp
   { echo "Ya hubo un recorrido. Vacía antes la base de KERASS de pruebas: docker restart $project-db-1 && bash $here/start.sh"; exit 1; }
 node $here/walkthrough/seed.js "$copy/walkthrough" | docker exec -i -e PGPASSWORD=prueba-administracion $project-db-1 psql -q -o /dev/null -h 127.0.0.1 -U kerass_admin -d kerass --single-transaction -v ON_ERROR_STOP=1
 dc run -d --name "$agent_name" --no-deps --entrypoint sleep tests 1800 > /dev/null 2>&1
-dc up -d --no-recreate --no-deps api 2>/dev/null; docker start $api > /dev/null
+dc run -d --name "$api" --use-aliases --no-deps api > /dev/null 2>&1
 before=$(leviair) started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 until_ 40 "agent ready" 200 "API preparada"
+agent cli itsm resume
 bash $here/check-isolation.sh
 echo "0. Lo que KERASS no puede alcanzar, por dirección IP"
 address() { docker inspect -f "{{(index .NetworkSettings.Networks \"${project}_leviair\").IPAddress}}" $project-$1-1; }
@@ -43,7 +44,10 @@ docker stop -t 5 $project-nginx-1 $project-php-1 $project-mysql-1 > /dev/null
 docker start $project-mysql-1 > /dev/null; healthy mysql
 docker start $project-php-1 $project-nginx-1 > /dev/null; healthy php; healthy nginx
 docker start $api > /dev/null; until_ 40 "agent ready" 200 "API de nuevo en marcha"
-until_ 240 kerass "sent 4" "recuperado"
+sleep 12; same "$(leviair)" $((before + 3)) "en pausa tras el reinicio: ningún ticket nuevo"
+agent cli itsm resume
+reviewed() { agent release > /dev/null; kerass; }
+until_ 240 reviewed "sent 4" "recuperado"
 same "$(leviair)" $((before + 4)) "tickets en la copia, sin duplicados"
 
 echo "3. LEVIAIR sin base de datos: errores 5xx suyos"
@@ -67,8 +71,8 @@ docker logs --since "$started" $api 2>&1 | grep -oE 'Ticket: resultado [a-z_]+' 
 # Las claves se buscan sin mostrarlas. nginx y PHP anotan la dirección de cada búsqueda, que incluye la referencia: es de LEVIAIR y se descarta.
 { secret KERASS_PASSWORD; secret CONTROL_TOKEN; printf '%s\n' kerass_agent_ kerass_enroll_ prueba-api leviair-copia.example KERASS- -4000-8000- "Puesto ficticio"; } > "$copy/walkthrough/private"
 for name in api proxy nginx php mysql db; do
-  same "$(docker logs $project-$name-1 2>&1 | { if [ $name = nginx ] || [ $name = php ]; then grep -vE 'GET /(api/v1/tickets|index.php)\?'; else cat; fi; } | grep -cFf "$copy/walkthrough/private" || true)" 0 "secretos en los registros de $name"
+  same "$(docker logs $([ $name = api ] && echo "$api" || echo $project-$name-1) 2>&1 | { if [ $name = nginx ] || [ $name = php ]; then grep -vE 'GET /(api/v1/tickets|index.php)\?'; else cat; fi; } | grep -cFf "$copy/walkthrough/private" || true)" 0 "secretos en los registros de $name"
 done
 docker stats --no-stream --format '  {{.Name}} {{.MemUsage}}' $(docker ps -q --filter label=com.docker.compose.project=$project)
-docker stop -t 1 "$agent_name" > /dev/null
+docker stop -t 5 "$agent_name" "$api" > /dev/null
 echo "Recorrido correcto."

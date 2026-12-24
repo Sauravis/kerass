@@ -1,0 +1,43 @@
+# Solo para itsm-test.sh. Se añade a ../compose.yaml y ../compose.itsm.yaml para probarlos tal como son, en el proyecto "kerass-itsm-prueba".
+# Quita el puerto y usa las imágenes de esta prueba. Lo demás queda igual.
+services:
+  api:
+    image: kerass-api:3b3-prueba
+    build: !reset null
+    pull_policy: never
+    ports: !reset []
+  certificate:
+    build: !reset null
+    pull_policy: never
+  admin:
+    image: kerass-admin:3b3-prueba
+    build: !reset null
+    pull_policy: never
+  itsm-check:
+    image: kerass-admin:3b3-prueba
+    pull_policy: never
+
+  # Hace de agente y de curioso: está donde está la API.
+  probe:
+    image: kerass-leviair-tests:3b3-prueba
+    pull_policy: never
+    entrypoint: ["sleep", "3600"]
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    environment:
+      API_URL: https://localhost:8443
+      API_OPTIONS: "--connect-to localhost:8443:api:8443"
+    networks:
+      - data
+      - itsm
+    volumes:
+      - ../contracts:/contracts:ro
+      - ./leviair-copy/walkthrough:/walkthrough:ro
+      - ${ITSM_TEST_DIR}/data:/data:ro
+      - ${ITSM_TEST_DIR}/trusted.pem:/certificates/trusted.pem:ro
+      - itsm_public:/itsm-certificate:ro
+    mem_limit: 256m

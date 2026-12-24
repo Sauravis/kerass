@@ -1,4 +1,3 @@
-using System.Globalization;
 using Kerass.Itsm;
 using Kerass.Storage;
 using Npgsql;
@@ -7,27 +6,6 @@ using Npgsql;
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Kerass.LeviairTests")]
 
 namespace Kerass.Api;
-
-// La plataforma de tickets, si hay alguna. Sin configuración, KERASS sigue las incidencias y no crea encargos (D-46).
-internal sealed record TicketSettings(Guid? OrganizationId, LeviairAccount? Account)
-{
-    private static readonly string[] Keys = ["OrganizationId", "BaseAddress", "Email", "Password", "CategoryId"];
-
-    // Los errores nombran el dato que falla, nunca su valor.
-    public static TicketSettings Read(IConfiguration configuration)
-    {
-        var values = Keys.ToDictionary(key => key, key => configuration[$"Itsm:{key}"]);
-        if (values.Values.All(string.IsNullOrEmpty)) { return new(null, null); }
-        if (values.FirstOrDefault(value => string.IsNullOrEmpty(value.Value)).Key is { } missing) { throw Invalid(missing); }
-
-        if (!Guid.TryParse(values["OrganizationId"], out var organization)) { throw Invalid("OrganizationId"); }
-        if (!Uri.TryCreate(values["BaseAddress"], UriKind.Absolute, out var address)) { throw Invalid("BaseAddress"); }
-        if (!int.TryParse(values["CategoryId"], NumberStyles.None, CultureInfo.InvariantCulture, out var category) || category == 0) { throw Invalid("CategoryId"); }
-        return new(organization, new(address, values["Email"]!, values["Password"]!, category));
-    }
-
-    private static InvalidOperationException Invalid(string key) => new($"Falta Itsm:{key} o no es correcto.");
-}
 
 // Envía los encargos de uno en uno. La base de datos recuerda en qué punto está cada uno: si el proceso se interrumpe, sigue otro.
 internal sealed class TicketSender(TicketQueue queue, ITicketPlatform platform, TimeProvider clock, ILogger logger)
@@ -86,19 +64,34 @@ internal sealed class TicketWorker(TicketSettings settings, IServiceProvider ser
     {
         if (platform is null) { return; }
         using var timer = new PeriodicTimer(Interval, clock);
+        var paused = false;
         try
         {
-            do { await SendAllAsync(stoppingToken); } while (await timer.WaitForNextTickAsync(stoppingToken));
+            // Cada arranque empieza en pausa. Hasta que conste en la base, no se envía nada.
+            do { if (paused) { await SendAllAsync(stoppingToken); } else { paused = await PauseAsync(stoppingToken); } } while (await timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+    }
+
+    private TicketQueue NewQueue() => new(services.GetRequiredService<NpgsqlDataSource>(), settings.OrganizationId!.Value, settings.MaxPerHour);
+
+    private async Task<bool> PauseAsync(CancellationToken cancellation)
+    {
+        try
+        {
+            await NewQueue().PauseOnStartAsync(clock.GetUtcNow(), cancellation);
+            logger.LogInformation("Ticket: envío en pausa hasta que lo reanude una persona");
+            return true;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
+        catch (Exception error) { logger.LogError("Ticket: resultado internal_error, causa {Type}", error.GetType().Name); return false; }
     }
 
     private async Task SendAllAsync(CancellationToken cancellation)
     {
         try
         {
-            var queue = new TicketQueue(services.GetRequiredService<NpgsqlDataSource>(), settings.OrganizationId!.Value);
-            var sender = new TicketSender(queue, platform!, clock, logger);
+            var sender = new TicketSender(NewQueue(), platform!, clock, logger);
             while (await sender.SendNextAsync(cancellation)) { }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }

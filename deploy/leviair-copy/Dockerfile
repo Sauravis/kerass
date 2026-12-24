@@ -11,6 +11,7 @@ RUN --network=none dotnet build Kerass.Server.slnx -c Release -p:NuGetAudit=fals
  && dotnet build tests/Kerass.LeviairProxy/Kerass.LeviairProxy.csproj -c Release -p:NuGetAudit=false \
  && dotnet build tests/Kerass.LeviairTests/Kerass.LeviairTests.csproj -c Release -p:NuGetAudit=false \
  && dotnet publish src/Kerass.Api/Kerass.Api.csproj -c Release --no-build -o /app \
+ && dotnet publish src/Kerass.Admin/Kerass.Admin.csproj -c Release --no-build -o /admin \
  && dotnet publish tests/Kerass.LeviairProxy/Kerass.LeviairProxy.csproj -c Release --no-build -o /proxy
 
 FROM build AS tests
@@ -24,6 +25,11 @@ FROM runtime AS proxy
 COPY --from=build /proxy .
 USER $APP_UID
 ENTRYPOINT ["dotnet", "Kerass.LeviairProxy.dll"]
+
+FROM runtime AS admin
+COPY --from=build /admin .
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Kerass.Admin.dll"]
 
 FROM runtime AS api
 COPY --from=build /app .

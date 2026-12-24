@@ -256,6 +256,7 @@ public sealed class LeviairTests
         Assert.Equal(["login"], await leviair.OperationsAsync());
 
         await CliAsync(agent, "itsm", "resume");
+        await ReleaseAllAsync(agent);
         using var sender = new Sender(agent, leviair.Account);
         await sender.SendAsync();
 

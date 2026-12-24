@@ -7,10 +7,8 @@ public sealed record ClaimedTicket(Guid Id, Guid Lease, string Reference, string
 
 // Cola de tickets de una organización, con la cuenta kerass_api. Ninguna transacción queda abierta mientras se habla con la plataforma.
 // La hora la pone quien llama, para que las pruebas no tengan que esperar.
-public sealed class TicketQueue(NpgsqlDataSource database, Guid organization)
+public sealed class TicketQueue(NpgsqlDataSource database, Guid organization, int maxPerHour = 2)
 {
-    public const int MaxPerHour = 20;
-
     // Un intento completo no puede durar más que esto: quien envía lo hace cumplir.
     public static readonly TimeSpan MaxAttemptTime = TimeSpan.FromSeconds(45);
 
@@ -24,7 +22,7 @@ public sealed class TicketQueue(NpgsqlDataSource database, Guid organization)
     public Task<ClaimedTicket?> ClaimAsync(DateTimeOffset now, CancellationToken cancellation) => InTransactionAsync(async run =>
     {
         var status = await LockStatusAsync(run);
-        if (status.Paused || status.WaitUntil > now.UtcDateTime) { return null; }
+        if (status.Paused || status.ResumedAt is not { } resumedAt || status.WaitUntil > now.UtcDateTime) { return null; }
 
         // Una reserva caducada es un proceso interrumpido: no se sabe si llegó a crear el ticket.
         await run.ExecuteAsync(
@@ -33,18 +31,20 @@ public sealed class TicketQueue(NpgsqlDataSource database, Guid organization)
             WHERE organization_id = $1 AND state = 'sending' AND lease_until <= $2
             """, organization, now.UtcDateTime);
 
+        // Lo anterior a la última reanudación solo sale si una persona lo ha revisado (D-48).
         // Los dudosos ocupan cupo, porque pueden haberse creado. Uno que ya lo ocupa no se bloquea a sí mismo.
         var found = await run.ReadAsync(
             """
             SELECT t.id, t.reference, t.title, t.description, t.attempts, t.uncertain FROM tickets t
             WHERE t.organization_id = $1 AND t.state = 'pending' AND t.next_attempt_at <= $2
+              AND (t.created_at > $5 OR EXISTS (SELECT 1 FROM ticket_releases r WHERE r.ticket_id = t.id))
               AND NOT EXISTS (SELECT 1 FROM tickets s WHERE s.organization_id = $1 AND s.state = 'sending')
               AND (SELECT count(*) FROM tickets o WHERE o.organization_id = $1 AND o.id <> t.id
                    AND ((o.state = 'sent' AND o.sent_at > $3) OR (o.state = 'pending' AND o.uncertain))) < $4
             ORDER BY t.next_attempt_at, t.created_at, t.id LIMIT 1
             """,
             row => new ClaimedTicket(row.GetGuid(0), Guid.NewGuid(), row.GetString(1), row.GetString(2), row.GetString(3), row.GetInt32(4) + 1,
-                row.GetBoolean(5) || row.GetInt32(4) > 0), organization, now.UtcDateTime, now.UtcDateTime.AddHours(-1), MaxPerHour);
+                row.GetBoolean(5) || row.GetInt32(4) > 0), organization, now.UtcDateTime, now.UtcDateTime.AddHours(-1), maxPerHour, resumedAt);
         if (found is not [var ticket]) { return null; }
 
         // "attempts" evita que un informe cancele el encargo que se está reservando ahora.
@@ -86,8 +86,15 @@ public sealed class TicketQueue(NpgsqlDataSource database, Guid organization)
     // Insistir empeoraría las cosas, por ejemplo bloqueando la cuenta. Se detiene todo hasta que lo reanude una persona.
     public Task<bool> PauseAsync(ClaimedTicket ticket, string error, DateTimeOffset now, CancellationToken cancellation) =>
         FinishAsync(ticket, "state = 'pending', last_error = $3, next_attempt_at = $4", async run =>
-            await run.ExecuteAsync("UPDATE itsm_status SET paused_at = $2, pause_reason = $3 WHERE organization_id = $1", organization, now.UtcDateTime, error),
+            await run.ExecuteAsync("UPDATE itsm_status SET paused_at = $2, pause_reason = $3 WHERE organization_id = $1 AND paused_at IS NULL", organization, now.UtcDateTime, error),
             cancellation, error, now.UtcDateTime);
+
+    // Al arrancar el servicio, antes de cualquier envío. Si ya estaba en pausa, conserva el motivo.
+    public Task PauseOnStartAsync(DateTimeOffset now, CancellationToken cancellation) => InTransactionAsync(async run =>
+    {
+        await LockStatusAsync(run);
+        return await run.ExecuteAsync("UPDATE itsm_status SET paused_at = $2, pause_reason = 'started' WHERE organization_id = $1 AND paused_at IS NULL", organization, now.UtcDateTime);
+    }, cancellation);
 
     // 1, 2, 4... minutos, hasta una hora.
     internal static TimeSpan Delay(int attempts) => TimeSpan.FromMinutes(Math.Min(MaxDelay.TotalMinutes, Math.Pow(2, Math.Clamp(attempts, 1, 10) - 1)));
@@ -102,11 +109,11 @@ public sealed class TicketQueue(NpgsqlDataSource database, Guid organization)
             return true;
         }, cancellation);
 
-    private async Task<(bool Paused, DateTime? WaitUntil, int Failures)> LockStatusAsync(Commands run)
+    private async Task<(bool Paused, DateTime? WaitUntil, int Failures, DateTime? ResumedAt)> LockStatusAsync(Commands run)
     {
         await run.ExecuteAsync("INSERT INTO itsm_status (organization_id) VALUES ($1) ON CONFLICT DO NOTHING", organization);
-        return (await run.ReadAsync("SELECT paused_at IS NOT NULL, wait_until, failures FROM itsm_status WHERE organization_id = $1 FOR UPDATE",
-            row => (row.GetBoolean(0), row.IsDBNull(1) ? (DateTime?)null : row.GetDateTime(1), row.GetInt32(2)), organization)).Single();
+        return (await run.ReadAsync("SELECT paused_at IS NOT NULL, wait_until, failures, resumed_at FROM itsm_status WHERE organization_id = $1 FOR UPDATE",
+            row => (row.GetBoolean(0), row.IsDBNull(1) ? (DateTime?)null : row.GetDateTime(1), row.GetInt32(2), row.IsDBNull(3) ? (DateTime?)null : row.GetDateTime(3)), organization)).Single();
     }
 
     private async Task<T> InTransactionAsync<T>(Func<Commands, Task<T>> work, CancellationToken cancellation)

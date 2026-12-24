@@ -35,9 +35,9 @@ public sealed class IsolationTests
     {
         await DeviceWithReportAsync();
 
-        foreach (var table in new[] { "devices", "reports", "device_status", "incidents", "tickets", "itsm_status" }) { Assert.Equal(0L, await ReadAsync<long>(AsApi, null, $"SELECT count(*) FROM {table}")); }
+        foreach (var table in new[] { "devices", "reports", "device_status", "incidents", "tickets", "itsm_status", "ticket_releases" }) { Assert.Equal(0L, await ReadAsync<long>(AsApi, null, $"SELECT count(*) FROM {table}")); }
         // La administración sí puede listar las organizaciones (D-43): es lo único que ve sin indicar una.
-        foreach (var table in new[] { "organizations", "devices", "reports", "enrollment_codes", "agent_credentials", "audit_log", "device_status", "incidents", "tickets", "itsm_status" })
+        foreach (var table in new[] { "organizations", "devices", "reports", "enrollment_codes", "agent_credentials", "audit_log", "device_status", "incidents", "tickets", "itsm_status", "ticket_releases" })
         {
             if (table != "organizations") { Assert.Equal(0L, await ReadAsync<long>(AsAdmin, null, $"SELECT count(*) FROM {table}")); }
             // Tampoco la propietaria de las tablas.
@@ -157,7 +157,7 @@ public sealed class IsolationTests
     [Fact]
     public async Task Todas_las_tablas_tienen_seguridad_por_filas_y_ninguna_cuenta_puede_saltarsela()
     {
-        Assert.Equal(["agent_credentials", "audit_log", "device_status", "devices", "enrollment_codes", "incidents", "itsm_status", "organizations", "reports", "tickets"], await ReadAsync<string[]>(AsOwner, null,
+        Assert.Equal(["agent_credentials", "audit_log", "device_status", "devices", "enrollment_codes", "incidents", "itsm_status", "organizations", "reports", "ticket_releases", "tickets"], await ReadAsync<string[]>(AsOwner, null,
             "SELECT array_agg(relname::text ORDER BY relname) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND relrowsecurity AND relforcerowsecurity"));
         Assert.Equal(["schema_migrations"], await ReadAsync<string[]>(AsOwner, null,
             "SELECT array_agg(relname::text) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p', 'v', 'm') AND NOT (relrowsecurity AND relforcerowsecurity)"));

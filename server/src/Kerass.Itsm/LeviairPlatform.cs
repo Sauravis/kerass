@@ -11,7 +11,7 @@ public sealed record LeviairAccount(Uri Address, string Email, string Password, 
 }
 
 // Traduce a la API de LEVIAIR: inicio de sesión con cookie y token CSRF. Escrito a partir de su código fuente;
-// solo se ha probado con el simulador (D-46). Atiende una petición cada vez.
+// probado con el simulador y con una copia de su código (D-46, D-47). Atiende una petición cada vez.
 public sealed class LeviairPlatform : ITicketPlatform, IDisposable
 {
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
@@ -74,6 +74,21 @@ public sealed class LeviairPlatform : ITicketPlatform, IDisposable
         }
         // Dice que lo ha creado, pero no cuál es: hay que buscarlo.
         catch (Exception error) when (IsUnreadable(error)) { return TicketAnswer.Fail(TicketOutcome.Uncertain, "unreadable_answer"); }
+    }
+
+    public async Task<TicketAnswer> CheckAsync(CancellationToken cancellation)
+    {
+        var found = await FindAsync("KERASS-000000000000", cancellation);
+        if (found.Outcome != TicketOutcome.Done) { return found; }
+        var (failure, body) = await SendAsync(HttpMethod.Get, "api/v1/tickets/catalog", null, cancellation);
+        if (failure is not null) { return failure; }
+        try
+        {
+            using var answer = JsonDocument.Parse(body);
+            return answer.RootElement.GetProperty("data").GetProperty("categories").EnumerateArray().Any(category => category.GetProperty("id").GetInt64() == account.CategoryId)
+                ? TicketAnswer.Done() : TicketAnswer.Fail(TicketOutcome.Rejected, "category_missing");
+        }
+        catch (Exception error) when (IsUnreadable(error)) { return TicketAnswer.Fail(TicketOutcome.Unavailable, "unreadable_answer"); }
     }
 
     public void Dispose() => client.Dispose();

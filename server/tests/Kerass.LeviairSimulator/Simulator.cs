@@ -61,6 +61,7 @@ public sealed class Simulator : IAsyncDisposable
         app.MapPost("/api/v1/auth/login", context => HandleAsync(context, "login", LoginAsync));
         app.MapGet("/api/v1/auth/me", context => HandleAsync(context, "me", MeAsync));
         app.MapGet("/api/v1/tickets", context => HandleAsync(context, "search", SearchAsync));
+        app.MapGet("/api/v1/tickets/catalog", context => HandleAsync(context, "catalog", CatalogAsync));
         app.MapPost("/api/v1/tickets", context => HandleAsync(context, "create", CreateAsync));
         if (remoteControl)
         {
@@ -69,7 +70,7 @@ public sealed class Simulator : IAsyncDisposable
         }
     }
 
-    // Peticiones recibidas, en orden: "login", "me", "search" y "create".
+    // Peticiones recibidas, en orden: "login", "me", "search", "catalog" y "create".
     public ConcurrentQueue<string> Requests { get; } = new();
     // Peticiones que LEVIAIR no admitiría y que tampoco se han pedido como fallo: delatan un defecto del adaptador.
     public ConcurrentQueue<string> Mistakes { get; } = new();
@@ -165,6 +166,9 @@ public sealed class Simulator : IAsyncDisposable
         var found = Tickets.Where(ticket => ticket.Title.Contains(search[..Math.Min(search.Length, 100)], StringComparison.OrdinalIgnoreCase)).Reverse().ToList();
         return Task.FromResult(new Answer(200, new { data = found.Take(100).Select(View), meta = new { page = 1, perPage = 100, total = found.Count } }));
     }
+
+    private Task<Answer> CatalogAsync(HttpContext context) => Task.FromResult(TokenOf(context) is null ? Error(401, "unauthenticated")
+        : new Answer(200, new { data = new { categories = new[] { new { id = 1, name = "Otra" }, new { id = Category, name = "Ficticia" } }, groups = Array.Empty<object>() } }));
 
     private async Task<Answer> CreateAsync(HttpContext context)
     {

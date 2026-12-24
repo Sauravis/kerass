@@ -26,5 +26,8 @@ public interface ITicketPlatform
     // Los tickets que llevan la referencia, del más antiguo al más reciente.
     Task<TicketAnswer> FindAsync(string reference, CancellationToken cancellation);
 
+    // Comprueba la conexión, la cuenta y la categoría sin crear nada.
+    Task<TicketAnswer> CheckAsync(CancellationToken cancellation);
+
     Task<TicketAnswer> CreateAsync(string title, string description, CancellationToken cancellation);
 }

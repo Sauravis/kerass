@@ -1,0 +1,117 @@
+# Conexión con LEVIAIR. Solo se usa junto con compose.yaml; sin este archivo, KERASS no tiene plataforma de tickets ni forma de alcanzarla:
+#   docker compose -f deploy/compose.yaml -f deploy/compose.itsm.yaml up -d
+# Aun así, el envío empieza en pausa en cada arranque, hasta que lo reanude una persona. Guía: docs/INTEGRACION-LEVIAIR.md.
+
+x-hardened: &hardened
+  restart: "no"
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  cpus: 0.5
+  pids_limit: 50
+  logging:
+    driver: json-file
+    options:
+      max-size: "5m"
+      max-file: "2"
+
+x-itsm: &itsm
+  Itsm__OrganizationId: ${KERASS_ITSM_ORGANIZATION_ID:?Ejecuta antes deploy/Set-KerassItsm.ps1}
+  Itsm__BaseAddress: https://itsm-proxy:8443
+  Itsm__Email: ${KERASS_ITSM_EMAIL:?Ejecuta antes deploy/Set-KerassItsm.ps1}
+  Itsm__Password: ${KERASS_ITSM_PASSWORD:?Ejecuta antes deploy/Set-KerassItsm.ps1}
+  Itsm__CategoryId: ${KERASS_ITSM_CATEGORY_ID:?Ejecuta antes deploy/Set-KerassItsm.ps1}
+  Itsm__MaxPerHour: ${KERASS_ITSM_MAX_PER_HOUR:-2}
+  # El único certificado en el que confían estos contenedores.
+  SSL_CERT_FILE: /itsm-certificate/itsm-proxy.pem
+  SSL_CERT_DIR: /nonexistent
+
+services:
+  api:
+    depends_on:
+      itsm-certificate:
+        condition: service_completed_successfully
+    environment:
+      <<: *itsm
+    networks:
+      - itsm
+    volumes:
+      - itsm_public:/itsm-certificate:ro
+
+  # El único contenedor que está en las dos redes. Sin puertos publicados.
+  itsm-proxy:
+    <<: *hardened
+    image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+    user: "101:101"
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    depends_on:
+      itsm-certificate:
+        condition: service_completed_successfully
+    networks:
+      - itsm
+      - enlace
+    volumes:
+      - ./itsm/nginx.conf:/etc/nginx/nginx.conf:ro
+      - itsm_key:/certificates:ro
+    tmpfs:
+      - /tmp:uid=101,gid=101,mode=0700,size=4m
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8443"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 64m
+
+  # Crea el certificado del proxy si falta o ha caducado, y termina. Sin red.
+  itsm-certificate:
+    <<: *hardened
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579   # Solo por OpenSSL: evita otra descarga.
+    user: root
+    cap_add:
+      - CHOWN      # Para entregar la clave a la cuenta de nginx.
+    entrypoint: ["sh", "/create-certificate.sh"]
+    network_mode: none
+    volumes:
+      - ./itsm/create-certificate.sh:/create-certificate.sh:ro
+      - itsm_key:/key
+      - itsm_public:/public
+    tmpfs:
+      - /tmp
+      - /var/lib/postgresql
+    mem_limit: 64m
+
+  # Comprueba conexión, cuenta y categoría sin crear nada. Solo se ejecuta cuando se pide:  ... run --rm itsm-check
+  itsm-check:
+    <<: *hardened
+    image: kerass-admin:dev
+    profiles: ["admin"]
+    command: ["itsm", "check"]
+    depends_on:
+      itsm-proxy:
+        condition: service_healthy
+    environment:
+      <<: *itsm
+    networks:
+      - itsm
+    volumes:
+      - itsm_public:/itsm-certificate:ro
+    tmpfs:
+      - /tmp
+    mem_limit: 128m
+    pids_limit: 100
+
+networks:
+  # KERASS y su proxy. LEVIAIR no está aquí.
+  itsm:
+    internal: true
+  # El proxy y el nginx de LEVIAIR, y nadie más. A este se le conecta a mano, una sola vez y con autorización.
+  enlace:
+    name: ${KERASS_ITSM_LINK_NETWORK:-kerass-leviair-enlace}
+    internal: true
+
+volumes:
+  # Contiene la clave privada del proxy.
+  itsm_key:
+  itsm_public:

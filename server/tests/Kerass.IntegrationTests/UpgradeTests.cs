@@ -13,7 +13,7 @@ public sealed class UpgradeTests
 
     [Fact]
     public async Task Cada_migracion_consta_una_sola_vez() =>
-        Assert.Equal(["0001_initial.sql", "0002_identity.sql", "0003_incidents.sql", "0004_tickets.sql"],
+        Assert.Equal(["0001_initial.sql", "0002_identity.sql", "0003_incidents.sql", "0004_tickets.sql", "0005_itsm_pause.sql"],
             await ReadAsync<string[]>(AsOwner, null, "SELECT array_agg(name ORDER BY name) FROM schema_migrations"));
 
     [Fact]
@@ -34,6 +34,12 @@ public sealed class UpgradeTests
         Assert.Equal("kerass_admin|code.issued,kerass_api|device.enrolled", await ReadAsync<string>(AsAdmin, Previous,
             "SELECT string_agg(actor || '|' || action, ',' ORDER BY id) FROM audit_log WHERE device_id = $1", Previous.DeviceId));
     }
+
+    // Una organización que ya enviaba antes de la 0005 queda en pausa.
+    [Fact]
+    public async Task La_actualizacion_pone_en_pausa_lo_que_estaba_activo() =>
+        Assert.Equal("initial true", await ReadAsync<string>(AsAdmin, new(new("00000000-0000-4000-8000-0000000000a2"), Guid.Empty),
+            "SELECT concat_ws(' ', pause_reason, (paused_at IS NOT NULL AND resumed_at IS NULL)::text) FROM itsm_status"));
 
     // Los informes anteriores no abren incidencias por su cuenta: se empieza con el siguiente que llegue.
     [Fact]

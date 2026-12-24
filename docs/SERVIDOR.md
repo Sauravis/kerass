@@ -4,7 +4,7 @@ Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3
 
 De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y sin aplicar al entorno del usuario. El 4D, el cambio en el agente, no está autorizado.
 
-Del bloque 3B, la integración con LEVIAIR, está implementado el 3B.1: [incidencias](#incidencias) y [tickets](#tickets). Se ha probado con bases desechables y un **LEVIAIR simulado**, y está aprobado. **Nunca se ha conectado al LEVIAIR real.**
+Del bloque 3B, la integración con LEVIAIR, está implementado el 3B.1: [incidencias](#incidencias) y [tickets](#tickets). Se ha probado con bases desechables y un **LEVIAIR simulado**, y está aprobado. La [conexión con el LEVIAIR real](INTEGRACION-LEVIAIR.md) está preparada y desactivada. **Nunca se ha conectado.**
 
 Las reglas están en `Kerass.Core`, una biblioteca que [valida informes](#kerasscore-el-validador) según el [contrato](CONTRATO.md).
 
@@ -183,7 +183,7 @@ Al guardar un informe nuevo, en la misma transacción:
 
 ## Tickets
 
-> Bloque 3B.1, probado con un simulador y, en 3B.2, con una [copia aislada de LEVIAIR](PRUEBA-LEVIAIR.md). **`compose.yaml` no incluye esta configuración**, así que el entorno del usuario no puede enviar nada. Conectar con el LEVIAIR real corresponde al bloque 3B.3, sin autorizar.
+> Bloque 3B.1, probado con un simulador y, en 3B.2, con una [copia aislada de LEVIAIR](PRUEBA-LEVIAIR.md). **`compose.yaml` no incluye esta configuración**, así que el entorno del usuario no puede enviar nada. La [conexión con el LEVIAIR real](INTEGRACION-LEVIAIR.md) es el bloque 3B.3: su entrega 1 está preparada y probada con la copia, sin activar.
 >
 > LEVIAIR crea estos tickets con prioridad **P3 (media)**, aunque el problema sea crítico: la cuenta de KERASS no puede elegirla. Se acepta de forma provisional.
 
@@ -209,7 +209,9 @@ Si el proceso muere a mitad, la reserva caduca a los 2 minutos y 45 segundos y s
 | LEVIAIR pide esperar (429) | Respeta su plazo, con una hora como máximo |
 | Rechaza el ticket | Lo marca como fallido, a la espera de una persona |
 | Rechaza la cuenta | Pausa todos los envíos **al primer intento**: LEVIAIR bloquea la cuenta al quinto |
-| Ya se han creado 20 tickets en una hora | Los demás esperan. Los dudosos también cuentan |
+| Se alcanza el límite por hora, 2 si no se configura | Los demás esperan. Los dudosos también cuentan |
+| La API arranca | Empieza en pausa hasta que [la reanude una persona](INTEGRACION-LEVIAIR.md#qué-impide-un-envío-no-deseado) |
+| Se reanuda tras cualquier pausa | Lo anterior queda retenido: hay que revisarlo y autorizarlo |
 
 ### Configuración
 
@@ -219,12 +221,13 @@ Si el proceso muere a mitad, la reserva caduca a los 2 minutos y 45 segundos y s
 | `Itsm__BaseAddress` | Dirección de la plataforma. Exige HTTPS, salvo dentro del mismo equipo o contenedor |
 | `Itsm__Email` y `Itsm__Password` | Cuenta técnica |
 | `Itsm__CategoryId` | Categoría de los tickets |
+| `Itsm__MaxPerHour` | Opcional: tickets por hora, de 1 a 20. Por defecto, 2 |
 
-Sin ninguna, hay incidencias pero no encargos. Con solo algunas, la API no arranca e indica cuál falta, sin mostrar valores. Al activarla, una incidencia crítica que siguiera abierta crea su encargo con el siguiente informe que la señale.
+`compose.itsm.yaml` las rellena con los datos de `deploy/.env`. Sin ninguna, hay incidencias pero no encargos. Con solo algunas, la API no arranca e indica cuál falta, sin mostrar valores. Al activarla, una incidencia crítica que siguiera abierta crea su encargo con el siguiente informe que la señale.
 
 ### El simulador
 
-`server/tests/Kerass.LeviairSimulator` imita las cuatro peticiones que usa KERASS: iniciar sesión, consultarla, buscar y crear. También provoca fallos: cortes, respuestas perdidas, lentas o ilegibles y sesiones caducadas. Está escrito leyendo el código de LEVIAIR. En 3B.2, las mismas pruebas dieron el mismo resultado [con el simulador y con la copia](PRUEBA-LEVIAIR.md). No forma parte de la imagen de la API.
+`server/tests/Kerass.LeviairSimulator` imita las cinco peticiones que usa KERASS: iniciar sesión, consultarla, buscar, leer el catálogo y crear. También provoca fallos: cortes, respuestas perdidas, lentas o ilegibles y sesiones caducadas. Está escrito leyendo el código de LEVIAIR. En 3B.2, las mismas pruebas dieron el mismo resultado [con el simulador y con la copia](PRUEBA-LEVIAIR.md). No forma parte de la imagen de la API.
 
 ## HTTPS
 
@@ -295,7 +298,8 @@ PostgreSQL 18 en un contenedor propio. Escriben en ella las rutas de alta e info
 | `incidents` | [Incidencias](#incidencias) | Una sola abierta por equipo, regla y objeto; una cerrada no se reabre |
 | `device_status` | Último informe aplicado de cada equipo | Una fila por equipo |
 | `tickets` | [Encargos](#tickets) de ticket | Uno por incidencia y referencia única |
-| `itsm_status` | Esperas y pausas de los envíos | Una fila por organización |
+| `itsm_status` | Esperas y pausas de los envíos | Una fila por organización, que nace en pausa; la API no puede reanudar |
+| `ticket_releases` | Encargos retenidos que una persona ha autorizado | Uno por encargo; la API solo lo lee |
 | `schema_migrations` | Qué migraciones se han aplicado | Solo la ve la cuenta propietaria |
 
 Una **migración** es un cambio de estructura en un archivo numerado de `deploy/db/migrations/`. El servicio `migrate` aplica las que faltan, cada una entera o nada, y termina. Una migración aplicada no se modifica: se añade otra.
@@ -365,16 +369,20 @@ docker compose -f deploy/compose.yaml run --rm --build admin device list --organ
 | `incident list --organization <id> [--limit <1-500>]` | Lista las incidencias |
 | `incident close --organization <id> --incident <id>` | Cierra una a mano y cancela su encargo si no se había intentado |
 | `ticket list --organization <id> [--limit <1-500>]` | Lista los encargos y su estado |
+| `ticket show --organization <id> --ticket <id>` | Muestra el texto que se enviaría |
+| `ticket release --organization <id> --ticket <id>` | Autoriza un encargo retenido |
 | `ticket retry --organization <id> --ticket <id>` | Vuelve a intentar uno fallido. Antes lo busca |
+| `itsm check` | Comprueba conexión, cuenta y categoría sin crear nada. [Se ejecuta con otro servicio](INTEGRACION-LEVIAIR.md#uso-diario) |
+| `itsm pause --organization <id>` | Detiene los envíos |
 | `itsm status --organization <id>` | Muestra si los envíos están activos, en espera o en pausa |
-| `itsm resume --organization <id>` | Reanuda los envíos tras una pausa |
+| `itsm resume --organization <id>` | Reanuda los envíos; lo acumulado queda retenido |
 
 | Código de salida | Significa |
 |---|---|
 | 0 | Hecho |
 | 1 | Rechazado: no existe o no se permite |
 | 2 | Orden mal escrita |
-| 3 | Base de datos no disponible, ocupada o sin migrar |
+| 3 | Base de datos no disponible, ocupada o sin migrar. En `itsm check`, LEVIAIR no disponible |
 
 - **El código de alta no se guarda en ningún sitio.** La base recibe solo su huella y Docker no conserva la salida. Sí queda en la ventana de la terminal, y en la transcripción de PowerShell si está activada: conviene cerrarla después.
 - **No se puede redirigir:** si la salida va a un archivo o a otro programa, `device enroll` se niega antes de crear el código.
@@ -446,14 +454,14 @@ flowchart LR
 | `server/src/Kerass.Api/AgentRequest.cs` | Lo común a las dos: respuesta, registro, fallos y lectura de la credencial |
 | `server/src/Kerass.Api/AgentLimits.cs` | Valores de los límites y cupo de cada equipo |
 | `server/src/Kerass.Api/AgentServices.cs` | Conexión de las rutas con el validador y la base |
-| `server/src/Kerass.Api/Tickets.cs` | [Envío de tickets](#tickets): configuración y tarea de fondo |
+| `server/src/Kerass.Api/Tickets.cs` | [Envío de tickets](#tickets): tarea de fondo |
 | `server/src/Kerass.Api/RequestBody.cs` | Lectura del cuerpo con límite de tamaño y de tiempo |
 | `server/src/Kerass.Api/ValidationGate.cs` | Cuántos informes se validan a la vez |
 | `server/src/Kerass.Api/HttpError.cs` | Todos los errores HTTP, en un solo lugar |
 | `server/src/Kerass.Api/DatabaseCheck.cs` | Comprobación de la base para `/health/ready` |
 | `server/src/Kerass.Api/appsettings.json` | Configuración: nombres admitidos y detalle de los registros |
 | `server/src/Kerass.Core/` | [Validador](#kerasscore-el-validador) de informes, reglas de las incidencias y texto de los tickets, sin HTTP ni base de datos |
-| `server/src/Kerass.Itsm/` | Comunicación con LEVIAIR, tras una interfaz que permite añadir otra plataforma |
+| `server/src/Kerass.Itsm/` | Configuración y comunicación con LEVIAIR, tras una interfaz que permite añadir otra plataforma |
 | `server/src/Kerass.Storage/` | Acceso a PostgreSQL: alta y autenticación, [guardado](#guardar-un-informe) de informes, seguimiento de incidencias, cola de tickets, operaciones administrativas y secretos |
 | `server/src/Kerass.Admin/` | [Herramienta de administración](#herramienta-de-administración): interpreta las órdenes y muestra el resultado |
 | `server/tests/Kerass.IntegrationTests/` | Pruebas de la API y de la base de datos |
@@ -462,6 +470,8 @@ flowchart LR
 | `server/Dockerfile` | Cómo se crean las imágenes |
 | `server/.dockerignore` | Qué no se copia a ellas |
 | `deploy/compose.yaml` | Cómo se ejecutan los contenedores |
+| `deploy/compose.itsm.yaml` e `itsm/` | [Conexión con LEVIAIR](INTEGRACION-LEVIAIR.md), desactivada: proxy y su certificado |
+| `deploy/Set-KerassItsm.ps1` | Guarda la cuenta de LEVIAIR en `deploy/.env` sin mostrarla |
 | `server/create-certificate.sh` | Creación del [certificado de desarrollo](#https) |
 | `deploy/Set-KerassCertificate.ps1` | [Confianza de Windows](#confianza-en-windows) en el certificado |
 | `deploy/New-KerassEnv.ps1` y `.env.example` | Contraseñas locales |

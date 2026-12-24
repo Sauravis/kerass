@@ -47,10 +47,23 @@ internal static class TestIncidents
     public static Task<string> TicketsAsync(Agent agent) => ReadAsync<string>(AsAdmin, agent.Device,
         "SELECT coalesce(string_agg(concat_ws(' ', state, attempts) || CASE WHEN uncertain THEN ' uncertain' ELSE '' END || coalesce(' ' || last_error, ''), ', ' ORDER BY created_at, id), '') FROM tickets WHERE device_id = $1", agent.Device.DeviceId);
 
-    // Un equipo con una incidencia crítica y su encargo pendiente.
+    // Toda organización empieza en pausa: hay que reanudarla antes de que lleguen los informes.
+    public static Task<bool> ResumeAsync(Agent agent) => new IncidentAdministration(AsAdmin).ResumeAsync(agent.Device.OrganizationId, Stop);
+
+    // Una persona revisa y autoriza todo lo que hay en la cola de ese equipo.
+    public static async Task ReleaseAllAsync(Agent agent)
+    {
+        foreach (var id in await ReadAsync<Guid[]>(AsAdmin, agent.Device, "SELECT array_agg(id) FROM tickets WHERE state = 'pending' AND device_id = $1", agent.Device.DeviceId))
+        {
+            Assert.True(await new IncidentAdministration(AsAdmin).ReleaseTicketAsync(agent.Device.OrganizationId, id, Stop));
+        }
+    }
+
+    // Un equipo con una incidencia crítica y su encargo pendiente, con el envío reanudado.
     public static async Task<Agent> WithTicketAsync(Guid? organization = null)
     {
         var agent = await NewAgentAsync(organization);
+        await ResumeAsync(agent);
         await SavedAsync(agent, Report(agent, 0, free: 2));
         return agent;
     }

@@ -194,7 +194,7 @@ services:
 
   api:
     <<: *dotnet
-    image: kerass-api:3b2-prueba
+    image: kerass-api:3b3-prueba
     environment:
       ASPNETCORE_HTTP_PORTS: ""
       ASPNETCORE_HTTPS_PORTS: "8443"
@@ -209,6 +209,7 @@ services:
       Itsm__Email: kerass@leviair-copia.example
       Itsm__Password: ${COPY_KERASS_PASSWORD}
       Itsm__CategoryId: "3"
+      Itsm__MaxPerHour: "20"
     networks:
       - kerass
     volumes:
@@ -219,7 +220,7 @@ services:
 
   tests:
     <<: *dotnet
-    image: kerass-leviair-tests:3b2-prueba
+    image: kerass-leviair-tests:3b3-prueba
     environment: &tests-environment
       KERASS_CONTRACTS_DIR: /contracts
       KERASS_TEST_DB_HOST: db
@@ -227,6 +228,8 @@ services:
       SSL_CERT_DIR: /nonexistent
       LEVIAIR_COPY_PASSWORD: ${COPY_KERASS_PASSWORD}
       PROXY_CONTROL_TOKEN: ${COPY_CONTROL_TOKEN}
+      # Para la herramienta de administración, que usa el recorrido.
+      ConnectionStrings__Kerass: "Host=db;Database=kerass;Username=kerass_admin;Password=prueba-administracion;Maximum Pool Size=1;Timeout=5;GSS Encryption Mode=Disable"
     networks:
       - kerass
     volumes:
@@ -239,7 +242,7 @@ services:
   # Las pruebas de siempre, con los programas de esta misma compilación.
   regression:
     <<: *common
-    image: kerass-leviair-tests:3b2-prueba
+    image: kerass-leviair-tests:3b3-prueba
     entrypoint: ["sh", "-c", "code=0; for name in UnitTests IntegrationTests; do dotnet tests/Kerass.$$name/bin/Release/net10.0/Kerass.$$name.dll || code=1; done; exit $$code"]
     environment:
       KERASS_CONTRACTS_DIR: /contracts
