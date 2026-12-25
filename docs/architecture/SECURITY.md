@@ -285,6 +285,20 @@ Revisados en la entrega 7 ([D-53](DECISIONS.md#d-53-controles-de-seguridad-antes
 
 **Cumplirlos no autoriza a recibir informes reales.** Esa decisión es aparte. La entrega 8 ya aporta la limpieza y las copias, pero no están aplicadas al entorno real ni programadas.
 
+### Ejecución desatendida
+
+Implementada en los bloques 10A y 10B ([D-55](DECISIONS.md#d-55-estado-mantenimiento-programado-y-agente-desatendido)), **sin instalar**.
+
+| Riesgo | Protección | Límite conocido |
+|---|---|---|
+| Que otra cuenta cambie lo que ejecuta la tarea | El agente va en `Program Files`, y su instalador se niega si otras cuentas pueden modificar esa carpeta. El de mantenimiento, si pueden modificar los scripts del repositorio | Se comprueba al instalar, no después. El del agente no comprueba la carpeta de origen: hay que instalarlo desde una de confianza |
+| Que una carpeta preparada por otro reciba la credencial | Los datos van en una carpeta protegida; una anterior con otros permisos se rechaza | — |
+| Demasiados permisos | `LocalService` para el agente; cuenta del usuario sin elevar para el mantenimiento | `LocalService` la comparten otros servicios de Windows |
+| Contraseñas guardadas | Ninguna de las dos tareas usa contraseña | El mantenimiento necesita la sesión iniciada |
+| Código de alta visible | Va en un archivo protegido que se borra al leerlo, nunca en la orden | Un administrador podría leerlo en ese instante |
+| Secretos en los registros | Solo admiten fechas, cifras y palabras previstas | — |
+| Migrar al arrancar | Ninguna ruta de arranque ejecuta `migrate` | `docker compose up` sí lo hace: no se debe usar |
+
 ### Conservación y copias
 
 Implementadas en la entrega 8 ([D-54](DECISIONS.md#d-54-conservación-copias-y-capacidad)) y probadas solo en bases desechables.

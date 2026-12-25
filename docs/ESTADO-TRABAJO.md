@@ -1,6 +1,6 @@
 # Estado del trabajo
 
-> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, tras completar la entrega 8, limpieza, copias y capacidad. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
+> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, tras implementar los bloques 10A y 10B, operación y ejecución automática. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
 
 ## En resumen
 
@@ -14,13 +14,34 @@
 - **Entrega 6** (fallos y límites): **completada**, con pruebas de caída de PostgreSQL y la [descripción de la API](CONTRATO.md#descripción-de-la-api). No cambió el servicio. [Resultados](#entrega-6).
 - **Entrega 7** (controles de seguridad exigidos antes de recibir informes reales): **completada**. Corrigió un defecto de la API, que **todavía no está aplicado al KERASS real**. No autoriza informes reales. [Resultados y límites](#entrega-7).
 - **Entrega 8** (limpieza, copias y capacidad): **completada en bases desechables**. `0006` **no está aplicada al KERASS real** y nada está programado. [Resultados y límites](#entrega-8).
-- **Falta para terminar la fase 3:** la entrega 10, que incluye programar el envío y el mantenimiento. Sin autorizar.
+- **Bloques 10A y 10B** (operación del servidor y agente desatendido): **implementados y probados en entornos desechables**, sin instalar ni activar nada. [Resultados y límites](#bloques-10a-y-10b).
+- **Falta para terminar la fase 3:** activar lo anterior en el KERASS real (10C) y probarlo en el laboratorio (10D). Sin autorizar.
 - **Informes reales:** sin autorizar. No se envió ninguno en las pruebas de la entrega 9.
 - **Git:** para saber qué está guardado y publicado, consultar `git status` y `git log`.
 - **KERASS real:** detenido, con la base en la migración `0005` y sin configuración de LEVIAIR en la API.
 - **LEVIAIR real:** en marcha y separado de KERASS. Se conectó para la prueba y contiene un ticket ficticio, INC-000011, que no se debe modificar ni cerrar desde KERASS.
 
 > **No conectar el nginx de LEVIAIR real a ninguna red ni reanudar el envío sin autorización.** **Tampoco usar `docker compose up` en el KERASS real:** aplicaría `0006`. Antes hacen falta una copia de seguridad comprobada y autorización (D-44).
+
+## Bloques 10A y 10B
+
+| Comprobación | Resultado |
+|---|---|
+| Agente, PowerShell 5.1 | 263 correctas de 263; 35 son nuevas |
+| Alta y envío contra una API desechable | 30, 45 y 17 correctas, sin fallos |
+| Operación del servidor | 56 de 56 |
+| Mantenimiento | 41 de 41; 8 son nuevas |
+| Servidor, sin cambios en su código | 793 de 793 |
+| Defectos introducidos a propósito | 24 detectados de 24; dos, tras reforzar las pruebas |
+| PowerShell 7 | Comprobaciones parciales en la 7.6.11 para Linux. **La 7.6.6 en Windows está pendiente** |
+
+**Qué queda preparado:** `Get-KerassStatus.ps1`, `Switch-KerassService.ps1`, `Invoke-KerassMaintenance.ps1 -IfDue`, `Install-KerassMaintenanceTask.ps1`, `Invoke-KerassRound.ps1` e `Install-KerassAgent.ps1`. Los dos instaladores solo validan si no se pide otra cosa.
+
+**Qué lo impide hoy:** la carpeta del repositorio la pueden modificar otras cuentas del equipo; el certificado solo es de confianza para el usuario, no para `LocalService`; falta `0006` para poder limpiar; y los informes reales no están autorizados.
+
+**Qué no se ha tocado:** ni el KERASS real, ni LEVIAIR, ni las tareas, permisos o certificados de Windows.
+
+Guías: [operación](SERVIDOR.md#operación) y [ejecución automática](AGENTE-POWERSHELL.md#ejecución-automática).
 
 ## Entrega 8
 
@@ -32,7 +53,7 @@
 | 50 equipos y 7 días, 100.800 informes | 186 MB. Limpiar un día, 2,6 s; copiar, restaurar y comparar, 28,8 s |
 | Disco lleno | 503 mientras dura; al liberar espacio, 50 informes de 50, sin duplicados |
 
-**Qué se ejecuta a mano:** `Invoke-KerassMaintenance.ps1`, con `-Clean` si además se quiere limpiar. **Qué queda para la entrega 10:** crear la tarea de Windows, decidir su cuenta y avisar de los fallos.
+**Qué se ejecuta a mano:** `Invoke-KerassMaintenance.ps1`, con `-Clean` si además se quiere limpiar. La tarea y los avisos se prepararon después, en el [bloque 10A](#bloques-10a-y-10b).
 
 **Para aplicarla al KERASS real**, con autorización: copia comprobada, volver a crear las imágenes y aplicar `0006`.
 
@@ -276,7 +297,7 @@ La API real, `kerass-api-1`, usa la imagen de la entrega 1 de 3B.3. Se recreó e
 
 | Contenedor | Estado | Después de reiniciar el equipo |
 |---|---|---|
-| `kerass-db-1` y `kerass-api-1` | Detenidos. Se arrancan con `docker start` | No arrancan solos |
+| `kerass-db-1` y `kerass-api-1` | Detenidos. Se arrancan con `Switch-KerassService.ps1 -Action Start` | No arrancan solos: se crearon antes de cambiar la política de reinicio |
 | `kerass-itsm-proxy-1` | Detenido y desconectado de LEVIAIR | No arranca solo |
 | `kerass-migrate-1`, `kerass-certificate-1` y `kerass-itsm-certificate-1` | Terminados | No arrancan solos |
 | Los de las copias, `kerass-leviair-copia*` y `kerass-itsm-prueba*` | Detenidos | No arrancan solos |
@@ -368,7 +389,7 @@ Tarda unos 5 minutos: la reserva de un envío interrumpido caduca a los 2 minuto
 2. Revisión del usuario: hecha. Los [resultados](SERVIDOR.md#incidencias-y-tickets-bloque-3b1) están anotados.
 3. Hecho después: publicación de los commits y limpieza de los recursos de 3B.1. También la aplicación de `0003` y `0004` a la base real, en la entrega 2 de 3B.3.
 
-**Sin autorizar:** el envío de informes reales, la entrega 10, volver a conectar con el LEVIAIR real, y hacer commits, push, etiquetas o releases.
+**Sin autorizar:** el envío de informes reales, los bloques 10C y 10D, volver a conectar con el LEVIAIR real, y hacer commits, push, etiquetas o releases.
 
 ## Anexo: scripts del recorrido por HTTPS
 

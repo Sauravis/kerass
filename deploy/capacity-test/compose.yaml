@@ -11,6 +11,7 @@ x-api: &api
     certificate:
       condition: service_completed_successfully
   ports: !override []
+  restart: "no"
   networks: !override
     - data
 
@@ -46,6 +47,7 @@ services:
       file: ../compose.yaml
       service: db
     pull_policy: never
+    restart: "no"
     environment: &passwords
       POSTGRES_PASSWORD: prueba-superusuario
       KERASS_DB_OWNER_PASSWORD: prueba-propietaria

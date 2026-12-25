@@ -229,6 +229,30 @@ function Remove-OldBackup {
     $old.Count
 }
 
+# La última copia propia cuya huella coincide. Solo se publican copias ya restauradas y comparadas. No necesita Docker ni crea nada.
+function Get-LatestBackup {
+    param([string]$Directory)
+    if (-not [IO.Directory]::Exists($Directory)) { return }
+    foreach ($backup in @(Get-ManagedBackup $Directory | Sort-Object Name -Descending)) {
+        $time = [DateTime]::MinValue
+        $good = [DateTime]::TryParseExact($backup.Name.Substring(12), 'yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal', [ref]$time)
+        if ($good -and (Get-Sha256 $backup.Dump) -ceq $backup.Manifest.sha256) { return [pscustomobject]@{ Name = $backup.Name; Time = $time } }
+    }
+}
+
+# ¿Hace ya bastante? Una fecha futura no vale: el reloj ha cambiado y no se puede saber.
+function Test-Due {
+    param($Time, [double]$Hours, [DateTime]$Now = [DateTime]::UtcNow)
+    $null -eq $Time -or $Time -gt $Now -or ($Now - $Time).TotalHours -ge $Hours
+}
+# La hora de la última limpieza correcta. Un archivo aparte: el registro se renueva al crecer.
+function Get-CleanTime {
+    param([string]$Directory)
+    $path = Join-Path $Directory 'ultima-limpieza.txt'; $time = [DateTime]::MinValue
+    if ([IO.File]::Exists($path) -and [DateTime]::TryParseExact([IO.File]::ReadAllText($path).Trim(), "yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal', [ref]$time)) { $time }
+}
+function Set-CleanTime { param([string]$Directory) [IO.File]::WriteAllText((Join-Path $Directory 'ultima-limpieza.txt'), [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")) }
+
 # --- Restauración de prueba ---
 
 # Todo lo que crea lleva esta etiqueta, propia de cada carpeta de copias: así solo se retira lo suyo.
@@ -277,4 +301,4 @@ function Confirm-Backup {
     finally { Remove-Restore $label }
 }
 
-Export-ModuleMember -Function Stop-Step, Get-StepCode, Write-KerassLog, Invoke-Docker, Get-DefaultDirectory, Initialize-Directory, Lock-Directory, Get-FreeBytes, Confirm-Space, New-Backup, Publish-Backup, Repair-Directory, Remove-OldBackup, Get-ManagedBackup, Read-Manifest, Confirm-Backup
+Export-ModuleMember -Function Stop-Step, Get-StepCode, Write-KerassLog, Invoke-Docker, Get-DefaultDirectory, Initialize-Directory, Lock-Directory, Get-FreeBytes, Confirm-Space, New-Backup, Publish-Backup, Repair-Directory, Remove-OldBackup, Get-ManagedBackup, Read-Manifest, Confirm-Backup, Get-LatestBackup, Test-Due, Get-CleanTime, Set-CleanTime

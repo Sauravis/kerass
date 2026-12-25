@@ -16,7 +16,7 @@ fi
 # "-p" manda sobre el nombre escrito en compose.yaml. Sin él, esto tocaría el KERASS real: se comprueba antes de hacer nada.
 usual() { docker compose -p $test_project --env-file "$folder/.env" -f deploy/compose.yaml -f "$folder/usual.yaml" "$@"; }
 full() { docker compose -p $test_project --env-file "$folder/.env" -f deploy/compose.yaml -f deploy/compose.itsm.yaml -f $here/compose.itsm-test.yaml "$@"; }
-printf 'services:\n  api: {image: "kerass-api:3b3-prueba", build: !reset null, pull_policy: never, ports: !reset []}\n  certificate: {build: !reset null, pull_policy: never}\n  admin: {image: "kerass-admin:3b3-prueba", build: !reset null, pull_policy: never}\n' > "$folder/usual.yaml"
+printf 'services:\n  api: {image: "kerass-api:3b3-prueba", build: !reset null, pull_policy: never, ports: !reset [], restart: "no"}\n  db: {restart: "no"}\n  certificate: {build: !reset null, pull_policy: never}\n  admin: {image: "kerass-admin:3b3-prueba", build: !reset null, pull_policy: never}\n' > "$folder/usual.yaml"
 for kind in usual full; do
   $kind config --format json | LINK=$link node -e '
     const c = JSON.parse(require("fs").readFileSync(0)), ours = name => name.startsWith("kerass-itsm-prueba");

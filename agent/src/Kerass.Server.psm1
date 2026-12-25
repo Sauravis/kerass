@@ -151,6 +151,37 @@ function Test-KerassCredentialStorage {
     finally { try { [System.IO.File]::Delete($path) } catch { Write-Verbose 'No se ha podido retirar el archivo de ensayo.' } }
 }
 
+function Read-KerassCodeFile {
+    # Lee el código de alta y borra el archivo. Los errores no dicen la ruta ni lo que contenía.
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    $file = New-Object System.IO.FileInfo($Path)
+    if (-not $file.Exists) { throw 'No se encuentra el archivo con el código de alta.' }
+    # Un enlace podría hacer que se leyera y borrara otro archivo.
+    if (($file.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or $file.Length -gt 256) { throw 'El archivo no contiene un código de alta. No se ha borrado.' }
+
+    $secret = New-Object System.Security.SecureString
+    $bytes = $null; $open = $true
+    try {
+        # Todos, usuarios autenticados, usuarios e interactivos: el código pudo verlo cualquiera.
+        $access = if ($PSVersionTable.PSEdition -eq 'Core') { [System.IO.FileSystemAclExtensions]::GetAccessControl($file) } else { $file.GetAccessControl() }
+        $open = @($access.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) |
+                Where-Object { $_.AccessControlType -eq 'Allow' -and 'S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-4' -ccontains $_.IdentityReference.Value }).Count -gt 0
+        $bytes = [System.IO.File]::ReadAllBytes($Path)
+        foreach ($byte in $bytes) { if ($byte -gt 32 -and $byte -lt 127) { $secret.AppendChar([char]$byte) } }
+    }
+    catch { throw 'No se puede leer el archivo con el código de alta.' }
+    finally {
+        if ($bytes) { [array]::Clear($bytes, 0, $bytes.Length) }
+        try { $file.Delete() } catch { $open = $null }
+    }
+    if ($null -eq $open) { throw 'No se ha podido borrar el archivo con el código. No se ha enviado nada: bórralo y pide otro código.' }
+    if ($open) { throw 'Otros usuarios podían leer el archivo con el código. Se ha borrado sin usarlo: pide otro.' }
+    $secret.MakeReadOnly()
+    return $secret
+}
+
 function Read-KerassResponse {
     # Lee la respuesta con un máximo de tamaño y de tiempo. $null si no llega entera o es demasiado grande.
     param([Parameter(Mandatory = $true)]$Response, [Parameter(Mandatory = $true)]$Watch, [Parameter(Mandatory = $true)][int]$TimeoutMs, [Parameter(Mandatory = $true)][int]$MaxBytes)
@@ -347,4 +378,4 @@ function Get-KerassReplyText {
     $script:ReplyText[$Code]
 }
 
-Export-ModuleMember -Function Test-KerassCredential, Save-KerassCredential, Import-KerassCredential, Test-KerassCredentialStorage, Request-KerassEnrollment, Send-KerassReportContent, Get-KerassReplyText
+Export-ModuleMember -Function Read-KerassCodeFile, Test-KerassCredential, Save-KerassCredential, Import-KerassCredential, Test-KerassCredentialStorage, Request-KerassEnrollment, Send-KerassReportContent, Get-KerassReplyText

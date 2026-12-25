@@ -94,7 +94,10 @@ function Get-Problem {
             if (Get-Value $service $field) { "${name}: usa '$field'." }
         }
         if ((Get-Value $service 'user') -match '^(root|0)(:|$)' -and $name -cne 'itsm-certificate') { "${name}: se ejecuta como administrador." }
-        if (@($null, 'no') -cnotcontains (Get-Value $service 'restart')) { "${name}: arranca solo." }
+        # Solo la base y la API vuelven tras una avería. "migrate" nunca: aplicaría migraciones sin que nadie lo pida.
+        $restart = Get-Value $service 'restart'
+        if ('api', 'db' -ccontains $name) { if ($restart -cne 'unless-stopped') { "${name}: no vuelve tras una avería, o vuelve aunque se detenga a mano." } }
+        elseif (@($null, 'no') -cnotcontains $restart) { "${name}: arranca solo." }
         if (-not (Get-Value $service 'mem_limit')) { "${name}: sin límite de memoria." }
         # El contenedor de las pruebas compila y ejecuta en su propia copia: es desechable y no tiene estos tres límites.
         if ($name -cne 'tests') {
@@ -140,7 +143,9 @@ $defects = @(
     @('API como administrador', "    image: kerass-api:dev", "    image: kerass-api:dev`n    user: root", 'api: se ejecuta como administrador'),
     @('API con permisos de Linux', "    cap_drop:`n      - ALL                #", "    cap_add:`n      - NET_ADMIN          #", 'api: conserva permisos'),
     @('API modificable', 'read_only: true        #', 'read_only: false       #', 'api: puede modificar su propio'),
-    @('API que arranca sola', 'restart: "no"          #', 'restart: always        #', 'api: arranca solo'),
+    @('API que vuelve aunque se detenga', "tickets en pausa.`n    restart: unless-stopped", "tickets en pausa.`n    restart: always", 'api: no vuelve tras una avería'),
+    @('PostgreSQL que no vuelve', "    <<: *database`n    restart: unless-stopped", "    <<: *database", 'db: no vuelve tras una avería'),
+    @('migraciones que arrancan solas', "  migrate:`n    <<: *postgres", "  migrate:`n    <<: *postgres`n    restart: unless-stopped", 'migrate: arranca solo'),
     @('PostgreSQL sin protección de permisos', "    - no-new-privileges:true`n  mem_limit", "    - no-new-privileges:false`n  mem_limit", 'db: puede obtener más permisos'),
     @('PostgreSQL sin límite de memoria', "  mem_limit: 256m`n  cpus: 1.0`n  pids_limit: 100`n  logging", "  cpus: 1.0`n  pids_limit: 100`n  logging", 'db: sin límite de memoria'),
     @('acceso a Docker', '      - certificates:/certificates:ro', "      - certificates:/certificates:ro`n      - /var/run/docker.sock:/var/run/docker.sock", 'api: accede a una carpeta no prevista'),

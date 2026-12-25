@@ -641,6 +641,26 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Situación:** implementada y [probada en bases desechables](../SERVIDOR.md#limpieza-copias-y-capacidad-entrega-8). **No está aplicada al entorno del usuario:** hacen falta autorización, una copia comprobada, aplicar `0006` y volver a crear la imagen de la herramienta. Con ella, la entrega 8 está **completada**, sin autorizar informes reales.
 
+### D-55. Estado, mantenimiento programado y agente desatendido
+
+*Aprobada el 25 de diciembre de 2026, para los bloques 10A y 10B. Completa D-46, D-49, D-50 y D-54, y aplica D-05 a la tarea programada.*
+
+1. **Dos cuentas distintas.** El mantenimiento usa la del usuario, sin elevar y sin contraseña, porque Docker Desktop depende de su sesión. El agente usa `LocalService`, sin acceso a Docker.
+2. **Los instaladores validan por defecto.** Cambiar algo exige pedirlo con `-Action` y confirmarlo.
+3. **El mantenimiento se ejecuta cada hora y solo hace lo que toca,** cada 20 horas. Así un fallo se reintenta sin más piezas. Limpiar sin copiar solo vale con una copia propia, comprobada, intacta y reciente.
+4. **Solo la base y la API se reinician solas,** con `unless-stopped`. `migrate`, nunca: ningún arranque aplica migraciones.
+5. **El estado distingue detenido, no disponible y correcto.** Una avería pesa más que una parada, y una parada con normalidad no genera avisos.
+6. **El aviso es una notificación local de Windows,** sin servicios externos. Si no se puede mostrar, se anota y se reintenta.
+7. **El agente reúne diagnóstico, cola y envío en una ronda,** con procesos separados que se pueden cortar. El diagnóstico sigue sin usar la red.
+8. **Limpieza del agente:** 7 días para `reports` y 30 para `rejected`. Nunca lo pendiente, lo más reciente ni lo que no se pueda fechar.
+9. **El alta desatendida recibe el código en un archivo protegido** que se borra al leerlo, nunca en la orden.
+
+**Alternativas descartadas:** guardar la contraseña de una cuenta para funcionar sin sesión; ejecutar el agente como `LocalSystem`; avisar por correo, que exigiría otra credencial; y usar `docker compose up` para arrancar, porque migraría.
+
+**Límites:** el mantenimiento necesita la sesión iniciada y Docker abierto. `LocalService` la comparten otros servicios de Windows, que podrían leer la credencial del agente. Las dos tareas, la notificación y la instalación no se han probado de verdad.
+
+**Situación:** implementada y probada en entornos desechables ([servidor](../SERVIDOR.md#operación-bloque-10a) y [agente](../AGENTE-POWERSHELL.md#pruebas-de-la-ejecución-automática-bloque-10b)). **Nada está instalado ni activado.** Falta autorizar la activación (10C) y la prueba en el laboratorio (10D). No autoriza informes reales.
+
 ## 2. Requisitos técnicos aprobados
 
 El **qué** está aprobado; el **cómo** es una recomendación que puede ajustarse.
@@ -665,7 +685,7 @@ El **qué** está aprobado; el **cómo** es una recomendación que puede ajustar
 
 #### D-05. Agente sin privilegios de administrador
 
-- **Recomendación:** `LocalService` para la tarea programada y cuenta virtual para el servicio.
+- **Recomendación:** `LocalService` para la tarea programada, aprobada en D-55, y cuenta virtual para el servicio.
 - **Alternativa:** ejecutar todo como `LocalSystem`; cualquier fallo daría control total del equipo.
 - **Consecuencia:** hay datos inaccesibles, todos fuera de la primera versión.
 
@@ -760,7 +780,7 @@ Resueltas. Se conserva el resumen como historial:
 
 ### Panel y alcance del servicio central
 
-El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-54; el resto se decidirá antes de la entrega correspondiente.
+El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-55; el resto se decidirá antes de la entrega correspondiente.
 
 ### Para fases posteriores
 
@@ -771,12 +791,12 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 | Probar el alta y el envío desde PowerShell 7 contra la API y el servicio KERASS reales (D-49 y D-50) | Usarlos con esa versión; requiere autorización expresa |
 | Decidir cuándo se admiten informes reales | Sin fecha; requiere autorización expresa. Las entregas 7 y 8 están completadas (D-53 y D-54); conviene aplicar antes la limpieza y las copias al entorno real |
 | Aplicar `0006` y el mantenimiento al entorno del usuario (D-54) | Sin fecha; requiere autorización expresa y una copia comprobada |
-| Programar el mantenimiento: cuenta, frecuencia y avisos (D-54) | Entrega 10 de la fase 3 |
+| Activar el mantenimiento programado y el reinicio de los contenedores en el entorno del usuario (D-55) | Bloque 10C; requiere autorización expresa |
+| Instalar el agente programado y probarlo con `LocalService` (D-55) | Bloque 10D; requiere autorización expresa |
 | Cifrar las copias y guardar una fuera del equipo (D-54) | Uso real |
 | Volver a conectar con LEVIAIR y reanudar el envío de tickets (D-48) | Sin fecha; requiere autorización expresa |
-| Decidir la cuenta de Windows del agente programado; determina quién puede leer la credencial (D-05, D-43) | Entrega 10 de la fase 3 |
 | Autorizar las [mejoras pendientes del contrato](../CONTRATO.md#mejoras-pendientes); una exige modificar el agente | Sin fecha |
-| Certificado con el nombre del servidor para el laboratorio y, si hiciera falta, un proxy como Caddy | Entrega 10 de la fase 3 |
+| Certificado con el nombre del servidor y en el que confíe todo el equipo, no solo el usuario, para el laboratorio y, si hiciera falta, un proxy como Caddy | Entrega 10 de la fase 3 |
 | Revisar el resto del diseño del servicio central ([decisiones P-17 y P-18](PHASE-3.md#14-decisiones)) | La entrega que se indica en cada una |
 | Asignar fase al panel | Sin fecha |
 | Decidir si los tickets críticos deben tener una prioridad mayor que P3; probablemente exija otro rol o un cambio en LEVIAIR. Para 3B.3 se mantiene P3 (D-48) | Sin fecha |

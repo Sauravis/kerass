@@ -14,6 +14,9 @@
     Sustituye el alta que ya exista. El servidor anula la credencial anterior.
 .PARAMETER Code
     Código de alta. Si no se indica, se pide sin mostrarlo en pantalla, que es lo recomendado.
+.PARAMETER CodePath
+    Archivo con el código, para una cuenta que no tiene pantalla, como LocalService. Se borra al leerlo, antes de
+    enviar nada. No admite uno que puedan leer todos los usuarios del equipo.
 .EXAMPLE
     .\agent\Register-KerassAgent.ps1
 #>
@@ -22,7 +25,8 @@ param(
     [string]$Server = 'https://127.0.0.1:5443',
     [string]$DataDirectory,
     [switch]$Replace,
-    [securestring]$Code
+    [securestring]$Code,
+    [string]$CodePath
 )
 
 Set-StrictMode -Version 2.0
@@ -32,6 +36,12 @@ if (-not $DataDirectory) { $DataDirectory = Join-Path ([Environment]::GetFolderP
 
 try {
     foreach ($name in 'Report', 'Queue', 'Server') { Import-Module (Join-Path $PSScriptRoot "src\Kerass.$name.psm1") -Force }
+
+    # Lo primero, para que el código no se quede en el disco aunque falle lo demás.
+    if ($CodePath) {
+        if ($Code) { throw 'Indica el código de una sola forma: -Code o -CodePath.' }
+        $Code = Read-KerassCodeFile -Path $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CodePath)
+    }
 
     $DataDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DataDirectory)
     [void][System.IO.Directory]::CreateDirectory($DataDirectory)

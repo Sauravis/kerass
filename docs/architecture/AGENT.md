@@ -1,12 +1,12 @@
 # Agente de Windows
 
-> **Estado: fase 1 implementada en su primera versión; el resto es diseño.** Funciona el agente PowerShell local, probado solo en Windows 10, con PowerShell 5.1 y 7.6.6; la validación en Windows 11 está aplazada (D-32). También está implementada el alta en el servicio central con credencial protegida (bloque 4D, D-49), validada en PowerShell 5.1 y, contra una API imitada, en la 7.6.6; y la cola con envío manual (entrega 9, D-50), validados con informes ficticios en PowerShell 5.1, también contra el KERASS real, y, contra una API imitada, en la 7.6.6. La tarea programada, el servicio .NET y el ejecutor **no existen**. El comportamiento real está en la [guía del agente](../AGENTE-POWERSHELL.md). Están **aprobados** las dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04), los sistemas operativos (D-17), el alcance inicial (D-18), la privacidad (D-19), las decisiones posteriores (D-24 a D-28 y D-30 a D-33) y los requisitos R-1 a R-7. El resto son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md).
+> **Estado: fase 1 implementada en su primera versión; el resto es diseño.** Funciona el agente PowerShell local, probado solo en Windows 10, con PowerShell 5.1 y 7.6.6; la validación en Windows 11 está aplazada (D-32). También está implementada el alta en el servicio central con credencial protegida (bloque 4D, D-49), validada en PowerShell 5.1 y, contra una API imitada, en la 7.6.6; y la cola con envío manual (entrega 9, D-50), validados con informes ficticios en PowerShell 5.1, también contra el KERASS real, y, contra una API imitada, en la 7.6.6. La ronda automática y el instalador de su tarea están implementados y probados en PowerShell 5.1 (bloque 10B, D-55), **sin instalar**. El servicio .NET y el ejecutor **no existen**. El comportamiento real está en la [guía del agente](../AGENTE-POWERSHELL.md). Están **aprobados** las dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04), los sistemas operativos (D-17), el alcance inicial (D-18), la privacidad (D-19), las decisiones posteriores (D-24 a D-28 y D-30 a D-33) y los requisitos R-1 a R-7. El resto son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md).
 
 ## 1. Responsabilidades
 
 **Hace hoy:** leer el estado del equipo, aplicar reglas simples y guardar un informe local. Aparte, [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio central, guardar informes en una cola temporal y [enviarlos](../AGENTE-POWERSHELL.md#envío-de-informes), solo cuando una persona lo pide.
 
-**Hará más adelante:** hacerlo de forma programada (entrega 10).
+**Hará más adelante:** hacerlo de forma programada. La [ronda y su instalador](../AGENTE-POWERSHELL.md#ejecución-automática) están preparados, pero no instalados (bloque 10B).
 
 **No hace:** abrir puertos, recibir scripts, ejecutar comandos enviados por el servidor, modificar el equipo, leer documentos ni capturar pantalla o teclado.
 
@@ -155,7 +155,7 @@ Dos aclaraciones:
 
 Principio general: **ante un fallo, el agente envía menos información o espera; nunca reduce la seguridad**. Por ejemplo, si el certificado del servidor no es válido, no envía nada.
 
-Está implementado lo que afecta al funcionamiento local: tiempo límite por comprobación, códigos de error, escritura segura, bloqueo de ejecuciones simultáneas y protección de la identidad. También, el alta y la credencial protegida (bloque 4D), y la cola, el envío y las esperas tras un fallo (entrega 9, [D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). **Lo relativo a repetir el envío de forma programada, configuración remota, límite global de la ronda de diagnóstico y registro local es diseño futuro:** hoy los avisos solo salen en pantalla. El [comportamiento exacto](../AGENTE-POWERSHELL.md#qué-ocurre-con-cada-respuesta) está en la guía.
+Está implementado lo que afecta al funcionamiento local: tiempo límite por comprobación, códigos de error, escritura segura, bloqueo de ejecuciones simultáneas y protección de la identidad. También, el alta y la credencial protegida (bloque 4D), y la cola, el envío y las esperas tras un fallo (entrega 9, [D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). La ronda automática añade el límite global de tiempo, la limpieza de informes antiguos y un registro local (bloque 10B, [D-55](DECISIONS.md#d-55-estado-mantenimiento-programado-y-agente-desatendido)). **La configuración remota es diseño futuro.** El [comportamiento exacto](../AGENTE-POWERSHELL.md#qué-ocurre-con-cada-respuesta) está en la guía.
 
 ### Respuesta ante cada problema
 
@@ -200,7 +200,7 @@ Un reintento progresivo espera cada vez más. Así no se satura un servidor que 
 | Identidad o credencial perdida o dañada | El agente **no crea otra por su cuenta**: deja de enviar y pide una nueva alta |
 | Disco lleno | No amplía la cola, intenta enviar lo pendiente y lo registra |
 
-El registro local tendría tamaño limitado y códigos de error, sin credenciales ni datos excluidos por privacidad. El agente informa también de su propia salud: duración de la ronda, informes en cola y descartados.
+El registro local de la ronda tiene tamaño limitado y códigos de error, sin credenciales ni datos excluidos por privacidad. El agente informa también de su propia salud: duración de la ronda, informes en cola y descartados.
 
 En PowerShell, cortar una operación bloqueada no siempre es sencillo. El agente la abandona y fuerza el cierre del proceso si se inició con `-File`. Las pruebas automáticas lo comprueban en PowerShell 5.1 y 7.6.6, con un bloqueo simulado.
 

@@ -1,0 +1,51 @@
+# Entorno desechable para probar el estado, el arranque y la parada. Lo arranca y lo retira Test-KerassOperations.ps1.
+# La base, con su propio volumen, para que sobreviva a una parada. No conoce la base real ni LEVIAIR.
+# Lo único que comparte es el certificado de desarrollo, en solo lectura: es el que Windows ya reconoce.
+# "db" y "api" heredan de ../compose.yaml su forma de volver tras una avería: es parte de lo que se prueba.
+name: kerass-operacion-prueba
+
+services:
+  api:
+    extends:
+      file: ../compose.yaml
+      service: api
+    image: kerass-api:mantenimiento-prueba
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      ConnectionStrings__Kerass: "Host=db;Database=kerass;Username=kerass_api;Password=prueba-api;Maximum Pool Size=10;Timeout=2;Command Timeout=5;GSS Encryption Mode=Disable"
+    ports: !override
+      - "127.0.0.1:5480:8443"
+      - "127.0.0.2:5480:8443"   # Sigue siendo este equipo, pero el certificado no cubre esa dirección.
+
+  db:
+    extends:
+      file: ../compose.yaml
+      service: db
+    pull_policy: never
+    environment:
+      POSTGRES_PASSWORD: prueba-superusuario
+      KERASS_DB_OWNER_PASSWORD: prueba-propietaria
+      KERASS_DB_API_PASSWORD: prueba-api
+      KERASS_DB_ADMIN_PASSWORD: prueba-administracion
+
+  # Se queda en la 0005, como la base real: así se comprueba que nada aplica la siguiente.
+  migrate:
+    extends:
+      file: ../compose.yaml
+      service: migrate
+    pull_policy: never
+    command: ["0005_itsm_pause.sql"]
+    environment:
+      PGPASSWORD: prueba-propietaria
+
+networks:
+  data:
+    internal: true
+
+volumes:
+  database:
+  certificates:
+    external: true
+    name: kerass_certificates

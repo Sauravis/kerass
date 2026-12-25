@@ -175,6 +175,23 @@ INSERT INTO audit_log (organization_id, occurred_at, actor, action, device_id) S
     Confirm-Case 'quedan los que no han vencido' ((Invoke-Sql "SELECT count(*), count(body) FROM reports") -ceq '6|4')
     $newest = $left[-1].FullName
     Confirm-Case 'la copia anterior a la limpieza tiene lo borrado' (([IO.File]::ReadAllText([IO.Path]::ChangeExtension($newest, '.json'))) -match 'public\.reports\|8\|')
+
+    Write-Host 'Solo cuando toca'
+    $clean = Join-Path $auto 'ultima-limpieza.txt'
+    $count = @(Get-Copies).Count; $last = Get-LastLog
+    Confirm-Case 'recién hechas, no copia ni limpia, ni escribe en el registro' ((Invoke-Maintenance @('-IfDue', '-Clean')) -eq 0 -and $script:Said -match 'no toca' -and @(Get-Copies).Count -eq $count -and (Get-LastLog) -ceq $last)
+    [IO.File]::Delete($clean)
+    Confirm-Case 'si solo falta limpiar, limpia sin otra copia' ((Invoke-Maintenance @('-IfDue', '-Clean')) -eq 0 -and @(Get-Copies).Count -eq $count -and (Get-LastLog) -match ' limpieza correcta ' -and (Test-Path $clean))
+    [IO.File]::WriteAllText($clean, '2021-01-01T00:00:00Z')
+    Confirm-Case 'sin -Clean no limpia, aunque toque' ((Invoke-Maintenance @('-IfDue')) -eq 0 -and $script:Said -match 'no toca')
+    [void](Invoke-Sql 'ALTER FUNCTION report_kept() RENAME TO report_kept_otra')
+    Confirm-Case 'limpieza bloqueada: falla y sigue pendiente' ((Invoke-Maintenance @('-IfDue', '-Clean')) -eq 1 -and (Get-LastLog) -match ' limpieza fallida ' -and [IO.File]::ReadAllText($clean) -match '^2021' -and @(Get-Copies).Count -eq $count)
+    [void](Invoke-Sql 'ALTER FUNCTION report_kept_otra() RENAME TO report_kept')
+    Confirm-Case 'la ejecución siguiente la reintenta y termina' ((Invoke-Maintenance @('-IfDue', '-Clean')) -eq 0 -and (Get-LastLog) -match ' limpieza correcta ' -and [IO.File]::ReadAllText($clean) -notmatch '^2021')
+    # Las copias de hoy dejan de valer: no sirven para saltarse la siguiente. Las demás propias son de 2021.
+    foreach ($path in $good, $newest) { $spoiled = [IO.File]::ReadAllBytes($path); $spoiled[100] = $spoiled[100] -bxor 255; [IO.File]::WriteAllBytes($path, $spoiled) }
+    Confirm-Case 'con las copias recientes alteradas, hace otra' ((Invoke-Maintenance @('-IfDue', '-Clean')) -eq 0 -and (Get-LastLog) -match ' copia correcta ' -and (Get-Copies)[-1].FullName -cne $newest)
+    $newest = (Get-Copies)[-1].FullName
     # Como una base a la que aún no se le ha aplicado 0006.
     [void](Invoke-Sql 'ALTER FUNCTION report_kept() RENAME TO report_kept_otra')
     Confirm-Case 'si la limpieza falla, se dice y la copia queda hecha' ((Invoke-Maintenance @('-Clean')) -eq 1 -and (Get-LastLog) -match ' limpieza fallida motivo=limpieza' -and (Get-Copies)[-1].FullName -cne $newest)
@@ -183,6 +200,10 @@ INSERT INTO audit_log (organization_id, occurred_at, actor, action, device_id) S
     [void](Invoke-Docker ($compose + @('stop', 'db')))
     $count = @(Get-Copies).Count
     Confirm-Case 'falla sin copiar' ((Invoke-Maintenance @('-Clean')) -eq 1 -and (Get-LastLog) -match ' copia fallida motivo=base_parada' -and @(Get-Copies).Count -eq $count)
+    Confirm-Case 'si no toca, no necesita la base' ((Invoke-Maintenance @('-IfDue')) -eq 0 -and $script:Said -match 'no toca')
+    $env:DOCKER_HOST = 'tcp://127.0.0.1:1'
+    try { $result = Invoke-Maintenance @('-Clean') } finally { $env:DOCKER_HOST = $null }
+    Confirm-Case 'sin Docker, lo distingue' ($result -eq 1 -and (Get-LastLog) -match ' copia fallida motivo=sin_docker')
     Confirm-Case 'no la arranca' ((Invoke-Docker @('inspect', '-f', '{{.State.Status}}', "$project-db-1")) -ceq 'exited')
     Confirm-Case 'una copia se comprueba sin KERASS en marcha' ((Test-Copy (Get-Copies)[-1].FullName) -eq 0)
 

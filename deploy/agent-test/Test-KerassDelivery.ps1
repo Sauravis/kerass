@@ -106,13 +106,18 @@ function Invoke-Script {
 }
 function Send-Queue { param([string]$Folder, [switch]$Now) Invoke-Script "& '$agentRoot\Send-KerassReport.ps1' -DataDirectory '$Folder' -Verbose $(if ($Now) { '-Now' })" }
 function Register-Device {
-    param([string]$Folder, [string]$Device, [string]$Options = '')
+    # Con -FromFile, el código va en un archivo, como lo haría el instalador del agente.
+    param([string]$Folder, [string]$Device, [string]$Options = '', [switch]$FromFile)
     $code = [regex]::Match((Invoke-Admin @('device', 'enroll', '--organization', $organization, '--device', $Device)), 'kerass_enroll_[A-Za-z0-9_-]{43}').Value
     if (-not $code) { throw 'No se ha obtenido el código de alta.' }
     $script:Secrets += $code
-    $env:KERASS_PRUEBA_CODIGO = $code
-    try { $run = Invoke-Script "`$c = ConvertTo-SecureString `$env:KERASS_PRUEBA_CODIGO -AsPlainText -Force; & '$agentRoot\Register-KerassAgent.ps1' -Server '$api' -DataDirectory '$Folder' -Code `$c $Options" }
-    finally { $env:KERASS_PRUEBA_CODIGO = $null }
+    $path = Join-Path $work "$([guid]::NewGuid().ToString('N')).key"
+    if ($FromFile) { [IO.File]::WriteAllText($path, $code); $run = Invoke-Script "& '$agentRoot\Register-KerassAgent.ps1' -Server '$api' -DataDirectory '$Folder' -CodePath '$path' $Options"; $script:CodeGone = -not [IO.File]::Exists($path) }
+    else {
+        $env:KERASS_PRUEBA_CODIGO = $code
+        try { $run = Invoke-Script "`$c = ConvertTo-SecureString `$env:KERASS_PRUEBA_CODIGO -AsPlainText -Force; & '$agentRoot\Register-KerassAgent.ps1' -Server '$api' -DataDirectory '$Folder' -Code `$c $Options" }
+        finally { $env:KERASS_PRUEBA_CODIGO = $null }
+    }
     if ($run.Exit -eq 0) { $script:Secrets += (New-Object Net.NetworkCredential('', (Import-KerassCredential -Directory $Folder -InstallationId (Get-Installation $Folder)).Credential)).Password }
     $run
 }
@@ -171,7 +176,8 @@ try {
     $organization = Get-Id (Invoke-Admin @('organization', 'create', '--name', 'Ficticia'))
     $one, $two = foreach ($alias in 'Puesto 1', 'Puesto 2') { Get-Id (Invoke-Admin @('device', 'create', '--organization', $organization, '--alias', $alias)) }
     $folder = New-Folder; $other = New-Folder
-    if ((Register-Device $folder $one).Exit -ne 0 -or (Register-Device $other $two).Exit -ne 0) { throw 'El alta ha fallado.' }
+    if ((Register-Device $folder $one).Exit -ne 0 -or (Register-Device $other $two -FromFile).Exit -ne 0) { throw 'El alta ha fallado.' }
+    Confirm-Case 'alta con el código en un archivo, que desaparece' $script:CodeGone
 
     Write-Host 'Entrega'
     $first = Add-Report $folder -Minutes 30
@@ -272,6 +278,30 @@ try {
     $run = Register-Device $folder $one '-Replace'
     $sent = Send-Queue $folder
     Confirm-Case 'tras repetir el alta llega sin esperar' ($run.Exit -eq 0 -and $sent.Exit -eq 0 -and (Get-Saved $report.Id) -ceq "1:$($report.Hash)")
+
+    Write-Host 'Ronda automática'
+    # El agente de verdad, salvo el diagnóstico: pone en la cola un ejemplo ficticio ya preparado. Así no sale nada de este equipo.
+    $copy = Join-Path $work 'agente'
+    foreach ($name in 'src', 'config') { [void][IO.Directory]::CreateDirectory("$copy\$name"); Get-ChildItem "$agentRoot\$name" -File | ForEach-Object { [IO.File]::Copy($_.FullName, "$copy\$name\$($_.Name)") } }
+    foreach ($name in 'Invoke-KerassRound.ps1', 'Send-KerassReport.ps1') { [IO.File]::Copy("$agentRoot\$name", "$copy\$name") }
+    [IO.File]::WriteAllText("$copy\Invoke-KerassAgent.ps1", 'param([string]$DataDirectory, [string]$ConfigPath, [switch]$Queue) $one = @(Get-ChildItem "$DataDirectory\preparados")[0]; [void][IO.Directory]::CreateDirectory("$DataDirectory\queue"); [IO.File]::Move($one.FullName, "$DataDirectory\queue\$($one.Name)")')
+    function Invoke-Round {
+        $script:Outputs += (& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$copy\Invoke-KerassRound.ps1" -DataDirectory $folder) -join "`n"
+        [pscustomobject]@{ Exit = $LASTEXITCODE; Log = @([IO.File]::ReadAllLines("$folder\agent.log"))[-1] }
+    }
+    function Add-Prepared { $one = Add-Report $folder; [void][IO.Directory]::CreateDirectory("$folder\preparados"); $file = @(Get-ChildItem "$folder\queue" -Filter "*$($one.Id.Substring(0, 8)).json")[0]; [IO.File]::Move($file.FullName, "$folder\preparados\$($file.Name)"); $one }
+    $report = Add-Prepared
+    $run = Invoke-Round
+    Confirm-Case 'diagnostica, entrega y lo anota' ($run.Exit -eq 0 -and $run.Log -match ' ronda correcta diagnostico=correcto envio=none enviados=1 apartados=0 pendientes=0 ' -and (Get-Saved $report.Id) -ceq "1:$($report.Hash)")
+    [void](Invoke-Docker ($compose + @('stop', 'api')))
+    $report = Add-Prepared
+    $run = Invoke-Round
+    Confirm-Case 'sin servidor, conserva el informe' ($run.Exit -eq 1 -and $run.Log -match ' envio=unreachable enviados=0 apartados=0 pendientes=1 ')
+    $script:ApiSince = [datetime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
+    [void](Invoke-Docker ($compose + @('start', 'api')))
+    Wait-Api
+    $sent = Send-Queue $folder -Now
+    Confirm-Case 'al volver, llega una sola vez' ($sent.Exit -eq 0 -and (Get-Saved $report.Id) -ceq "1:$($report.Hash)")
 
     Write-Host 'Límite de peticiones y privacidad'
     1..62 | ForEach-Object { [void](Add-Report $other -Minutes (200 + $_)) }

@@ -6,6 +6,9 @@ services:
     build: !reset null
     pull_policy: never
     ports: !reset []
+    restart: "no"
+  db:
+    restart: "no"
   certificate:
     build: !reset null
     pull_policy: never

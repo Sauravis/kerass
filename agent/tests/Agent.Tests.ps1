@@ -143,10 +143,15 @@ Describe 'Reglas de seguridad del código' {
             $tree.Extent.Text | Should Not Match 'WebClient|HttpClient|TcpClient|Sockets|ScriptBlock\]::Create|DownloadString'
             # Solo un módulo puede hacer peticiones, y solo pueden cargarlo el alta y el envío.
             if ($file.Name -ne 'Kerass.Server.psm1') { $tree.Extent.Text | Should Not Match 'WebRequest|ServicePoint|https?://(?!127\.0\.0\.1:5443)' }
-            if ($file.Name -notin 'Kerass.Server.psm1', 'Register-KerassAgent.ps1', 'Send-KerassReport.ps1') { $tree.Extent.Text | Should Not Match "Kerass\.Server|'Server'|Register-Kerass" }
+            # El instalador solo puede nombrar el alta, y la ronda, el envío: los ejecutan en otro proceso.
+            if ($file.Name -notin 'Kerass.Server.psm1', 'Register-KerassAgent.ps1', 'Send-KerassReport.ps1') { $tree.Extent.Text | Should Not Match "Import-Module.*Kerass\.Server" }
+            if ($file.Name -notin 'Kerass.Server.psm1', 'Register-KerassAgent.ps1', 'Send-KerassReport.ps1', 'Install-KerassAgent.ps1') { $tree.Extent.Text | Should Not Match "Kerass\.Server|'Server'|Register-Kerass" }
             # La ayuda puede nombrar el envío, pero ningún otro script puede lanzarlo.
             $code = @($tokens | Where-Object { $_.Kind -ne 'Comment' } | ForEach-Object { $_.Text }) -join ' '
-            if ($file.Name -notin 'Kerass.Server.psm1', 'Send-KerassReport.ps1') { $code | Should Not Match 'Send-Kerass' }
+            if ($file.Name -notin 'Kerass.Server.psm1', 'Send-KerassReport.ps1', 'Invoke-KerassRound.ps1', 'Install-KerassAgent.ps1') { $code | Should Not Match 'Send-Kerass' }
+            # Solo un módulo abre otros procesos, y solo el instalador toca las tareas y los permisos de carpetas.
+            if ($file.Name -ne 'Kerass.Round.psm1') { $code | Should Not Match 'Process\]::Start|ProcessStartInfo' }
+            if ($file.Name -ne 'Install-KerassAgent.ps1') { @($commands | Where-Object { $_ -match 'ScheduledTask|^Set-Acl$|^schtasks|^icacls' }) -join ',' | Should Be '' }
             # Nadie puede desactivar la comprobación de certificados.
             $tree.Extent.Text | Should Not Match 'ServerCertificateValidationCallback\s*=|CertificatePolicy'
         }

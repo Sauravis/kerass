@@ -14,7 +14,7 @@ Es un entorno de desarrollo local, no una instalación de producción.
 
 Docker Desktop. No hay que instalar .NET en Windows: se compila dentro de un contenedor.
 
-> Si hay otros proyectos configurados para arrancar con Docker, como LEVIAIR, se encenderán al abrirlo. KERASS no arranca solo.
+> Si hay otros proyectos configurados para arrancar con Docker, como LEVIAIR, se encenderán al abrirlo. KERASS solo vuelve si estaba en marcha y no se detuvo a mano ([detalle](#arranque-parada-y-reinicio)).
 
 ## Cómo ejecutarlo
 
@@ -460,7 +460,7 @@ Para distinguir un reenvío de un conflicto se guarda una **huella** SHA-256 de 
 | Auditoría | 1 año |
 | Incidencias, tickets, equipos y códigos de alta | No se borran |
 
-**Nada se borra solo.** Lo hace una persona con `data clean` o, mejor, con el [script de mantenimiento](#copias-de-seguridad), que antes hace una copia y la comprueba. Programarlo queda para la entrega 10 (D-54).
+**Nada se borra solo.** Lo hace una persona con `data clean` o, mejor, con el [script de mantenimiento](#copias-de-seguridad), que antes hace una copia y la comprueba. Se puede [programar](#mantenimiento-programado), pero la tarea no está instalada.
 
 - **Los plazos los impone PostgreSQL,** con políticas de RLS (`0006_retention.sql`). Aunque la herramienta tuviera un error, no podría borrar un informe reciente, el último de un equipo ni una entrada de auditoría de menos de un año.
 - **El «último» es el que fija el estado del equipo,** no el último que llegó: uno atrasado puede llegar después. Si no se sabe cuál es, no se toca ninguno.
@@ -520,6 +520,99 @@ Una copia sin restaurar no está comprobada.
 
 `New-KerassEnv.ps1` crea `deploy/.env` con valores aleatorios y no los muestra. Solo pueden abrirlo el usuario que lo crea, los administradores y el sistema. Git no lo incluye. Si el archivo se pierde, los datos siguen en su volumen, pero habrá que asignar contraseñas nuevas a las cuentas. Las que aparecen en `compose.yaml` son de la base de pruebas, que vive en memoria y no contiene nada.
 
+## Operación
+
+> Bloque 10A, implementado y probado con contenedores desechables el 25 de diciembre de 2026 ([D-55](architecture/DECISIONS.md#d-55-estado-mantenimiento-programado-y-agente-desatendido)). **La tarea programada no está instalada** y la política de reinicio no está aplicada a los contenedores reales. [Qué falta activar](#qué-hay-que-activar-a-mano).
+
+### Ver el estado
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\deploy\Get-KerassStatus.ps1
+```
+
+Comprueba Docker, PostgreSQL, la API (`/health/live` y `/health/ready`), el certificado, la última copia, el espacio y las tareas de Windows. **Solo lee:** no arranca, detiene ni cambia nada, y solo consulta los contenedores de KERASS.
+
+| Última línea | Código | Significado |
+|---|---|---|
+| `CORRECTO` | 0 | Todo responde |
+| `CORRECTO, con avisos` | 3 | Funciona, pero hay algo que atender |
+| `DETENIDO` | 2 | La base o la API se detuvieron con normalidad |
+| `NO DISPONIBLE` | 1 | Algo que debería funcionar no lo hace |
+
+Avisa si el certificado caduca en 30 días o menos, si la última copia válida tiene dos días o más, si quedan menos de 10 GB, si faltan migraciones o si una tarea falta, está repetida, desactivada o falló.
+
+Con `-Notify` muestra además una notificación de Windows. Repite el mismo aviso como mucho cada 12 horas y no molesta si KERASS está detenido con normalidad. Si Windows no puede mostrarla, lo dice y lo anota en `mantenimiento.log`. En PowerShell 7 no hay notificaciones.
+
+### Arranque, parada y reinicio
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\deploy\Switch-KerassService.ps1 -Action Start
+powershell -ExecutionPolicy Bypass -File .\deploy\Switch-KerassService.ps1 -Action Stop
+```
+
+Arranca o detiene los contenedores **que ya existen**: no los crea, no aplica migraciones y no toca LEVIAIR ni su proxy. La API empieza siempre con los tickets en pausa.
+
+> **`docker compose up` no sirve para arrancar:** aplica las migraciones pendientes.
+
+En `compose.yaml`, solo `db` y `api` tienen `restart: unless-stopped`: Docker las reinicia si se caen o al volver a abrirlo, salvo que se detuvieran a mano. Docker reinicia el contenedor que ya existe, sin ejecutar `migrate`.
+
+### Mantenimiento programado
+
+`Invoke-KerassMaintenance.ps1 -IfDue` solo hace lo que toque: una [copia](#copias-de-seguridad) si la última válida tiene 20 horas o más y, con `-Clean`, una limpieza si han pasado las mismas desde la anterior. Se puede ejecutar cada hora: si algo falla, la siguiente vez lo reintenta. Para limpiar sin copiar exige una copia propia, comprobada, intacta y de menos de 20 horas.
+
+`Install-KerassMaintenanceTask.ps1` prepara la tarea. **Sin opciones solo valida y muestra lo que haría:**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\deploy\Install-KerassMaintenanceTask.ps1
+```
+
+| Aspecto | Valor |
+|---|---|
+| Nombre | `\KERASS\Mantenimiento` |
+| Cuenta | La del usuario, sin contraseña y sin elevar. Docker Desktop depende de su sesión: **solo funciona con la sesión iniciada** |
+| Frecuencia | Cada hora, nunca dos a la vez, con un máximo de 2 horas |
+| Qué hace | El mantenimiento con `-IfDue` y, después, el estado con `-Notify` |
+| Limpieza | Solo si se instala con `-Clean`, que necesita `0006` y la imagen actual de la herramienta |
+
+No arranca Docker ni KERASS. Se instala con `-Action Install` y se retira con `-Action Remove`; las dos piden confirmación.
+
+**Se niega a instalarse si otras cuentas pueden modificar los scripts,** porque ejecutarían lo que quisieran con la del usuario. Es lo que ocurre hoy en el equipo de desarrollo: la carpeta del repositorio hereda el permiso de modificación para `Usuarios`. Se corrige así, desde esa carpeta; **no se ha ejecutado:**
+
+```powershell
+icacls . /inheritance:d
+icacls . /remove:g *S-1-5-32-545 *S-1-5-11
+```
+
+La primera orden convierte los permisos heredados en propios; la segunda retira los de `Usuarios` y `Usuarios autenticados`. Después hay que repetir la validación.
+
+### Averías
+
+| Qué dice el estado | Qué hacer |
+|---|---|
+| Docker no responde | Abrir Docker Desktop y esperar. Al abrirlo arrancan también los contenedores de LEVIAIR |
+| `DETENIDO` | `Switch-KerassService.ps1 -Action Start` |
+| PostgreSQL o la API se han cerrado por un error | Mirar el espacio libre y `docker logs --tail 50 kerass-db-1` o `kerass-api-1`. Después, arrancar |
+| `/health/live` responde y `/health/ready` no | La API funciona, pero no llega a la base: mirar PostgreSQL |
+| Hay más de un contenedor, o no se ha creado | No borrar nada. Revisarlo antes con `docker ps -a` |
+| Migraciones sin aplicar | Es lo esperado hoy con `0006`. Aplicarlas exige autorización y una copia comprobada |
+| Certificado que caduca o en el que Windows no confía | Ver [HTTPS](#https). Instalar otro exige autorización |
+| La copia o la limpieza fallaron | El motivo está en `mantenimiento.log`. Se reintenta en la siguiente ejecución |
+| Poco espacio | Liberarlo antes de copiar. No borrar volúmenes ni copias a ciegas |
+
+Mientras KERASS no responde, los agentes conservan sus informes hasta 24 horas y los envían después.
+
+**Para detener el mantenimiento,** desactivar la tarea en el Programador de tareas o retirarla con `-Action Remove`. **Para recuperar datos,** ver [Copias de seguridad](#copias-de-seguridad): no está automatizado y necesita autorización.
+
+### Qué hay que activar a mano
+
+Todo exige autorización expresa:
+
+1. Corregir los permisos de la carpeta del repositorio.
+2. Aplicar el reinicio a los contenedores actuales, sin recrearlos ni migrar: `docker update --restart unless-stopped kerass-db-1 kerass-api-1`.
+3. Volver a crear las imágenes de la API y la herramienta y aplicar `0006`, con una copia comprobada. Solo entonces tiene sentido `-Clean`.
+4. Instalar la tarea de mantenimiento.
+5. Decidir si Docker Desktop se abre al iniciar sesión. Hoy no lo hace.
+
 ## Cómo está organizado
 
 ```mermaid
@@ -565,6 +658,9 @@ flowchart LR
 | `deploy/compose.yaml` | Cómo se ejecutan los contenedores |
 | `deploy/compose.itsm.yaml` e `itsm/` | [Conexión con LEVIAIR](INTEGRACION-LEVIAIR.md), desactivada: proxy y su certificado |
 | `deploy/Set-KerassItsm.ps1` | Guarda la cuenta de LEVIAIR en `deploy/.env` sin mostrarla |
+| `deploy/Invoke-KerassMaintenance.ps1`, `Test-KerassBackup.ps1` y `Kerass.Backup.psm1` | [Copias](#copias-de-seguridad) y limpieza |
+| `deploy/Get-KerassStatus.ps1`, `Switch-KerassService.ps1`, `Install-KerassMaintenanceTask.ps1` y `Kerass.Operations.psm1` | [Operación](#operación): estado, arranque y parada, y tarea programada |
+| `deploy/maintenance-test/` | Pruebas desechables de lo anterior |
 | `deploy/agent-test/` | [Pruebas del alta y del envío](AGENTE-POWERSHELL.md#cómo-repetirlas) desde el agente, con una base desechable. Para PowerShell 7, sin red y con una API imitada |
 | `server/create-certificate.sh` | Creación del [certificado de desarrollo](#https) |
 | `deploy/Set-KerassCertificate.ps1` | [Confianza de Windows](#confianza-en-windows) en el certificado |
@@ -642,7 +738,7 @@ El servicio usa un único paquete externo, `Npgsql`; `Kerass.Core` sigue sin nin
 | Sistema de archivos de solo lectura, salvo `/tmp` | No puede modificarse a sí mismo |
 | Sin permisos especiales de Linux ni posibilidad de obtenerlos | Limita el daño si hubiera un fallo |
 | 256 MB de memoria, 1 CPU y 100 procesos e hilos como máximo | No puede agotar el equipo |
-| Sin arranque automático | Solo funciona cuando se pide |
+| Solo la base y la API se reinician solas, y no si se detuvieron a mano | Vuelven tras una avería sin aplicar migraciones |
 | Telemetría de las herramientas de .NET desactivada | No envían datos de uso |
 
 La base de datos tiene las mismas medidas y, además, **ningún puerto publicado**: está en una red interna, sin salida a Internet, que solo comparte con la API y `migrate`. Sus registros omiten las filas, las órdenes y los valores que causan un error, porque podrían contener datos de un informe.
@@ -651,7 +747,7 @@ Las conexiones usan solo [HTTPS](#https) y toda ruta exige una credencial, salvo
 
 ### Comprobar la configuración
 
-`deploy/Test-KerassDeployment.ps1` revisa `compose.yaml`, solo y junto con `compose.itsm.yaml`. No arranca nada ni abre `deploy/.env`. Falla si algún servicio publica un puerto, salvo la API en `127.0.0.1:5443`; si cambia de red; si pierde los permisos restringidos, la solo lectura o los límites anteriores, o arranca solo; si accede a carpetas o volúmenes no previstos; o si hay una contraseña escrita en el archivo. Un servicio nuevo también hace que falle, hasta que se decidan sus redes.
+`deploy/Test-KerassDeployment.ps1` revisa `compose.yaml`, solo y junto con `compose.itsm.yaml`. No arranca nada ni abre `deploy/.env`. Falla si algún servicio publica un puerto, salvo la API en `127.0.0.1:5443`; si cambia de red; si pierde los permisos restringidos, la solo lectura o los límites anteriores, o arranca solo, salvo la base y la API, que deben tener exactamente `unless-stopped`; si accede a carpetas o volúmenes no previstos; o si hay una contraseña escrita en el archivo. Un servicio nuevo también hace que falle, hasta que se decidan sus redes.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\deploy\Test-KerassDeployment.ps1
@@ -665,6 +761,29 @@ Comprueba lo escrito en esos dos archivos, no los contenedores que ya existan. T
 ## Resultados
 
 Los del contrato están en [su guía](CONTRATO.md#pruebas).
+
+### Operación (bloque 10A)
+
+Obtenidos el 25 de diciembre de 2026, solo con contenedores desechables, ya retirados. **No se ha creado ninguna tarea de Windows ni se ha arrancado el KERASS real:** de este solo se ha consultado el estado, que dijo `DETENIDO`.
+
+| Comprobación | Resultado |
+|---|---|
+| Estado, avisos, arranque, parada e instalador, con `deploy/maintenance-test/Test-KerassOperations.ps1` | 56 correctas de 56 |
+| Copias y mantenimiento, con `Test-KerassMaintenance.ps1` | 41 de 41; 8 son nuevas |
+| Configuración de los contenedores, con `Test-KerassDeployment.ps1 -SelfTest` | Correcta |
+| Todas las pruebas del servidor, que no ha cambiado | 793 de 793 |
+| Defectos introducidos en estos scripts | 10 detectados de 10 |
+
+- **Vuelve sola:** se provocó la caída de la base y volvió, la API la encontró y la migración pendiente siguió sin aplicarse.
+- **Simulado:** las tareas ausentes, repetidas o desactivadas y la notificación. La falta de Docker se simuló dirigiendo las órdenes a una dirección sin respuesta.
+- **Certificado:** el de otra dirección se probó de verdad; el caducado y el próximo a caducar, solo con fechas inventadas.
+- **Sin probar:** la tarea instalada, una notificación real, el cierre de Docker Desktop y el reinicio del equipo.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\deploy\maintenance-test\Test-KerassOperations.ps1
+```
+
+Con `-WithoutDocker` solo hace las comprobaciones que no arrancan contenedores.
 
 ### Limpieza, copias y capacidad (entrega 8)
 
@@ -1129,11 +1248,12 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - Los 60 informes simultáneos miden el pico de memoria; tampoco son una prueba de carga.
 - La API no tiene comprobación de salud automática de Docker (`healthcheck`); la base de datos, sí.
 - **Solo informes ficticios:** el agente ya puede [enviarlos](AGENTE-POWERSHELL.md#envío-de-informes), pero únicamente a mano. Se ha probado con una base desechable y, en PowerShell 5.1, [contra la base real](AGENTE-POWERSHELL.md#validación-contra-el-kerass-real) con un único informe ficticio.
-- El certificado caduca el 24 de diciembre de 2027 y nada avisa antes. No se ha probado cómo responde el agente a uno caducado: exigiría instalar otro en Windows.
+- El certificado caduca el 24 de diciembre de 2027. El [estado](#ver-el-estado) avisa 30 días antes, pero solo si alguien lo consulta o se instala la tarea. No se ha probado cómo responde el agente a uno caducado: exigiría instalar otro en Windows.
 - Si PostgreSQL cierra una transacción por llevar 10 segundos sin actividad (error `25P03`), la API respondería 500, según su código. Exigiría que la propia API se detuviera ese tiempo a mitad de un guardado. El agente conservaría el informe.
 - RLS no protege si un atacante controla la API por completo ([explicación](#aislamiento-entre-organizaciones-y-equipos)).
-- La [limpieza y las copias](#copias-de-seguridad) hay que pedirlas a mano: no hay nada programado. Ni la base ni las copias llevan cifrado propio, y las copias están en el mismo disco.
-- Nada avisa si las copias dejan de hacerse o fallan: hay que mirar el registro.
+- La [limpieza y las copias](#copias-de-seguridad) hay que pedirlas a mano: la tarea está preparada, pero no instalada. Ni la base ni las copias llevan cifrado propio, y las copias están en el mismo disco.
+- Sin la tarea instalada, nada avisa si las copias dejan de hacerse o fallan: hay que consultar el [estado](#ver-el-estado).
+- La tarea solo funciona con la sesión del usuario iniciada y Docker Desktop abierto.
 - La [medición de capacidad](#capacidad) usa informes de ejemplo y no cubre un mes entero.
 - La conexión entre la API y la base no va cifrada: no sale de la red interna de Docker.
 - Con muchas aplicaciones abiertas, compilar puede dejar este equipo con menos de 1,5 GiB libres.

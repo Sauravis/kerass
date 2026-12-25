@@ -64,7 +64,9 @@ services:
       - "127.0.0.1:5443:8443"
     volumes:
       - certificates:/certificates:ro
-    restart: "no"          # No arranca sola al abrir Docker Desktop.
+    # Vuelve tras una avería o al abrir Docker, salvo que se detenga a mano. Igual que "db", y solo ellas dos.
+    # Docker reinicia el contenedor que ya existe: no ejecuta "migrate". La API empieza siempre con los tickets en pausa.
+    restart: unless-stopped
     read_only: true        # El programa no puede modificar su propio contenedor.
     tmpfs:
       - /tmp               # .NET necesita una carpeta temporal; esta vive en memoria.
@@ -111,6 +113,7 @@ services:
   # Sin puerto publicado: solo la alcanzan los contenedores de la red "data".
   db:
     <<: *database
+    restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${KERASS_DB_SUPERUSER_PASSWORD:-}
       KERASS_DB_OWNER_PASSWORD: ${KERASS_DB_OWNER_PASSWORD:-}

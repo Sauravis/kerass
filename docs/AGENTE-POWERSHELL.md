@@ -8,9 +8,10 @@ Primera versión (0.1.0) del agente de KERASS, correspondiente a la **fase 1** d
 
 | Estado | Detalle |
 |---|---|
-| Pruebas automáticas | PowerShell 5.1.19041.6456, en el equipo de desarrollo: [228 correctas](#pruebas-del-envío-entrega-9). PowerShell 7.6.6, en el laboratorio: [124 correctas y 1 omitida](#pruebas-automáticas-finales-de-la-fase-2), al cerrar la fase 2, y [226 correctas y 2 omitidas](#validación-del-envío-en-powershell-7), de las 228 actuales |
+| Pruebas automáticas | PowerShell 5.1.19041.6456, en el equipo de desarrollo: [263 correctas](#pruebas-de-la-ejecución-automática-bloque-10b). PowerShell 7.6.6, en el laboratorio: [124 correctas y 1 omitida](#pruebas-automáticas-finales-de-la-fase-2), al cerrar la fase 2, y [226 correctas y 2 omitidas](#validación-del-envío-en-powershell-7), de las 228 que había en la entrega 9. Las nuevas no se han ejecutado allí |
 | [Alta en el servicio central](#alta-en-el-servicio-central) | Validada en PowerShell 5.1, contra la API real, y en [PowerShell 7.6.6](#validación-del-alta-en-powershell-7), contra una API imitada |
 | [Envío de informes](#envío-de-informes) | Validado con informes ficticios: en PowerShell 5.1, contra la API real con una base desechable y [contra el KERASS real](#validación-contra-el-kerass-real); en [PowerShell 7.6.6](#validación-del-envío-en-powershell-7), **solo contra una API imitada** |
+| [Ejecución automática](#ejecución-automática) | Implementada y probada en PowerShell 5.1 con informes ficticios. **No está instalada en ningún equipo** |
 | Ejecución real en el [laboratorio](#validación-en-el-laboratorio-fase-2) | Windows 10 Enterprise Evaluation 22H2, con Windows PowerShell 5.1 y PowerShell 7.6.6 |
 | Todavía no validado | Windows 11, [aplazado](architecture/DECISIONS.md#d-32-validación-en-windows-11-aplazada) por requisitos de hardware |
 | Fase 1 | Cerrada documentalmente |
@@ -70,6 +71,7 @@ Hace falta el [servicio central](SERVIDOR.md) en marcha y que Windows [confíe e
 | `-Server` | Otra dirección, siempre con `https`. Por defecto, `https://127.0.0.1:5443` |
 | `-DataDirectory` | Otra carpeta de datos. Debe ser la misma que use el diagnóstico |
 | `-Replace` | Sustituir un alta guardada. El servidor anula la credencial anterior |
+| `-CodePath` | Un archivo con el código, para una cuenta sin pantalla. Se borra al leerlo, antes de enviar nada. Se rechaza si podían leerlo todos los usuarios |
 | `-Code` | El código, como `SecureString`. Pensado para las pruebas: lo recomendable es dejar que lo pida |
 
 El código de salida es `0` si se completa el alta y `1` si no.
@@ -106,7 +108,7 @@ Hace un solo intento. La conexión usa TLS 1.2, valida siempre el certificado, n
 
 ## Envío de informes
 
-> Entrega 9, implementada y validada el 25 de diciembre de 2026 en PowerShell 5.1 y, contra una API imitada, en la 7.6.6 ([D-50](architecture/DECISIONS.md#d-50-cola-y-envío-de-informes)). El envío es **manual**: el automático programado corresponde a la entrega 10. **No enviar informes reales:** todavía no están autorizados.
+> Entrega 9, implementada y validada el 25 de diciembre de 2026 en PowerShell 5.1 y, contra una API imitada, en la 7.6.6 ([D-50](architecture/DECISIONS.md#d-50-cola-y-envío-de-informes)). Aquí se describe el envío **manual**; el [automático](#ejecución-automática) está preparado, pero no instalado. **No enviar informes reales:** todavía no están autorizados.
 
 ### Cómo se envía
 
@@ -126,6 +128,7 @@ Solo se envía lo que entró con `-Queue`. Los informes que ya estaban en `repor
 |---|---|
 | `-DataDirectory` | Otra carpeta de datos. Debe ser la misma que usen el diagnóstico y el alta |
 | `-Now` | Intentarlo sin esperar a que termine la pausa tras un fallo |
+| `-Summary` | Añadir una línea final con cifras. La usa la ejecución automática |
 
 El código de salida es `0` si no hubo problemas, también cuando no hay nada que enviar o todavía toca esperar. Es `1` si algo no se pudo entregar o se apartó.
 
@@ -157,7 +160,7 @@ El código de salida es `0` si no hubo problemas, también cuando no hay nada qu
 
 - **Un fallo temporal nunca aparta un informe,** por muchas veces que se repita. Solo sale de la cola por caducidad o por espacio.
 - **Un informe problemático no bloquea a los demás:** ante un 500, o un 503 porque la validación no termina, se prueba el siguiente. Tres seguidos terminan la ronda.
-- **Esperas:** 5, 10, 20 y 30 minutos, más hasta uno al azar. Si el servidor pide más con `Retry-After`, se respeta, con un máximo de una hora. Como el envío es manual, nadie lo repite solo: la espera evita insistir demasiado pronto.
+- **Esperas:** 5, 10, 20 y 30 minutos, más hasta uno al azar. Si el servidor pide más con `Retry-After`, se respeta, con un máximo de una hora. Con el envío manual nadie lo repite solo: la espera evita insistir demasiado pronto.
 - **Sin duplicados:** se envían siempre los mismos bytes, así que el servidor reconoce un informe repetido aunque se perdiera su respuesta.
 
 ### Seguridad del envío
@@ -168,6 +171,81 @@ El código de salida es `0` si no hubo problemas, también cuando no hay nada qu
 - **Un solo módulo usa la red,** `Kerass.Server.psm1`, y el diagnóstico no lo carga. Una prueba lo comprueba.
 
 **Qué no evita.** Otro programa de la misma cuenta podría leer la credencial o alterar la cola.
+
+## Ejecución automática
+
+> Bloque 10B, implementado y probado con informes ficticios el 25 de diciembre de 2026 ([D-55](architecture/DECISIONS.md#d-55-estado-mantenimiento-programado-y-agente-desatendido)). **No está instalada en ningún equipo.** Instalarla en uno real enviaría informes reales, que siguen sin autorizarse.
+
+### Una ronda
+
+`Invoke-KerassRound.ps1` hace, sin preguntar nada:
+
+1. **Diagnóstico,** con un máximo de 2 minutos. Si hay un alta, deja el informe en la cola.
+2. **Envío** de la cola, con un máximo de 2 minutos y medio. Aunque falle el diagnóstico, intenta enviar lo pendiente.
+3. **Limpieza** de informes antiguos.
+4. **Una línea en `agent.log`,** como esta: `2026-12-25T10:00:00Z ronda correcta diagnostico=correcto envio=none enviados=1 apartados=0 pendientes=0 borrados=0 segundos=9`.
+
+Usa los mismos scripts que se ejecutan a mano. **Sin alta no usa la cola ni el servidor.** Termina con `0` si todo va bien, `1` si algo falla y `3` si ya había otra ronda en marcha.
+
+**El registro** solo admite fechas, cifras y palabras de una lista de caracteres cerrada: no caben rutas, nombres, códigos ni credenciales. Al llegar a 1 MB empieza otro y conserva el anterior.
+
+**La limpieza** borra los informes de `reports` de más de 7 días y los de `rejected` de más de 30. Nunca borra:
+
+- nada de la cola, ni un informe que siga en ella;
+- el informe más reciente;
+- un archivo cuyo nombre no sea exactamente el de un informe, o cuya antigüedad no confirmen a la vez el nombre y la fecha del archivo;
+- nada dentro de una carpeta que en realidad sea un enlace.
+
+### Instalación futura
+
+`Install-KerassAgent.ps1` **sin opciones solo valida:** muestra lo que haría y lo que lo impide, sin cambiar nada.
+
+```powershell
+.\agent\Install-KerassAgent.ps1
+```
+
+| Aspecto | Valor |
+|---|---|
+| Programa | `C:\Program Files\KERASS\Agent`. Solo lo pueden modificar los administradores |
+| Datos | `C:\ProgramData\KERASS\Agent`. Solo para el sistema, los administradores y `LocalService` |
+| Tarea | `\KERASS\Agente`, cada 5 minutos, nunca dos a la vez y con un máximo de 6 minutos |
+| Cuenta | `LocalService`: pocos permisos y sin contraseña. **No debe tener acceso a Docker** |
+
+Con una consola de administrador, y pidiendo confirmación:
+
+| Orden | Qué hace |
+|---|---|
+| `-Action Install` | Copia una lista cerrada de archivos, protege la carpeta de datos y crea la tarea **desactivada** |
+| `-Action Enroll -Server <dirección>` | Pide el código sin mostrarlo, da de alta el equipo con `LocalService` y activa la tarea |
+| `-Action Uninstall` | Retira la tarea y el programa. Conserva los datos y la credencial |
+
+- **Por qué el alta la hace `LocalService`:** DPAPI cifra la credencial para una cuenta, y solo esa puede leerla. El alta de un usuario no sirve para la tarea.
+- **El código** se guarda un momento en la carpeta de datos protegida, el agente lo borra al leerlo y nunca aparece en la orden de la tarea.
+- **Se niega** si la carpeta de datos ya existe con otros permisos: en `ProgramData` cualquiera puede crear carpetas.
+- **Actualizar** es repetir `-Action Install`: conserva la configuración y deja la tarea desactivada. Se activa a mano en el Programador de tareas; no hace falta otra alta.
+
+### Antes de instalarla
+
+1. **Autorizar los informes reales,** o usar un equipo del laboratorio con esa decisión tomada.
+2. **Que todo el equipo confíe en el certificado del servidor.** Hoy solo confía el usuario actual: `LocalService` lo rechazaría. Instalar otro necesita autorización.
+3. **Que el equipo llegue al servidor.** KERASS solo atiende en `127.0.0.1`.
+
+### Si algo falla
+
+El resultado está en la última línea de `agent.log`:
+
+| `envio=` | Significado y solución |
+|---|---|
+| `none` | Sin problemas |
+| `waiting` | Esperando tras un fallo anterior. Se reintenta solo |
+| `unreachable` | No hay conexión con el servidor. La cola se conserva |
+| `untrusted` | La cuenta de la tarea no confía en el certificado del servidor. No se ha enviado nada |
+| `credential` | Credencial dañada o de otra cuenta. Repetir el alta con `-Replace` |
+| `sin_alta` | Falta el alta |
+| `busy` | Otra ejecución del agente en marcha |
+| `sin_tiempo` | Se cortó por tardar demasiado. La cola se conserva |
+
+Para detenerlo, desactivar la tarea `\KERASS\Agente`. Los informes pendientes caducan a las 24 horas.
 
 ## Cómo funciona
 
@@ -294,7 +372,7 @@ Hay dos identificadores aleatorios. `report_id` cambia en cada informe; `install
 
 ### Resultados
 
-El agente ha pasado de 79 pruebas automáticas, al cerrar la fase 1, a 125, al cerrar la fase 2, a [167](#pruebas-del-alta-bloque-4d), con el alta, y a [228](#pruebas-del-envío-entrega-9), con el envío.
+El agente ha pasado de 79 pruebas automáticas, al cerrar la fase 1, a 125, al cerrar la fase 2, a [167](#pruebas-del-alta-bloque-4d), con el alta, a [228](#pruebas-del-envío-entrega-9), con el envío, y a [263](#pruebas-de-la-ejecución-automática-bloque-10b), con la ejecución automática.
 
 Realizadas el 23 de diciembre de 2026 en el equipo de desarrollo, al cerrar la fase 1:
 
@@ -331,6 +409,22 @@ Realizadas el 24 de diciembre de 2026:
 **Por qué hay una prueba omitida.** «traduce un acceso denegado real de Windows a not_permitted» hace una consulta sobre el estado del disco que Windows deniega a un usuario sin privilegios. El disco virtual del laboratorio no admite esa consulta y responde `NotSupported`: no hay un acceso que denegar. No es un fallo del agente ni del contrato: el agente no usa esa consulta y traduce la respuesta a `not_supported`. La traducción de `AccessDenied` a `not_permitted` se comprueba en los dos entornos con un error simulado.
 
 Una prueba omitida se cuenta aparte: no es correcta ni fallida.
+
+### Pruebas de la ejecución automática (bloque 10B)
+
+Obtenidas el 25 de diciembre de 2026, solo con informes ficticios. **No se instaló nada, no se crearon tareas y no se cambiaron permisos del equipo.**
+
+| Comprobación | Resultado |
+|---|---|
+| Pruebas del agente, PowerShell 5.1 | 263 correctas de 263; 35 son nuevas |
+| Alta y envío contra una API desechable, PowerShell 5.1 | 30 y 45 correctas; 17 más con un certificado en el que Windows no confía |
+| Defectos introducidos en copias | 14 detectados de 14; dos, después de reforzar las pruebas |
+| PowerShell 7.6.11 **en Linux** | Sintaxis de todos los scripts, limpieza, registro y tiempo máximo, correctos |
+| PowerShell 7.6.6 en Windows | **Pendiente:** solo está en el cliente del laboratorio, que no se ha usado |
+
+En la ronda contra la API, el diagnóstico se sustituye por un ejemplo ficticio, para que no salga nada del equipo. La definición de la tarea y los permisos se comprueban en memoria. **Sin probar:** una instalación real, la cuenta `LocalService` y el alta con ella.
+
+Para la 7.6.6, después de un commit, basta repetir los pasos de [Cómo repetirlas](#cómo-repetirlas): la batería incluye las pruebas nuevas.
 
 ### Pruebas del alta (bloque 4D)
 
@@ -601,8 +695,8 @@ Los resultados obtenidos están en [Validación del envío en PowerShell 7](#val
 - **DNS:** Windows puede responder desde su memoria temporal (caché) y ocultar un fallo reciente, también del DNS interno. Solo se consultan direcciones IPv4. Que un dominio resuelva no demuestra que Active Directory funcione.
 - **Red aislada:** si se declara `not_expected` en un equipo que sí necesita Internet, ese fallo no se señalará. El informe no indica qué se había declarado.
 - **Red:** se analiza una sola conexión, la principal. Una VPN puede cambiar el resultado.
-- **Los informes se acumulan:** esta versión no borra los antiguos de `reports` ni los apartados de `rejected`.
-- **Se ejecuta a mano:** no hay tarea programada, ni para el diagnóstico ni para el envío. Corresponde a la entrega 10.
+- **A mano, los informes se acumulan:** solo la [ronda automática](#una-ronda) borra los antiguos de `reports` y `rejected`.
+- **Se ejecuta a mano:** la [tarea programada](#ejecución-automática) está preparada, pero no instalada, y no se ha probado con `LocalService`.
 - **Los informes reales no están autorizados.** El [envío](#envío-de-informes) solo se ha probado con informes ficticios.
 - **En PowerShell 7, el alta y el envío solo se han probado contra una API imitada.** En la 5.1 se han probado contra la API real.
 - **El envío contra el servicio KERASS real solo se ha probado en PowerShell 5.1,** con un informe ficticio. En la 7 requiere [autorización](#qué-falta-por-probar-del-envío).
