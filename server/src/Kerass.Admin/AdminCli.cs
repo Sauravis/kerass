@@ -24,6 +24,8 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
           device list   --organization <id>
           device enroll --organization <id> --device <id>    Muestra un código de alta, una sola vez
           device revoke --organization <id> --device <id>    Quita el acceso y anula el código pendiente
+          device status --organization <id>                  Último estado de cada equipo
+          report list   --organization <id> --device <id> [--limit <1-500>]   Últimos informes recibidos, sin su contenido
           audit list    --organization <id> [--limit <1-500>]
           incident list  --organization <id> [--limit <1-500>]
           incident close --organization <id> --incident <id>  Cierra lo que ningún informe puede cerrar
@@ -41,6 +43,7 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
 
     private readonly DeviceAdministration _administration = new(database);
     private readonly IncidentAdministration _incidents = new(database);
+    private readonly ReportAdministration _reports = new(database);
 
     public async Task<int> RunAsync(string[] args, CancellationToken cancellation)
     {
@@ -83,6 +86,8 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
             "device list" => ListDevicesAsync(options.Only("--organization"), cancellation),
             "device enroll" => EnrollAsync(options.Only("--organization", "--device"), cancellation),
             "device revoke" => RevokeAsync(options.Only("--organization", "--device"), cancellation),
+            "device status" => ListStatusAsync(options.Only("--organization"), cancellation),
+            "report list" => ListReportsAsync(options.Only("--organization", "--device", "--limit"), cancellation),
             "audit list" => ListAuditAsync(options.Only("--organization", "--limit"), cancellation),
             "incident list" => ListIncidentsAsync(options.Only("--organization", "--limit"), cancellation),
             "incident close" => CloseIncidentAsync(options.Only("--organization", "--incident"), cancellation),
@@ -145,6 +150,22 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
             ? "Acceso retirado. El equipo necesitará un código nuevo para volver a conectarse."
             : "El equipo no tenía credencial ni código pendiente. No se ha cambiado nada.");
         return Done;
+    }
+
+    private async Task<int> ListStatusAsync(Options options, CancellationToken cancellation)
+    {
+        var devices = await _reports.ListStatusAsync(options.Id("--organization"), cancellation);
+        return await TableAsync("No hay equipos en esa organización.", ["ID", "ÚLTIMO ESTADO", "HORA DEL INFORME (UTC)", "RECIBIDO (UTC)", "INCIDENCIAS ABIERTAS", "ALIAS"],
+            devices.Select(item => new[] { item.Id.ToString(), item.LastStatus is { } status ? DescribeStatus(status) : "sin informes", Date(item.EffectiveAt), Date(item.ReceivedAt),
+                item.OpenIncidents.ToString(CultureInfo.InvariantCulture), item.Alias }));
+    }
+
+    private async Task<int> ListReportsAsync(Options options, CancellationToken cancellation)
+    {
+        var reports = await _reports.ListReportsAsync(options.Id("--organization"), options.Id("--device"), Limit(options), cancellation);
+        return await TableAsync("Ese equipo no ha enviado informes.", ["ID", "ESTADO", "HORA DEL EQUIPO (UTC)", "RECIBIDO (UTC)", "HORA FIABLE", "ACTUAL"],
+            reports.Select(item => new[] { item.Id.ToString(), DescribeStatus(item.Status), Date(item.CollectedAt), Date(item.ReceivedAt),
+                item.ClockTrusted ? "sí" : "no", item.Current ? "sí" : "-" }));
     }
 
     private async Task<int> ListAuditAsync(Options options, CancellationToken cancellation)
@@ -245,6 +266,14 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
     }
 
     private static int Limit(Options options) => options.Number("--limit", DefaultLimit, MaxLimit);
+
+    private static string DescribeStatus(string status) => status switch
+    {
+        "ok" => "correcto",
+        "warning" => "aviso",
+        "critical" => "crítico",
+        _ => throw new ArgumentOutOfRangeException(nameof(status)),
+    };
 
     private static string Describe(TicketSummary ticket) => ticket.State switch
     {

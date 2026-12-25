@@ -2,7 +2,7 @@
 
 Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. [Da de alta equipos](#alta-de-un-equipo) y [recibe y guarda sus informes](#recepción-de-informes) en una [base de datos](#base-de-datos) que separa organizaciones y equipos. El agente puede [darse de alta](AGENTE-POWERSHELL.md#alta-en-el-servicio-central) y [enviarle informes](AGENTE-POWERSHELL.md#envío-de-informes) a mano. **Solo se ha probado con datos ficticios:** los informes reales siguen sin autorizarse.
 
-De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3. El 4D, el [alta desde el agente](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), está validado en PowerShell 5.1 y 7.6.6 y cerrado; no cambió el servicio. Tampoco lo cambió la [entrega 9](architecture/PHASE-3.md#entrega-9-envío-desde-el-agente), el envío desde el agente, validada en PowerShell 5.1 contra esta API y en la 7.6.6 contra una imitada.
+De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3. La [entrega 5](architecture/PHASE-3.md#entrega-5-recepción-sin-duplicados) está completada: su última pieza, la [consulta del estado y de los informes](#consultar-el-estado-y-los-informes), se ha probado en una base desechable y [en la real](#en-la-base-real), con datos ficticios. El 4D, el [alta desde el agente](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), está validado en PowerShell 5.1 y 7.6.6 y cerrado; no cambió el servicio. Tampoco lo cambió la [entrega 9](architecture/PHASE-3.md#entrega-9-envío-desde-el-agente), el envío desde el agente, validada en PowerShell 5.1 contra esta API y en la 7.6.6 contra una imitada.
 
 Del bloque 3B, la integración con LEVIAIR, está implementado el 3B.1: [incidencias](#incidencias) y [tickets](#tickets). Se ha probado con bases desechables y un **LEVIAIR simulado**, y está aprobado. La [conexión con el LEVIAIR real](INTEGRACION-LEVIAIR.md) se probó en 3B.3 con un único ticket ficticio y está **desconectada y en pausa**.
 
@@ -321,7 +321,7 @@ El paso 2 es importante porque las conexiones se reutilizan: si el valor durase 
 |---|---|---|
 | `kerass_owner` | `migrate` | Crear y cambiar tablas |
 | `kerass_api` | La API | Leer su equipo, leer y añadir informes de ese equipo, y ejecutar las [dos funciones de identidad](#identidad-de-los-equipos). Seguir las incidencias de ese equipo y los encargos de su organización. Ni borrar, ni alterar informes o textos de tickets, ni cambiar tablas |
-| `kerass_admin` | La [herramienta de administración](#herramienta-de-administración) | Listar las organizaciones y gestionar la indicada: emitir y cancelar códigos, revocar credenciales, cerrar incidencias, reintentar tickets y leer la auditoría. Vaciar o borrar informes, no alterarlos |
+| `kerass_admin` | La [herramienta de administración](#herramienta-de-administración) | Listar las organizaciones y gestionar la indicada: consultar el estado de los equipos y sus informes, emitir y cancelar códigos, revocar credenciales, cerrar incidencias, reintentar tickets y leer la auditoría. Vaciar o borrar informes, no alterarlos |
 | `postgres` | Solo la creación inicial | Todo: es la cuenta de superusuario de PostgreSQL |
 
 Ninguna de las tres primeras puede saltarse la seguridad por filas, tampoco la propietaria.
@@ -365,6 +365,8 @@ docker compose -f deploy/compose.yaml run --rm --build admin device list --organ
 | `device list --organization <id>` | Lista los equipos: sin alta, código pendiente, activo o revocado |
 | `device enroll --organization <id> --device <id>` | Anula el código anterior y muestra uno nuevo, una sola vez |
 | `device revoke --organization <id> --device <id>` | Quita el acceso y anula el código pendiente |
+| `device status --organization <id>` | Muestra el [último estado](#consultar-el-estado-y-los-informes) de cada equipo |
+| `report list --organization <id> --device <id> [--limit <1-500>]` | Lista los últimos informes recibidos, sin su contenido; 50 si no se indica otra cosa |
 | `audit list --organization <id> [--limit <1-500>]` | Muestra lo último que se ha hecho; 50 entradas si no se indica otra cosa |
 | `incident list --organization <id> [--limit <1-500>]` | Lista las incidencias |
 | `incident close --organization <id> --incident <id>` | Cierra una a mano y cancela su encargo si no se había intentado |
@@ -387,6 +389,32 @@ docker compose -f deploy/compose.yaml run --rm --build admin device list --organ
 - **El código de alta no se guarda en ningún sitio.** La base recibe solo su huella y Docker no conserva la salida. Sí queda en la ventana de la terminal, y en la transcripción de PowerShell si está activada: conviene cerrarla después.
 - **No se puede redirigir:** si la salida va a un archivo o a otro programa, `device enroll` se niega antes de crear el código.
 - **Sin pistas:** un equipo de otra organización y uno que no existe reciben la misma respuesta. Los errores no repiten lo escrito ni los mensajes de PostgreSQL.
+
+#### Consultar el estado y los informes
+
+> Implementado el 25 de diciembre de 2026 (D-51), probado en una base desechable y [comprobado en la real](#en-la-base-real), con datos ficticios.
+
+`device status` responde a «¿cómo está cada equipo?». Ejemplo ficticio:
+
+```text
+ID                                    ÚLTIMO ESTADO  HORA DEL INFORME (UTC)  RECIBIDO (UTC)       INCIDENCIAS ABIERTAS  ALIAS
+11111111-1111-4111-8111-111111111111  correcto       2026-12-25 10:00:00     2026-12-25 10:00:04  0                     Recepción 1
+22222222-2222-4222-8222-222222222222  sin informes   -                       -                    0                     Recepción 2
+```
+
+`report list` responde a «¿qué ha enviado este equipo?», del último recibido al más antiguo:
+
+| Columna | Qué indica |
+|---|---|
+| `HORA DEL EQUIPO` | La que escribió el agente, sin corregir |
+| `RECIBIDO` | Cuándo llegó, según la base de datos |
+| `HORA FIABLE` | `no` si la hora del equipo está más de 5 minutos en el futuro o más de 25 horas en el pasado. Entonces [cuenta la de recepción](#incidencias) |
+| `ACTUAL` | `sí` en el informe que fija el último estado |
+
+- **El último recibido no siempre es el actual.** Un informe atrasado sale el primero de la lista, pero no cambia el estado.
+- **«Correcto» describe el último informe, no este momento.** Conviene mirar su hora: un equipo apagado conserva el último estado. Tampoco implica que no haya incidencias: hacen falta dos informes correctos para cerrarlas.
+- **Solo leen.** La base rechaza cualquier cambio durante la consulta. No esperan a quien esté guardando ni dejan entrada en la auditoría.
+- **No muestran** el contenido del informe, su huella ni el identificador de la instalación.
 
 ### Guardar un informe
 
@@ -559,6 +587,35 @@ Las conexiones usan solo [HTTPS](#https) y toda ruta exige una credencial, salvo
 ## Resultados
 
 Los del contrato están en [su guía](CONTRATO.md#pruebas).
+
+### Consulta de informes (entrega 5)
+
+Obtenidos el 25 de diciembre de 2026, solo con datos ficticios y una base desechable, ya retirada. Después se comprobó [en la base real](#en-la-base-real).
+
+| Comprobación | Resultado |
+|---|---|
+| Todas las pruebas, con la imagen definitiva | 714 correctas de 714, sin omisiones: 294 unitarias y 420 de integración |
+| Pruebas nuevas | 21, incluidas en las anteriores |
+| Defectos introducidos a propósito en una copia | 13 detectados de 13. Entre ellos: tomar como estado el último recibido, contar incidencias resueltas o de otro equipo, no señalar el reloj equivocado y escribir en la auditoría |
+| Las dos órdenes desde PowerShell 5.1 | Tablas y tildes correctas |
+
+#### En la base real
+
+El mismo día, con autorización y solo para leer, en la organización ficticia `Pruebas`. Se recompiló la herramienta y se arrancó únicamente la base de datos: ni la API, ni el proxy, ni las migraciones.
+
+| Equipo | Último estado | Informes | Incidencias abiertas |
+|---|---|---|---|
+| `Puesto ficticio 1` | crítico | 3 | 1, la de la [prueba con LEVIAIR](INTEGRACION-LEVIAIR.md) |
+| `Puesto ficticio 2` | correcto | 1 | 0 |
+
+| Comprobación | Resultado |
+|---|---|
+| `report list` | Muestra los cuatro informes ficticios guardados, todos con la hora fiable. En cada equipo, el actual es el más reciente |
+| Contraste con los datos leídos directamente de PostgreSQL | Coinciden estados, horas, incidencias e identificadores |
+| Las 12 tablas, antes y después | Idénticas en número de filas y en contenido |
+| Al terminar | Base detenida sin errores. LEVIAIR no se utilizó y siguió en marcha, sin cambios |
+
+No ha habido ocasión de ver allí un informe atrasado ni un reloj equivocado: eso solo se ha probado en la base desechable.
 
 ### Incidencias y tickets (bloque 3B.1)
 
@@ -868,7 +925,7 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - El cupo común y las conexiones los puede agotar un solo programa de este equipo, aunque no tenga credencial. Cada equipo identificado tiene además su propio cupo.
 - Los cupos están en memoria: reiniciar la API los pone a cero.
 - Un `report_id` en conflicto y los intentos de alta fallidos quedan en los registros técnicos, sin decir de qué equipo son, y no en la auditoría.
-- El último estado de cada equipo se guarda, pero ninguna orden lo muestra. Tampoco se señalan los relojes equivocados ni se muestran los informes.
+- La [consulta de informes](#consultar-el-estado-y-los-informes) no muestra el contenido de los informes ni avisa de los equipos que han dejado de enviarlos.
 - **Con el LEVIAIR real solo se ha creado un ticket ficticio.** Los fallos se han probado con un simulador y con una [copia de su código](PRUEBA-LEVIAIR.md#limitaciones). Ver las [limitaciones de la conexión](INTEGRACION-LEVIAIR.md#limitaciones).
 - Si LEVIAIR terminase de crear un ticket más de 2 minutos después de cortarse la conexión, podría haber un duplicado. KERASS lo señala si encuentra varios con la misma referencia, pero no los borra.
 - Una incidencia no se cierra sola si el equipo deja de enviar informes, si desaparece el disco o si la regla no se reconoce. Se puede cerrar a mano.

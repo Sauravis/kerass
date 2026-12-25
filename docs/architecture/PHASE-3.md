@@ -1,6 +1,6 @@
 # Fase 3: servicio central. Propuesta de diseño y hoja de trabajo
 
-> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, aprobado:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). **Del bloque 3B está aprobado el 3B.1,** [incidencias](../SERVIDOR.md#incidencias) y [tickets](../SERVIDOR.md#tickets), con un LEVIAIR simulado (D-46). **La [entrega 9](#entrega-9-envío-desde-el-agente) está completada** y validada con informes ficticios en PowerShell 5.1, también contra el KERASS real, y, contra una API imitada, en la 7.6.6 (D-50). El resto no está implementado, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente puede [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio (bloque 4D, D-49) y [enviarle informes](../AGENTE-POWERSHELL.md#envío-de-informes) a mano (entrega 9, D-50). Los reales siguen sin autorizarse. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
+> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, aprobado:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). **Del bloque 3B está aprobado el 3B.1,** [incidencias](../SERVIDOR.md#incidencias) y [tickets](../SERVIDOR.md#tickets), con un LEVIAIR simulado (D-46). **La [entrega 9](#entrega-9-envío-desde-el-agente) está completada** y validada con informes ficticios en PowerShell 5.1, también contra el KERASS real, y, contra una API imitada, en la 7.6.6 (D-50). **La [entrega 5](#entrega-5-recepción-sin-duplicados) está completada,** con la consulta desde la herramienta (D-51), comprobada también en la base real con datos ficticios. El resto no está implementado, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente puede [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio (bloque 4D, D-49) y [enviarle informes](../AGENTE-POWERSHELL.md#envío-de-informes) a mano (entrega 9, D-50). Los reales siguen sin autorizarse. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
 
 ## 1. Qué vamos a construir
 
@@ -228,7 +228,7 @@ El valor original se conserva. Un reloj incorrecto no es motivo para rechazar un
 
 ## 7. Modelo de datos
 
-> La entrega 3 ha creado `organizations`, `devices` y `reports`, con lo aprobado en [D-42](DECISIONS.md#d-42-base-de-datos-y-aislamiento). Las tablas de códigos, credenciales y auditoría, creadas en el bloque 4B.1, están definidas en [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa), que prevalece sobre las tres filas de abajo. Las columnas del último estado y la hora efectiva son propuesta para la entrega 5.
+> La entrega 3 ha creado `organizations`, `devices` y `reports`, con lo aprobado en [D-42](DECISIONS.md#d-42-base-de-datos-y-aislamiento). Las tablas de códigos, credenciales y auditoría, creadas en el bloque 4B.1, están definidas en [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa), que prevalece sobre las tres filas de abajo. El último estado y la hora efectiva se guardan desde el bloque 3B.1 en una tabla propia, `device_status` ([D-46](DECISIONS.md#d-46-incidencias-y-envío-de-tickets)), no en columnas de estas tablas.
 
 ```mermaid
 erDiagram
@@ -252,7 +252,7 @@ Puntos que conviene entender:
 
 - **Columnas y JSONB a la vez.** Lo que se busca con frecuencia va en columnas; el informe completo, en `body`. JSONB es un tipo de PostgreSQL que guarda JSON y permite consultarlo.
 - **Una sola tabla para la recepción y el informe (D-42).** `body` se puede vaciar a los 7 días y seguir reconociendo duplicados durante 30 con el resto de la fila.
-- **Índice por equipo y hora de recepción**, para obtener rápido los últimos informes. La entrega 5 valorará cambiarlo por la hora efectiva.
+- **Índice por equipo y hora de recepción**, para obtener rápido los últimos informes. La entrega 5 lo ha mantenido (D-51): la lista sigue el orden de recepción, y el último estado está en su propia tabla.
 - **Fechas `timestamptz`**, que evitan errores de zona horaria.
 - **El alias** debe describir el puesto («Recepción 2»), no a la persona.
 
@@ -267,7 +267,7 @@ La segunda barrera es **RLS** (*Row-Level Security*): PostgreSQL oculta las fila
 | Cuenta | La usa | Puede |
 |---|---|---|
 | Propietaria | Las migraciones | Crear y modificar tablas |
-| API | El servicio | Leer su equipo y añadir informes. Ni borra informes ni cambia tablas. Actualizar el último estado llegará en la entrega 5 |
+| API | El servicio | Leer su equipo, añadir informes y actualizar su último estado y sus incidencias (D-46). Ni borra informes ni cambia tablas |
 | Administración | La herramienta de consola | Gestionar equipos y limpiar datos antiguos |
 
 Una **migración** es un cambio de la estructura guardado como archivo numerado: permite recrear la base desde cero. Las aplica un contenedor aparte antes de arrancar la API, no la propia API, porque entonces necesitaría permisos de propietaria.
@@ -525,7 +525,7 @@ flowchart LR
 
 ### Entrega 3. Base de datos y aislamiento
 
-- **Estado:** completada y aprobada, con [396 pruebas correctas de 396](../SERVIDOR.md#base-de-datos-entrega-3) y [limitaciones pendientes](../SERVIDOR.md#limitaciones). Incluye el guardado sin duplicados, que se adelanta de la entrega 5 y todavía no usa ninguna ruta HTTP.
+- **Estado:** completada y aprobada, con [396 pruebas correctas de 396](../SERVIDOR.md#base-de-datos-entrega-3) y [limitaciones pendientes](../SERVIDOR.md#limitaciones). Incluye el guardado sin duplicados, que se adelantó de la entrega 5 y que usa la ruta HTTP desde el bloque 4C.
 
 - **Objetivo:** guardar datos con reglas que la propia base hace cumplir.
 - **Tareas:** añadir PostgreSQL, las migraciones, las tres cuentas, RLS y `/health/ready`.
@@ -550,7 +550,7 @@ flowchart LR
 
 ### Entrega 5. Recepción sin duplicados
 
-- **Estado:** el bloque 4C ha adelantado la ruta definitiva, el guardado y el conflicto 409 (D-45). El 3B.1 ha añadido la hora efectiva y el último estado (D-46). Queda la consulta desde la herramienta.
+- **Estado:** **completada.** El bloque 4C adelantó la ruta definitiva, el guardado y el conflicto 409 (D-45). El 3B.1 añadió la hora efectiva y el último estado (D-46). La [consulta desde la herramienta](../SERVIDOR.md#consultar-el-estado-y-los-informes) está implementada (D-51), con [714 pruebas correctas de 714](../SERVIDOR.md#consulta-de-informes-entrega-5) en una base desechable, y se ha [comprobado en la real](../SERVIDOR.md#en-la-base-real), solo con datos ficticios.
 - **Objetivo:** recibir y guardar informes de forma fiable. Es el núcleo del servicio.
 - **Tareas:** conectar la ruta de informes al guardado de la entrega 3, conflicto 409, hora efectiva, último estado y consulta desde la herramienta.
 - **Aprenderás:** idempotencia, concurrencia y transacciones reales.
@@ -579,7 +579,7 @@ flowchart LR
 
 ### Entrega 9. Envío desde el agente
 
-- **Estado:** completada y [validada en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios ([D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). También [validada en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7), contra una API imitada. Se ha adelantado a las entregas 5 a 8, que siguen sin cerrar. **No autoriza informes reales.**
+- **Estado:** completada y [validada en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios ([D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). También [validada en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7), contra una API imitada. Se adelantó a las entregas 5 a 8; la 5 se completó después y las 6 a 8 siguen sin cerrar. **No autoriza informes reales.**
 
 - **Cambio (D-43):** el alta y la credencial protegida con DPAPI se adelantaron al bloque 4D, ya cerrado. Aquí quedaban la cola, los reintentos y el envío.
 

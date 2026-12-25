@@ -465,7 +465,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 - **Doble comprobación** de la credencial: antes de leer el informe y en la transacción que lo guarda.
 - **Límites:** 600 informes por minuto entre todos, 60 por equipo y 4 a la vez por equipo; 10 altas por minuto.
 - **Se retira la ruta provisional** de D-39, como estaba previsto.
-- **Aplazado:** último estado, hora efectiva y consulta de informes con la herramienta, previstos en la entrega 5.
+- **Aplazado:** último estado, hora efectiva y consulta de informes con la herramienta, previstos en la entrega 5. Los dos primeros llegaron en 3B.1 (D-46) y la consulta, en [D-51](#d-51-consulta-de-informes-y-del-último-estado).
 
 **Integración con LEVIAIR (bloque 3B)**
 
@@ -575,6 +575,22 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 **Límites:** si un equipo pasa a otra organización del mismo servidor, el agente no lo sabe, y lo pendiente llegaría a la nueva. Otro programa de la misma cuenta puede alterar la cola.
 
 **Situación:** implementado y [validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios y una base desechable. También [validado en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7), en el laboratorio y contra una API imitada. En la 5.1 se ha [validado contra el servicio KERASS real](../AGENTE-POWERSHELL.md#validación-contra-el-kerass-real), con su base permanente y un informe ficticio; en la 7 [está pendiente](../AGENTE-POWERSHELL.md#qué-falta-por-probar-del-envío) y requiere autorización.
+
+### D-51. Consulta de informes y del último estado
+
+*Aprobada el 25 de diciembre de 2026, para la entrega 5. Completa D-45 y D-46.*
+
+1. **Dos órdenes en la herramienta de administración:** `device status`, con el último estado de cada equipo, y `report list`, con los últimos informes recibidos de uno.
+2. **Solo lectura,** impuesta también por PostgreSQL en cada consulta. No bloquean filas ni dejan entrada en la auditoría.
+3. **El estado no se vuelve a calcular:** es el que se guarda al recibir cada informe, con la misma hora efectiva que las incidencias.
+4. **El reloj equivocado se señala** con la regla que ya existía en `Kerass.Core`, sin guardar ningún dato nuevo.
+5. **Datos mínimos:** no muestran el contenido del informe, su huella ni el identificador de la instalación. No hay una orden para ver un informe entero.
+6. **Se mantiene el índice por hora de recepción,** que es el orden de la lista.
+7. **Sin cambios** en la API, `Kerass.Core`, la base de datos ni el contrato.
+
+**Límites:** `device status` muestra lo último que se supo, no si el equipo sigue enviando.
+
+**Situación:** implementada y [probada en una base desechable](../SERVIDOR.md#consulta-de-informes-entrega-5). Después se ha [comprobado en la base real](../SERVIDOR.md#en-la-base-real), con autorización, solo para leer y con datos ficticios: los resultados coinciden con PostgreSQL y las 12 tablas quedaron idénticas. Con ella, la entrega 5 está **completada**.
 
 ## 2. Requisitos técnicos aprobados
 
@@ -695,7 +711,7 @@ Resueltas. Se conserva el resumen como historial:
 
 ### Panel y alcance del servicio central
 
-El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-50; el resto se decidirá antes de la entrega correspondiente.
+El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-51; el resto se decidirá antes de la entrega correspondiente.
 
 ### Para fases posteriores
 
