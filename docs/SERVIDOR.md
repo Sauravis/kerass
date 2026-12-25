@@ -2,7 +2,7 @@
 
 Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. [Da de alta equipos](#alta-de-un-equipo) y [recibe y guarda sus informes](#recepción-de-informes) en una [base de datos](#base-de-datos) que separa organizaciones y equipos. El agente puede [darse de alta](AGENTE-POWERSHELL.md#alta-en-el-servicio-central) y [enviarle informes](AGENTE-POWERSHELL.md#envío-de-informes) a mano. **Solo se ha probado con datos ficticios:** los informes reales siguen sin autorizarse.
 
-De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3. La [entrega 5](architecture/PHASE-3.md#entrega-5-recepción-sin-duplicados) está completada: su última pieza, la [consulta del estado y de los informes](#consultar-el-estado-y-los-informes), se ha probado en una base desechable y [en la real](#en-la-base-real), con datos ficticios. El 4D, el [alta desde el agente](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), está validado en PowerShell 5.1 y 7.6.6 y cerrado; no cambió el servicio. La [entrega 6](architecture/PHASE-3.md#entrega-6-fallos-y-límites), fallos y límites, está completada con [pruebas de caída de la base](#fallos-y-límites-entrega-6) y la descripción OpenAPI, sin cambiar el servicio. Tampoco lo cambió la [entrega 9](architecture/PHASE-3.md#entrega-9-envío-desde-el-agente), el envío desde el agente, validada en PowerShell 5.1 contra esta API y en la 7.6.6 contra una imitada.
+De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3. La [entrega 5](architecture/PHASE-3.md#entrega-5-recepción-sin-duplicados) está completada: su última pieza, la [consulta del estado y de los informes](#consultar-el-estado-y-los-informes), se ha probado en una base desechable y [en la real](#en-la-base-real), con datos ficticios. El 4D, el [alta desde el agente](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), está validado en PowerShell 5.1 y 7.6.6 y cerrado; no cambió el servicio. La [entrega 6](architecture/PHASE-3.md#entrega-6-fallos-y-límites), fallos y límites, está completada con [pruebas de caída de la base](#fallos-y-límites-entrega-6) y la descripción OpenAPI. La [entrega 7](architecture/PHASE-3.md#entrega-7-https), que comprueba los [controles de seguridad](#controles-de-seguridad-entrega-7) exigidos antes de recibir informes reales, está completada y corrigió un defecto de la API. No cambió el servicio la [entrega 9](architecture/PHASE-3.md#entrega-9-envío-desde-el-agente), el envío desde el agente, validada en PowerShell 5.1 contra esta API y en la 7.6.6 contra una imitada.
 
 Del bloque 3B, la integración con LEVIAIR, está implementado el 3B.1: [incidencias](#incidencias) y [tickets](#tickets). Se ha probado con bases desechables y un **LEVIAIR simulado**, y está aprobado. La [conexión con el LEVIAIR real](INTEGRACION-LEVIAIR.md) se probó en 3B.3 con un único ticket ficticio y está **desconectada y en pausa**.
 
@@ -31,6 +31,9 @@ docker compose -f deploy/compose.yaml --profile test rm -sf tests-db tests-migra
 # Arrancar la base de datos, aplicar las migraciones pendientes y arrancar el servicio.
 # Si hay una migración nueva, antes hay que hacer una copia de seguridad (más abajo, en "Copia de seguridad")
 docker compose -f deploy/compose.yaml up -d --build
+
+# Comprobar la configuración de los contenedores, sin arrancar nada (más abajo, en "Comprobar la configuración")
+powershell -ExecutionPolicy Bypass -File .\deploy\Test-KerassDeployment.ps1
 
 # Solo la primera vez: ver el certificado y confiar en él (más abajo, en "Confianza en Windows")
 powershell -ExecutionPolicy Bypass -File .\deploy\Set-KerassCertificate.ps1
@@ -143,9 +146,10 @@ Los demás errores son los mismos que al enviar un informe.
 |---|---|
 | PostgreSQL parado, o su nombre no existe en la red | 503 en unos 3 segundos o menos |
 | Congelado | 503 en unos 7 segundos |
-| La ficha del equipo está bloqueada por otra operación | 503 al agotarse el plazo de 5 segundos de la orden |
+| La ficha del equipo está bloqueada por otra operación | 503 a los 5 segundos |
 | Se corta justo después de guardar | 503, aunque el informe esté guardado. Al reenviarlo responde `duplicate` |
 
+- **Dos plazos de 5 segundos.** Tanto la API como PostgreSQL cortan una orden que tarda demasiado, y puede adelantarse cualquiera. Hasta la entrega 7, si se adelantaba PostgreSQL, la respuesta era 500 ([D-53](architecture/DECISIONS.md#d-53-controles-de-seguridad-antes-de-recibir-informes)).
 - **Siempre 503 con `Retry-After`, nunca 401:** no poder comprobar una credencial no significa que sea falsa.
 - **Se recupera sola.** Al volver la base no hay que reiniciar la API. La primera petición puede recibir todavía un 503.
 - **En el alta,** si el corte llega justo después de guardar, el código ya se ha gastado y la credencial se pierde: hay que emitir otro código.
@@ -599,13 +603,58 @@ La base de datos tiene las mismas medidas y, además, **ningún puerto publicado
 
 Las conexiones usan solo [HTTPS](#https) y toda ruta exige una credencial, salvo el alta, que exige un código, y las de salud.
 
+### Comprobar la configuración
+
+`deploy/Test-KerassDeployment.ps1` revisa `compose.yaml`, solo y junto con `compose.itsm.yaml`. No arranca nada ni abre `deploy/.env`. Falla si algún servicio publica un puerto, salvo la API en `127.0.0.1:5443`; si cambia de red; si pierde los permisos restringidos, la solo lectura o los límites anteriores, o arranca solo; si accede a carpetas o volúmenes no previstos; o si hay una contraseña escrita en el archivo. Un servicio nuevo también hace que falle, hasta que se decidan sus redes.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\deploy\Test-KerassDeployment.ps1
+
+# Además, comprueba que detecta defectos introducidos en copias temporales
+powershell -ExecutionPolicy Bypass -File .\deploy\Test-KerassDeployment.ps1 -SelfTest
+```
+
+Comprueba lo escrito en esos dos archivos, no los contenedores que ya existan. Tampoco el usuario sin privilegios de la API, que se fija en el `Dockerfile`. Conviene ejecutarlo tras cambiar cualquiera de los dos archivos.
+
 ## Resultados
 
 Los del contrato están en [su guía](CONTRATO.md#pruebas).
 
+### Controles de seguridad (entrega 7)
+
+Obtenidos el 25 de diciembre de 2026, solo con datos ficticios y bases desechables, ya retiradas. La base real no se ha usado.
+
+| Comprobación | Resultado |
+|---|---|
+| Todas las pruebas, tres veces seguidas | 770 correctas de 770 cada vez, sin omisiones: 294 unitarias y 476 de integración |
+| Pruebas nuevas, incluidas en las anteriores | 8 |
+| Las de caída de la base y TLS, repetidas cinco veces más | Correctas todas las veces |
+| Defectos introducidos a propósito en copias del servicio | 5 detectados de 5 |
+| Configuración de los contenedores | Correcta, con y sin `compose.itsm.yaml` |
+| Defectos introducidos en copias de esa configuración | 22 detectados de 22 |
+
+**Defecto encontrado y corregido.** Con los plazos reales y 60 envíos bloqueados a propósito, 27 recibieron 500 en vez de 503: PostgreSQL había cancelado la orden (error `57014`) antes que la API, y esta no lo reconocía como un fallo pasajero. No se perdían informes, porque el agente también los conserva tras un 500. Con la corrección, los 60 recibieron 503, y el informe se guarda una sola vez cuando se libera la ficha.
+
+**TLS**
+
+| Versión | Resultado |
+|---|---|
+| 1.0 y 1.1 | Rechazadas con el aviso «versión no admitida» |
+| 1.2 y 1.3 | Aceptadas |
+
+El saludo de TLS 1.0 y 1.1 se envía escrito a mano, porque un cliente actual puede negarse a usarlos. Un servidor de prueba que sí los admite lo aceptó, así que es válido. Hay dos barreras: la API solo configura 1.2 y 1.3, y la imagen de .NET rechaza las otras aunque la API las permitiera. Cada una tiene su prueba.
+
+**Fallos aislados de las pruebas.** Antes de las tres rondas correctas hubo tres rondas con fallos distintos, que no volvieron a aparecer:
+
+| Fallo | Causa |
+|---|---|
+| Dos pruebas de 20 envíos simultáneos, con el código **anterior** a esta entrega | Comprobada: coincidieron y agotaron las 30 conexiones de la base de pruebas |
+| Una transacción quedó 10 segundos sin actividad y PostgreSQL cerró su conexión | Sin confirmar. Probablemente, esperas dentro del proceso de pruebas con el equipo ocupado |
+| Una prueba de caída recibió el 503 antes del momento previsto | Sin confirmar. Había dos compilaciones a la vez y el plazo para conectar es de 2 segundos |
+
 ### Fallos y límites (entrega 6)
 
-Obtenidos el 25 de diciembre de 2026, solo con datos ficticios y bases desechables, ya retiradas. La base real no se ha usado. No hizo falta cambiar el servicio: las pruebas no encontraron ningún defecto.
+Obtenidos el 25 de diciembre de 2026, solo con datos ficticios y bases desechables, ya retiradas. La base real no se ha usado. No hizo falta cambiar el servicio. Las pruebas usaban un plazo de 2 segundos en la API, y por eso no vieron el defecto que se corrigió en la [entrega 7](#controles-de-seguridad-entrega-7).
 
 | Comprobación | Resultado |
 |---|---|
@@ -973,6 +1022,8 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - Los 60 informes simultáneos miden el pico de memoria; tampoco son una prueba de carga.
 - La API no tiene comprobación de salud automática de Docker (`healthcheck`); la base de datos, sí.
 - **Solo informes ficticios:** el agente ya puede [enviarlos](AGENTE-POWERSHELL.md#envío-de-informes), pero únicamente a mano. Se ha probado con una base desechable y, en PowerShell 5.1, [contra la base real](AGENTE-POWERSHELL.md#validación-contra-el-kerass-real) con un único informe ficticio.
+- El certificado caduca el 24 de diciembre de 2027 y nada avisa antes. No se ha probado cómo responde el agente a uno caducado: exigiría instalar otro en Windows.
+- Si PostgreSQL cierra una transacción por llevar 10 segundos sin actividad (error `25P03`), la API respondería 500, según su código. Exigiría que la propia API se detuviera ese tiempo a mitad de un guardado. El agente conservaría el informe.
 - RLS no protege si un atacante controla la API por completo ([explicación](#aislamiento-entre-organizaciones-y-equipos)).
 - No hay limpieza automática, copias de seguridad automáticas ni cifrado propio de la base.
 - No se ha medido la base con muchos informes.

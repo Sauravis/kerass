@@ -55,8 +55,10 @@ internal static class AgentRequest
     }
 
     // Sin conexión, sin respuesta a tiempo o apagándose. Un error de otro tipo es un defecto y da 500.
-    private static bool IsDatabaseDown(Exception failure) =>
-        failure is PostgresException error ? error.IsTransient : failure is NpgsqlException or TimeoutException;
+    // El plazo puede agotarse antes en PostgreSQL que aquí: entonces cancela la orden, y Npgsql no lo cuenta como pasajero.
+    private static bool IsDatabaseDown(Exception failure) => failure is PostgresException error
+        ? error.IsTransient || error.SqlState == PostgresErrorCodes.QueryCanceled
+        : failure is NpgsqlException or TimeoutException;
 
     // Solo application/json, en UTF-8 y sin comprimir. Que los bytes sean UTF-8 de verdad se comprueba al leerlos.
     public static bool IsPlainJson(HttpRequest request) =>

@@ -122,14 +122,20 @@ public sealed class DatabaseOutageTests
         AssertCleanLogs(api);
     }
 
-    // PostgreSQL funciona, pero otra operación retiene la ficha del equipo más de lo que la API espera.
-    [Fact]
-    public async Task Con_la_ficha_bloqueada_responde_503_sin_afectar_a_otros_equipos()
+    // PostgreSQL funciona, pero otra operación retiene la ficha del equipo más de lo que se espera. Hay dos plazos: el de la API,
+    // que aquí se indica, y el de PostgreSQL para su cuenta, siempre 5 segundos. En compose.yaml coinciden y puede vencer cualquiera.
+    // Con 2 segundos corta la API; con 15, PostgreSQL, que cancela la orden con el error 57014.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(15)]
+    public async Task Con_la_ficha_bloqueada_responde_503_sin_afectar_a_otros_equipos(int seconds)
     {
         await using var relay = new DatabaseRelay();
-        using var api = NewApi(relay);
+        using var api = NewApi(relay, seconds);
         var (agent, other) = (await NewAgentAsync(), await NewAgentAsync());
         var report = Report(agent, -5);
+        await using (var limit = AsApi.CreateCommand("SHOW statement_timeout")) { Assert.Equal("5s", await limit.ExecuteScalarAsync(Stop)); }
 
         await using (var holder = await AsAdmin.OpenConnectionAsync(Stop))
         await using (var transaction = await holder.BeginTransactionAsync(Stop))
@@ -145,11 +151,24 @@ public sealed class DatabaseOutageTests
         AssertCleanLogs(api);
     }
 
+    // Un 503 invita a repetir. Un dato que la base rechaza o un permiso que falta son defectos, y no deben pasar por una caída.
+    [Theory]
+    [InlineData(PostgresErrorCodes.CheckViolation)]
+    [InlineData(PostgresErrorCodes.InsufficientPrivilege)]
+    public async Task Otro_error_de_la_base_sigue_siendo_un_500(string state)
+    {
+        using var api = new TestApi(save: (_, _, _, _) => throw new PostgresException("Ficticio", "ERROR", "ERROR", state));
+
+        var answer = await api.SendAsync(TestApi.Json(File.ReadAllBytes(Path.Combine(Environment.GetEnvironmentVariable("KERASS_CONTRACTS_DIR")!, "examples", "report-ok.json"))));
+
+        Assert.Equal((HttpStatusCode.InternalServerError, "internal_error"), (answer.Status, answer.Code));
+    }
+
     // --- Ayudas ---
 
     // Como en compose.yaml, con plazos más cortos y dos conexiones: la base de pruebas se comparte.
-    private static TestApi NewApi(DatabaseRelay relay) =>
-        new(database: $"{Connect("kerass_api", "prueba-api", host: "127.0.0.1", pool: 2)};Port={relay.Port};Timeout=2;Command Timeout=2");
+    private static TestApi NewApi(DatabaseRelay relay, int seconds = 2) =>
+        new(database: $"{Connect("kerass_api", "prueba-api", host: "127.0.0.1", pool: 2)};Port={relay.Port};Timeout=2;Command Timeout={seconds}");
 
     private static Task<Answer> SendAsync(TestApi api, Agent agent, byte[]? report = null) =>
         api.SendAsync(TestApi.Json(report ?? agent.Report()), authorization: "Bearer " + agent.Credential.Reveal()).WaitAsync(Patience, Stop);

@@ -1,6 +1,6 @@
 # Modelo de seguridad
 
-> **Estado: diseño, con una parte implementada en la fase 1.** El agente local ya aplica el filtro de privacidad, el identificador aleatorio, la validación de la configuración y la ausencia de ejecución de texto. En el servicio están implementados HTTPS, el aislamiento por filas, las credenciales por equipo, su revocación y los límites ([guía](../SERVIDOR.md)). En el agente, el alta y la [credencial protegida](../AGENTE-POWERSHELL.md#cómo-se-protege-la-credencial) (bloque 4D). Lo relativo al panel y a las reparaciones es **diseño futuro**. Están **aprobados** la privacidad (D-19) y los requisitos de identidad estable (R-2), recuperación segura (R-5), ausencia de comandos arbitrarios (R-6) y límites de las reparaciones (R-7). Los mecanismos concretos son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md). Este documento no sustituye a una revisión de seguridad antes de un uso real.
+> **Estado: diseño, con una parte implementada en la fase 1.** El agente local ya aplica el filtro de privacidad, el identificador aleatorio, la validación de la configuración y la ausencia de ejecución de texto. En el servicio están implementados HTTPS, el aislamiento por filas, las credenciales por equipo, su revocación y los límites ([guía](../SERVIDOR.md)). Los [controles exigidos antes de recibir informes](#controles-antes-de-recibir-informes) están comprobados (D-53). En el agente, el alta y la [credencial protegida](../AGENTE-POWERSHELL.md#cómo-se-protege-la-credencial) (bloque 4D). Lo relativo al panel y a las reparaciones es **diseño futuro**. Están **aprobados** la privacidad (D-19) y los requisitos de identidad estable (R-2), recuperación segura (R-5), ausencia de comandos arbitrarios (R-6) y límites de las reparaciones (R-7). Los mecanismos concretos son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md). Este documento no sustituye a una revisión de seguridad antes de un uso real.
 
 KERASS es un objetivo atractivo: quien controle un sistema capaz de actuar sobre muchos equipos podría controlarlos todos. Por eso las reparaciones llegan tarde en el plan y con barreras independientes.
 
@@ -161,9 +161,9 @@ Un agente solo puede enviar sus informes, leer su configuración, recoger sus ó
 
 **Comunicaciones**
 
-- TLS 1.2 como mínimo y 1.3 cuando esté disponible.
+- TLS 1.2 como mínimo y 1.3 cuando esté disponible. Implementado, y [probado](../SERVIDOR.md#controles-de-seguridad-entrega-7) que 1.0 y 1.1 se rechazan.
 - El agente valida siempre el certificado. **No existirá una opción para ignorar errores**, tampoco en desarrollo: se usa un certificado propio en el que Windows confía (D-43).
-- PostgreSQL no se expone fuera de la red interna.
+- PostgreSQL no se expone fuera de la red interna. Lo vigila [`Test-KerassDeployment.ps1`](../SERVIDOR.md#comprobar-la-configuración).
 
 **Secretos**
 
@@ -176,7 +176,7 @@ Un agente solo puede enviar sus informes, leer su configuración, recoger sus ó
 
 DPAPI en ámbito de máquina permitiría descifrar a cualquier proceso local; por eso se usa el ligado a la cuenta del agente, junto con permisos de archivo. No protege de otro programa que use esa misma cuenta.
 
-Ningún secreto se escribe en registros, informes ni en Git. Los errores usan códigos propios, porque los mensajes originales pueden contener rutas o credenciales. El repositorio es público: conviene activar el análisis de secretos de GitHub antes de añadir código.
+Ningún secreto se escribe en registros, informes ni en Git. Los errores usan códigos propios, porque los mensajes originales pueden contener rutas o credenciales. El repositorio es público: el análisis de secretos de GitHub y el bloqueo al subirlos están activados (comprobado el 25 de diciembre de 2026).
 
 ## 6. Aislamiento entre organizaciones
 
@@ -262,9 +262,25 @@ Un actualizador automático es, en la práctica, ejecución remota de código co
 |---|---|
 | Generar informes (fase 1) | Lista de campos permitidos, prueba de privacidad y ausencia de ejecución de texto. **Implementado** |
 | Montar el laboratorio (fase 2) | Red aislada, datos ficticios y contraseñas exclusivas del laboratorio |
-| Recibir informes (fase 3) | TLS, credencial por agente, validación, control de duplicados, límites y aislamiento probado |
+| Recibir informes (fase 3) | TLS, credencial por agente, validación, control de duplicados, límites y aislamiento probado. **[Implementados y comprobados](#controles-antes-de-recibir-informes)** con datos ficticios. Los informes reales siguen sin autorizarse |
 | Publicar el panel (sin fase asignada) | Sesiones seguras, roles, CSRF y auditoría |
 | Conectar un ITSM (fase 3) | Credencial mínima y datos revisados. Los datos ya están [limitados](../SERVIDOR.md#tickets) y probados con una [copia de LEVIAIR](../PRUEBA-LEVIAIR.md), con una cuenta de rol mínimo. La cuenta real se usó en 3B.3 con un único ticket ficticio; el [proxy y las pausas](../INTEGRACION-LEVIAIR.md#seguridad) están implementados, y la conexión, desconectada y en pausa |
 | Ejecutar acciones (fase 4) | mTLS, MFA, ejecutor separado, firma, interruptor general y revisión específica |
 | Usar IA (fase 5) | Depuración de datos y decisión sobre qué puede salir de la organización |
 | Uso en una empresa real | Revisión externa, copias de seguridad probadas y análisis de privacidad |
+
+### Controles antes de recibir informes
+
+Revisados en la entrega 7 ([D-53](DECISIONS.md#d-53-controles-de-seguridad-antes-de-recibir-informes)). «Desechable» es una base temporal de pruebas; «real», el servicio del usuario, siempre con datos ficticios.
+
+| Control | Cómo se cumple | Probado en | Límite conocido |
+|---|---|---|---|
+| TLS | Solo HTTPS, 1.2 y 1.3. El agente rechaza otro certificado u otro nombre | Ambos; el rechazo de versiones antiguas, solo en desechable | El certificado caduca el 24 de diciembre de 2027, sin aviso |
+| Credencial por agente | Alta con código de un solo uso y 15 minutos. Solo hashes en la base y DPAPI en el equipo. Revocar surte efecto en la siguiente petición | Ambos | Una credencial robada sirve hasta revocarla. Otro programa de la misma cuenta de Windows puede leerla |
+| Validación | Contrato y límites, sin repetir valores recibidos en los errores | Desechable; en la real, solo informes válidos | — |
+| Control de duplicados | Un informe por equipo e identificador, también tras una caída | Ambos; las caídas, solo en desechable | — |
+| Límites | Tamaño, tiempo y cupos | Desechable | Los cupos se reinician con la API |
+| Aislamiento | RLS forzado en todas las tablas con datos | Desechable | En la base real solo hay una organización |
+| Un solo puerto publicado | `127.0.0.1:5443`; la base, ninguno | Archivos, de forma automática; en la real, a mano | No se vigilan los contenedores en marcha |
+
+**Cumplirlos no autoriza a recibir informes reales.** Esa decisión es aparte. Antes conviene resolver lo que queda para la entrega 8: hoy nada borra los informes antiguos ni hace copias de seguridad automáticas.

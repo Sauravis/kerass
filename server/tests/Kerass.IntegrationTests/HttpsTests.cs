@@ -54,6 +54,37 @@ public sealed class HttpsTests
         Assert.Equal(version, tls.SslProtocol);
     }
 
+    // La imagen de .NET rechaza TLS 1.0 y 1.1 aunque la API los admitiera. Esto comprueba que la API tampoco los pide.
+    [Fact]
+    public void La_API_solo_configura_TLS_1_2_y_1_3()
+    {
+        using var server = new Server("localhost");
+
+        Assert.Equal(SslProtocols.Tls12 | SslProtocols.Tls13, server.Protocols);
+    }
+
+    // El saludo se escribe a mano: un cliente actual puede negarse a usar esas versiones, y la prueba no diría nada del servidor.
+    // El mismo saludo con TLS 1.2 sí se acepta, así que lo rechazado es la versión.
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public async Task Rechaza_TLS_1_0_y_1_1(byte minor, bool accepted)
+    {
+        using var server = new Server("localhost");
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, server.Port, Stop);
+
+        await client.GetStream().WriteAsync(ClientHello(minor), Stop);
+        var record = new byte[7];
+        await client.GetStream().ReadExactlyAsync(record, Stop);
+
+        // Un registro empieza por su tipo, la versión y el tamaño. Tipo 22 y mensaje 2: el servidor acepta y contesta al saludo.
+        // Tipo 21, gravedad 2 y motivo 70: "versión no admitida", y se corta.
+        if (accepted) { Assert.Equal((22, 2), (record[0], record[5])); }
+        else { Assert.Equal((21, 2, 70), (record[0], record[5], record[6])); }
+    }
+
     [Fact]
     public async Task Hablar_HTTP_al_puerto_HTTPS_no_obtiene_respuesta()
     {
@@ -89,10 +120,32 @@ public sealed class HttpsTests
         Assert.DoesNotContain(server.Logs, line => line.Contains(secret) || line.Contains("PRIVATE KEY"));
     }
 
-    private static void Start(TestApi api)
+    // El primer mensaje de TLS (RFC 5246), que ofrece como máximo la versión 1.x indicada: 1 es TLS 1.0; 2, TLS 1.1; 3, TLS 1.2.
+    private static byte[] ClientHello(byte minor)
     {
-        api.UseKestrel(options => options.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps()));
+        byte[] extensions =
+        [
+            0, 10, 0, 6, 0, 4, 0, 29, 0, 23,        // Curvas: X25519 y P-256.
+            0, 11, 0, 2, 1, 0,                      // Puntos sin comprimir.
+            0, 13, 0, 8, 0, 6, 4, 1, 8, 4, 2, 1,    // Firmas: RSA con SHA-256, RSA-PSS y RSA con SHA-1.
+        ];
+        byte[] body =
+        [
+            3, minor, .. RandomNumberGenerator.GetBytes(32), 0,
+            0, 6, 0xC0, 0x2F, 0xC0, 0x13, 0, 0x2F,  // Cifrados: uno de TLS 1.2 y dos que también valen para TLS 1.0 y 1.1.
+            1, 0,                                   // Sin compresión.
+            0, (byte)extensions.Length, .. extensions,
+        ];
+        return [22, 3, 1, 0, (byte)(body.Length + 4), 1, 0, 0, (byte)body.Length, .. body];
+    }
+
+    // Devuelve las versiones de TLS que ha configurado la API: aquí llegan ya aplicadas, y no se cambian.
+    private static SslProtocols Start(TestApi api)
+    {
+        var protocols = SslProtocols.None;
+        api.UseKestrel(options => options.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(https => protocols = https.SslProtocols)));
         api.StartServer();
+        return protocols;
     }
 
     private static SslClientAuthenticationOptions Options(X509Certificate2? trusted, SslProtocols version = SslProtocols.None)
@@ -123,9 +176,10 @@ public sealed class HttpsTests
             File.WriteAllText(path, created.ExportCertificatePem());
             File.WriteAllText(KeyPath, key.ExportPkcs8PrivateKeyPem());
             api = new TestApi(https: (path, KeyPath));
-            Start(api);
+            Protocols = Start(api);
         }
 
+        public SslProtocols Protocols { get; }
         public X509Certificate2 Certificate { get; }
         public string KeyPath => Path.Combine(folder.FullName, "prueba.key");
         public IEnumerable<string> Logs => api.Logs.All;

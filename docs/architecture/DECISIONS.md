@@ -607,6 +607,22 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Situación:** implementada y [probada](../SERVIDOR.md#fallos-y-límites-entrega-6), sin cambios en la API, `Kerass.Core`, `Kerass.Storage`, la base de datos ni el agente. Con ella, la entrega 6 está **completada**.
 
+### D-53. Controles de seguridad antes de recibir informes
+
+*Aprobada el 25 de diciembre de 2026, para la entrega 7. Completa D-40, D-43 y D-52.*
+
+1. **Una orden cancelada por PostgreSQL da 503, no 500.** La API y la base tienen el mismo plazo, 5 segundos, y puede vencer antes cualquiera. Es un fallo pasajero en los dos casos. Los demás errores de la base, como un dato rechazado o un permiso que falta, siguen siendo 500.
+2. **Los plazos no cambian.** Separarlos solo haría más raro el problema; reconocer la cancelación lo resuelve siempre.
+3. **TLS se comprueba de dos formas:** qué versiones configura la API y qué responde el servidor. La imagen de .NET ya rechaza TLS 1.0 y 1.1, así que con la segunda sola no se notaría un cambio en la API.
+4. **La configuración de los contenedores se comprueba con un script,** `deploy/Test-KerassDeployment.ps1`, que lee los archivos sin arrancar nada ni abrir `deploy/.env`. Un servicio nuevo lo hace fallar hasta que se decidan sus redes.
+5. **Cerrar la entrega 7 no autoriza informes reales.** Exige una decisión aparte.
+
+**Alternativas descartadas:** subir el plazo de la API por encima del de PostgreSQL, que habría dado 500 siempre sin la corrección; y probar un certificado caducado desde Windows, que exigiría instalar otro certificado de confianza.
+
+**Límites:** el script no vigila los contenedores en marcha ni el cortafuegos. Las pruebas de integración pueden fallar de forma aislada con el equipo muy ocupado ([detalle](../SERVIDOR.md#controles-de-seguridad-entrega-7)).
+
+**Situación:** implementada y probada en bases desechables. Solo cambió `AgentRequest.cs` en el servicio; `Kerass.Core`, `Kerass.Storage`, la base de datos, el contrato y el agente siguen igual. **La corrección no está aplicada al servicio del usuario:** lo estará cuando se vuelva a crear su imagen. Con ella, la entrega 7 está **completada**.
+
 ## 2. Requisitos técnicos aprobados
 
 El **qué** está aprobado; el **cómo** es una recomendación que puede ajustarse.
@@ -726,7 +742,7 @@ Resueltas. Se conserva el resumen como historial:
 
 ### Panel y alcance del servicio central
 
-El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-52; el resto se decidirá antes de la entrega correspondiente.
+El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-53; el resto se decidirá antes de la entrega correspondiente.
 
 ### Para fases posteriores
 
@@ -735,7 +751,7 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
 | Probar el alta y el envío desde PowerShell 7 contra la API y el servicio KERASS reales (D-49 y D-50) | Usarlos con esa versión; requiere autorización expresa |
-| Decidir cuándo se admiten informes reales | Después de cerrar la entrega 7 de la fase 3 |
+| Decidir cuándo se admiten informes reales | Sin fecha; requiere autorización expresa. La entrega 7 está cerrada (D-53); conviene resolver antes la limpieza y las copias de la entrega 8 |
 | Volver a conectar con LEVIAIR y reanudar el envío de tickets (D-48) | Sin fecha; requiere autorización expresa |
 | Decidir la cuenta de Windows del agente programado; determina quién puede leer la credencial (D-05, D-43) | Entrega 10 de la fase 3 |
 | Autorizar las [mejoras pendientes del contrato](../CONTRATO.md#mejoras-pendientes); una exige modificar el agente | Sin fecha |
