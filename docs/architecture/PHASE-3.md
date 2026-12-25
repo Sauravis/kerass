@@ -1,6 +1,6 @@
 # Fase 3: servicio central. Propuesta de diseño y hoja de trabajo
 
-> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, aprobado:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). **Del bloque 3B está aprobado el 3B.1,** [incidencias](../SERVIDOR.md#incidencias) y [tickets](../SERVIDOR.md#tickets), con un LEVIAIR simulado (D-46). El resto no está implementado, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente puede [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio (bloque 4D, D-49), pero todavía no le envía informes. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
+> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, aprobado:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). **Del bloque 3B está aprobado el 3B.1,** [incidencias](../SERVIDOR.md#incidencias) y [tickets](../SERVIDOR.md#tickets), con un LEVIAIR simulado (D-46). **La [entrega 9](#entrega-9-envío-desde-el-agente) está completada** y validada en PowerShell 5.1, con informes ficticios (D-50). El resto no está implementado, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente puede [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio (bloque 4D, D-49) y [enviarle informes](../AGENTE-POWERSHELL.md#envío-de-informes) a mano (entrega 9, D-50). Los reales siguen sin autorizarse. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
 
 ## 1. Qué vamos a construir
 
@@ -212,7 +212,7 @@ La solución es que repetir la operación no cambie el resultado. Se llama **ide
 
 El agente debe reenviar **los mismos bytes**. Si volviera a generar el JSON, un simple espacio cambiaría el hash y provocaría un 409.
 
-**Límite asumido:** el registro de recepción se conserva 30 días. Un informe reenviado después se trataría como nuevo. La cola prevista del agente es de 24 horas, por lo que no debería ocurrir en el uso normal.
+**Límite asumido:** el registro de recepción se conserva 30 días. Un informe reenviado después se trataría como nuevo. La cola del agente es de 24 horas, por lo que no debería ocurrir en el uso normal.
 
 ### Orden y relojes equivocados
 
@@ -339,7 +339,7 @@ El límite de altas por dirección IP puede no distinguir equipos en Docker Desk
 | Reinicio ordenado | La API termina las peticiones en curso |
 | Informe que siempre provoca un 500 | El agente envía primero el más reciente, así que no bloquea los nuevos; caduca con la cola |
 
-La cola y los reintentos **no existen todavía** en el agente. Su diseño está en [AGENT.md](AGENT.md#8-errores-reintentos-y-recuperación).
+La cola y las esperas **existen desde la entrega 9**, pero la orden de envío la da una persona: repetirla sola corresponde a la entrega 10. Su diseño está en [AGENT.md](AGENT.md#8-errores-reintentos-y-recuperación) y su funcionamiento, en la [guía del agente](../AGENTE-POWERSHELL.md#envío-de-informes).
 
 `live` y `ready` son distintos a propósito: si falla PostgreSQL, la API sigue viva pero no está lista. Reiniciarla no arreglaría nada.
 
@@ -374,9 +374,9 @@ Como en las fases anteriores, se introducirían errores a propósito para compro
 3. **Agente con envío**, en el equipo de desarrollo y con PowerShell 5.1 (entrega 9).
 4. **Laboratorio**, con PowerShell 5.1 y 7.6.6 (entrega 10).
 
-El envío sería un **módulo y un script separados**. `Invoke-KerassAgent.ps1` seguiría funcionando sin red y sin servidor. El envío se activaría solo tras un alta explícita y usaría una cola propia, sin subir los informes antiguos ya acumulados.
+El envío es un **módulo y un script separados**, implementados en la entrega 9. `Invoke-KerassAgent.ps1` sigue funcionando sin red y sin servidor. El envío exige un alta explícita y usa una cola propia, sin subir los informes antiguos ya acumulados.
 
-Detalles de PowerShell 5.1 que habrá que cuidar: enviar bytes y no texto, para no alterar tildes ni el hash; asegurar TLS 1.2; y usar las mismas clases de .NET en ambas versiones, porque sus comandos web tratan los errores de forma distinta.
+Detalles de PowerShell 5.1 que se han cuidado: enviar bytes y no texto, para no alterar tildes ni el hash; asegurar TLS 1.2; y usar las mismas clases de .NET en ambas versiones, porque sus comandos web tratan los errores de forma distinta.
 
 ## 11. Organización del proyecto
 
@@ -384,7 +384,7 @@ Estructura prevista al terminar 3A. Lo que ya existe está en la [guía del serv
 
 ```text
 kerass/
-├── agent/                       Sin cambios hasta la entrega 9
+├── agent/                       Alta (4D), cola y envío (entrega 9)
 ├── contracts/
 │   ├── examples/                Los tres actuales, sin cambios
 │   ├── report.schema.json       Nuevo: esquema 1.0
@@ -579,7 +579,9 @@ flowchart LR
 
 ### Entrega 9. Envío desde el agente
 
-- **Cambio (D-43):** el alta y la credencial protegida con DPAPI se adelantaron al bloque 4D, ya cerrado. Aquí quedan la cola, los reintentos y el envío.
+- **Estado:** completada y [validada en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios ([D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). Se ha adelantado a las entregas 5 a 8, que siguen sin cerrar. PowerShell 7, sin validar. **No autoriza informes reales.**
+
+- **Cambio (D-43):** el alta y la credencial protegida con DPAPI se adelantaron al bloque 4D, ya cerrado. Aquí quedaban la cola, los reintentos y el envío.
 
 - **Objetivo:** conectar el agente real sin perder el modo local.
 - **Tareas:** cola limitada, reintentos y envío manual. **Requiere autorización expresa para modificar el agente.**
@@ -603,9 +605,10 @@ Con esto se cerraría el bloque 3A. Del 3B están aprobados 3B.1, 3B.2 y 3B.3; l
 |---|---|---|
 | Contrato 1.0 | Existe en código, esquema, ejemplos y pruebas | Base de la entrega 2 |
 | `installation_id` estable | Implementado | Se reutiliza en el alta |
-| Cola, envío y tarea programada | No existen | Entregas 9 y 10 |
+| Cola y envío manual | Implementados en la entrega 9 | La entrega 10 los usará de forma programada |
+| Tarea programada | No existe | Entrega 10 |
 | **Red del laboratorio** | Aislada: **no llega al equipo anfitrión**, donde estaría Docker | La entrega 10 necesita otra conexión de red, que hay que diseñar y autorizar |
-| PowerShell 7.6.6 | Solo está en el cliente del laboratorio | La entrega 9 se prueba en 5.1; la 7.6.6 espera a la 10 |
+| PowerShell 7.6.6 | Solo está en el cliente del laboratorio | La entrega 9 se ha probado en 5.1; la 7.6.6 sigue pendiente |
 | Ejecución con `LocalService` | Nunca probada | Alguna comprobación puede carecer de permisos |
 | Windows 11 | Sin validar (D-32) | 3A no cambia esa limitación |
 
@@ -649,7 +652,7 @@ Con esto se cerraría el bloque 3A. Del 3B están aprobados 3B.1, 3B.2 y 3B.3; l
 | N.º | Decisión | Antes de | Recomendación |
 |---|---|---|---|
 | P-15 | Plazos de conservación | Entrega 8 | Los del apartado 7 |
-| P-16 | Modificar el agente: envío (D-02) y cola (D-21) | Entrega 9 | Módulo separado y desactivado por defecto |
+| P-16 | Modificar el agente: envío (D-02) y cola (D-21) | Entrega 9 | Módulo separado y desactivado por defecto. **Aprobada en [D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)** |
 | P-17 | Cómo conectar el laboratorio con el servidor | Entrega 10 | Estudiar una red interna de Hyper-V limitada a un puerto |
 | P-18 | Declarar en el informe si la red está aislada | Bloque 3B | Campo opcional en una versión 1.1 |
 

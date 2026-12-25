@@ -2,12 +2,15 @@
 
 Primera versión (0.1.0) del agente de KERASS, correspondiente a la **fase 1** de la [hoja de ruta](VISION.md#3-desarrollo-progresivo). Lee el estado de un equipo Windows, detecta problemas mediante reglas y guarda un informe JSON.
 
-**El diagnóstico funciona solo en local:** no envía el informe, no repara nada y no necesita permisos de administrador ni instalar dependencias. Aparte, el equipo se puede [dar de alta](#alta-en-el-servicio-central) en el servicio central. Es opcional y tampoco envía informes: eso llegará en otra entrega.
+**El diagnóstico funciona solo en local:** no envía el informe, no repara nada y no necesita permisos de administrador ni instalar dependencias. Aparte, y solo si una persona lo pide, el equipo se puede [dar de alta](#alta-en-el-servicio-central) en el servicio central y [enviarle informes](#envío-de-informes) con otra orden.
+
+> **Los informes reales siguen sin autorizarse.** El envío solo se ha probado con informes ficticios y una base desechable.
 
 | Estado | Detalle |
 |---|---|
-| Pruebas automáticas | PowerShell 5.1.19041.6456, en el equipo de desarrollo: [167 correctas](#pruebas-del-alta-bloque-4d). PowerShell 7.6.6, en el laboratorio: [124 correctas y 1 omitida](#pruebas-automáticas-finales-de-la-fase-2), de las 125 anteriores al alta, y [38 de 38](#validación-del-alta-en-powershell-7) del alta |
+| Pruebas automáticas | PowerShell 5.1.19041.6456, en el equipo de desarrollo: [228 correctas](#pruebas-del-envío-entrega-9). PowerShell 7.6.6, en el laboratorio: [124 correctas y 1 omitida](#pruebas-automáticas-finales-de-la-fase-2), de las 125 anteriores al alta, y [38 de 38](#validación-del-alta-en-powershell-7) del alta |
 | [Alta en el servicio central](#alta-en-el-servicio-central) | Validada en PowerShell 5.1, contra la API real, y en [PowerShell 7.6.6](#validación-del-alta-en-powershell-7), contra una API imitada |
+| [Envío de informes](#envío-de-informes) | Validado en PowerShell 5.1, contra la API real y con informes ficticios. **PowerShell 7, sin validar** |
 | Ejecución real en el [laboratorio](#validación-en-el-laboratorio-fase-2) | Windows 10 Enterprise Evaluation 22H2, con Windows PowerShell 5.1 y PowerShell 7.6.6 |
 | Todavía no validado | Windows 11, [aplazado](architecture/DECISIONS.md#d-32-validación-en-windows-11-aplazada) por requisitos de hardware |
 | Fase 1 | Cerrada documentalmente |
@@ -33,6 +36,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\agent\Invoke-KerassAge
 |---|---|
 | `-ConfigPath` | Usar otro archivo de configuración |
 | `-DataDirectory` | Guardar la identidad y los informes en otra carpeta |
+| `-Queue` | Dejar además una copia en la [cola de envío](#envío-de-informes). Tampoco así usa la red |
+
+Sin `-Queue`, el diagnóstico solo guarda el informe en `reports` y no crea ninguna cola.
 
 El código de salida es `0` si el agente funcionó, aunque encuentre problemas, y `1` si no pudo completar el informe.
 
@@ -98,6 +104,71 @@ Hace un solo intento. La conexión usa TLS 1.2, valida siempre el certificado, n
 | La instalación ya pertenece a otra ficha | Pedir el código para esa ficha |
 | La credencial está dañada, o es de otra cuenta o equipo | Repetir el alta con `-Replace` |
 
+## Envío de informes
+
+> Entrega 9, implementada y validada en PowerShell 5.1 el 25 de diciembre de 2026 ([D-50](architecture/DECISIONS.md#d-50-cola-y-envío-de-informes)). El envío es **manual**: el automático programado corresponde a la entrega 10. **No enviar informes reales:** todavía no están autorizados.
+
+### Cómo se envía
+
+Hace falta un [alta](#alta-en-el-servicio-central). Son dos órdenes separadas, con la misma cuenta de Windows y la misma carpeta de datos:
+
+```powershell
+.\agent\Invoke-KerassAgent.ps1 -Queue
+.\agent\Send-KerassReport.ps1
+```
+
+1. **`Invoke-KerassAgent.ps1 -Queue`** hace el diagnóstico, guarda el informe en `reports` y deja una copia idéntica en `queue`. No se conecta a nada.
+2. **`Send-KerassReport.ps1`** hace una ronda: envía lo que hay en `queue` y termina. Sin alta, no se conecta.
+
+Solo se envía lo que entró con `-Queue`. Los informes que ya estaban en `reports` nunca se envían solos.
+
+| Parámetro de `Send-KerassReport.ps1` | Uso |
+|---|---|
+| `-DataDirectory` | Otra carpeta de datos. Debe ser la misma que usen el diagnóstico y el alta |
+| `-Now` | Intentarlo sin esperar a que termine la pausa tras un fallo |
+
+El código de salida es `0` si no hubo problemas, también cuando no hay nada que enviar o todavía toca esperar. Es `1` si algo no se pudo entregar o se apartó.
+
+### La cola
+
+| En la carpeta de datos | Qué contiene |
+|---|---|
+| `queue` | Copias pendientes de enviar |
+| `rejected` | Copias apartadas. El motivo está en el nombre, como `report_invalid` |
+| `queue-state.json` | Hora del próximo intento, fallos seguidos, total descartado y dirección del servidor. Sin secretos |
+
+- **Caduca a las 24 horas.** El servidor toma por actual un informe de más de 25, y podría abrir o cerrar incidencias por error. También se retira uno con fecha futura, porque el reloj ha cambiado.
+- **Ocupa 50 MB como máximo.** Si no caben todos, se quitan los más antiguos.
+- **Quitar un informe de la cola no lo borra del equipo:** el original sigue en `reports`. El total descartado se indica en el campo `dropped_reports` de los informes siguientes.
+- **Orden:** primero el más reciente. Los atrasados completan el historial, pero no cambian el estado actual ni abren incidencias. Por eso, una avería que aparece y desaparece sin conexión no abre ninguna.
+- **Por ronda:** 50 informes o 2 minutos como máximo.
+- **Cambio de servidor:** si un alta nueva apunta a otra dirección, lo pendiente se aparta para no enviarlo allí.
+
+### Qué ocurre con cada respuesta
+
+| Respuesta | Qué hace el agente |
+|---|---|
+| 202, guardado o ya recibido | Lo quita de la cola |
+| Sin conexión, sin respuesta, 408, 429, 5xx o cuerpo incompleto | Lo conserva y lo intenta más tarde |
+| 401 o 403 | Lo conserva, espera 30 minutos y pide revisar el alta |
+| 400, 409, 413, 415 o 422, con el código propio de KERASS | Lo aparta en `rejected` y sigue con el siguiente |
+| Certificado no válido | No envía nada y conserva la cola |
+| Una redirección o cualquier otra respuesta que no sea de KERASS | Lo conserva y se detiene |
+
+- **Un fallo temporal nunca aparta un informe,** por muchas veces que se repita. Solo sale de la cola por caducidad o por espacio.
+- **Un informe problemático no bloquea a los demás:** ante un 500, o un 503 porque la validación no termina, se prueba el siguiente. Tres seguidos terminan la ronda.
+- **Esperas:** 5, 10, 20 y 30 minutos, más hasta uno al azar. Si el servidor pide más con `Retry-After`, se respeta, con un máximo de una hora. Como el envío es manual, nadie lo repite solo: la espera evita insistir demasiado pronto.
+- **Sin duplicados:** se envían siempre los mismos bytes, así que el servidor reconoce un informe repetido aunque se perdiera su respuesta.
+
+### Seguridad del envío
+
+- **Autenticación:** usa la credencial del equipo, [cifrada con DPAPI](#cómo-se-protege-la-credencial). Solo la descifra para la petición y no aparece en mensajes ni errores. Un rechazo no la borra ni repite el alta.
+- **TLS:** las mismas reglas que el alta: TLS 1.2, certificado siempre validado, sin redirecciones ni proxy, y con límites de tiempo y tamaño.
+- **Antes de enviar** comprueba que el archivo es un informe de esta instalación y que no supera 256 KiB.
+- **Un solo módulo usa la red,** `Kerass.Server.psm1`, y el diagnóstico no lo carga. Una prueba lo comprueba.
+
+**Qué no evita.** Otro programa de la misma cuenta podría leer la credencial o alterar la cola.
+
 ## Cómo funciona
 
 ```mermaid
@@ -113,7 +184,9 @@ flowchart LR
 |---|---|
 | `Invoke-KerassAgent.ps1` | Programa principal del diagnóstico: une los pasos |
 | `Register-KerassAgent.ps1` | [Alta](#alta-en-el-servicio-central) en el servicio central |
-| `src/Kerass.Server.psm1` | Conexión HTTPS y credencial cifrada. Solo lo carga el alta |
+| `Send-KerassReport.ps1` | [Envío](#envío-de-informes) de los informes que esperan en la cola |
+| `src/Kerass.Server.psm1` | Conexión HTTPS y credencial cifrada. Solo lo cargan el alta y el envío |
+| `src/Kerass.Queue.psm1` | Cola local, esperas y orden de envío. No usa la red |
 | `config/agent.config.json` | Umbrales, servicios y dominios |
 | `src/Kerass.Config.psm1` | Valida la configuración |
 | `src/Kerass.Collectors.psm1` | Lee el equipo y devuelve hechos |
@@ -221,7 +294,7 @@ Hay dos identificadores aleatorios. `report_id` cambia en cada informe; `install
 
 ### Resultados
 
-El agente ha pasado de 79 pruebas automáticas, al cerrar la fase 1, a 125, al cerrar la fase 2, y a [167](#pruebas-del-alta-bloque-4d), con el alta.
+El agente ha pasado de 79 pruebas automáticas, al cerrar la fase 1, a 125, al cerrar la fase 2, a [167](#pruebas-del-alta-bloque-4d), con el alta, y a [228](#pruebas-del-envío-entrega-9), con el envío.
 
 Realizadas el 23 de diciembre de 2026 en el equipo de desarrollo, al cerrar la fase 1:
 
@@ -307,6 +380,31 @@ Que las dos primeras sumen 38 es una coincidencia: son pruebas distintas.
 **Defecto corregido antes de esta validación.** En PowerShell 7, con el servidor apagado, el agente decía que no se sabía si el código se había gastado. Ahora indica que no llegó a enviarse, como en la 5.1.
 
 **Sin validar en ninguna versión:** el alta con una cuenta de servicio.
+
+### Pruebas del envío (entrega 9)
+
+Realizadas el 25 de diciembre de 2026 en el equipo de desarrollo, con PowerShell 5.1.19041.6456 e informes ficticios:
+
+| Prueba | Resultado |
+|---|---|
+| Pruebas automáticas del agente | **228 de 228:** las 167 anteriores y 61 de la cola y el envío |
+| Extremo a extremo contra la API real, con el certificado de desarrollo en solo lectura y una base desechable | **41 de 41** |
+| Certificado falso, con todo el entorno desechable | **17 de 17** |
+| Alta contra la API real, repetida porque ahora comparte la conexión HTTPS con el envío | **30 de 30** |
+| Defectos introducidos a propósito en copias | 16 detectados de 16 |
+
+Las 41 y las 17 incluyen las comprobaciones de aislamiento y limpieza del propio entorno.
+
+- **Entrega:** el informe se guarda idéntico, y repetirlo no lo duplica.
+- **Averías:** con la base parada, el servidor apagado o la respuesta perdida, nada se pierde y cada informe acaba guardado una sola vez.
+- **Revocación:** el informe espera en la cola y llega tras repetir el alta.
+- **Servidores no fiables:** certificado falso o de otra dirección, redirección y respuestas hostiles. Ninguno hizo perder un informe.
+- **Incidencias:** las abre el informe actual, no uno atrasado.
+- **Privacidad:** ningún secreto en mensajes, registros ni en claro en el disco.
+
+**LEVIAIR no se utilizó** y no se generó ningún ticket. Tampoco se usó la base real de KERASS.
+
+**Sin validar:** el envío en PowerShell 7, ni siquiera sus pruebas automáticas; con una cuenta de servicio; y desde otro equipo.
 
 ### Validación en el laboratorio (fase 2)
 
@@ -403,22 +501,38 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\agent-test\Test
 
 Necesita Docker, las imágenes de KERASS ya compiladas y el certificado en el que Windows confía, que usa en solo lectura. No descarga nada, ni toca la base real, la identidad del equipo o LEVIAIR. `-Keep` conserva los contenedores para examinarlos.
 
-**En PowerShell 7,** el alta se prueba en el laboratorio, sin red, Docker ni servidor:
+El envío tiene su propia prueba, con las mismas necesidades. Usa los ejemplos ficticios de `contracts/examples` y comprueba el aislamiento antes de arrancar nada:
 
-1. En el equipo de desarrollo, crear una ISO con los archivos de un commit. Se guarda en `%LOCALAPPDATA%\KERASS-iso`, que no debe existir antes:
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\agent-test\Test-KerassDelivery.ps1 -TrustedCertificate
+```
+
+Sin `-TrustedCertificate` crea un certificado desechable en el que Windows no confía, y comprueba que el agente se niega a enviar. Con `-CheckOnly` solo revisa el aislamiento.
+
+**En PowerShell 7,** el alta y el envío se prueban en el laboratorio, sin red, Docker ni servidor:
+
+1. En el equipo de desarrollo, crear una ISO con los archivos de un commit. Se guarda en `%LOCALAPPDATA%\KERASS9-iso`, que no debe existir antes. Con `-CheckOnly` solo muestra el contenido previsto:
 
    ```powershell
+   .\deploy\agent-test\New-KerassTransferIso.ps1 -Commit <commit> -CheckOnly
    .\deploy\agent-test\New-KerassTransferIso.ps1 -Commit <commit>
    ```
+
+   Lleva el agente completo con sus pruebas, los tres ejemplos ficticios, la prueba sin red y `SHA256SUMS.txt`. La lista sale del commit. Si encuentra un archivo inesperado o algo con forma de secreto, se detiene.
 
 2. Conectar la ISO a la máquina virtual, a mano, y copiar su contenido a una carpeta.
 3. Desde esa carpeta, con PowerShell 7 y **sin permisos de administrador**:
 
    ```powershell
+   pwsh -NoProfile -ExecutionPolicy Bypass -File .\agent\tests\Invoke-KerassTests.ps1
    pwsh -NoProfile -ExecutionPolicy Bypass -File .\Test-KerassEnrollmentOffline.ps1 -Paste
    ```
 
+   La primera orden ejecuta el diagnóstico real de esa máquina en una carpeta temporal, sin enviarlo. La segunda usa solo informes ficticios. Es normal que se omita la prueba que compara con el código del servidor, porque no viaja en la ISO.
+
 Windows pide confirmación al añadir un certificado temporal y al retirarlo: hay que aceptar las dos veces. `-Paste` añade la prueba manual, con un código inventado.
+
+> **Pendiente de ejecutar:** desde la entrega 9, la prueba sin red cubre también el envío, pero todavía no se ha ejecutado en PowerShell 7. En el equipo de desarrollo solo se ha ensayado su lógica en la 5.1, sin conexiones.
 
 ## Limitaciones
 
@@ -428,12 +542,13 @@ Windows pide confirmación al añadir un certificado temporal y al retirarlo: ha
 - **DNS:** Windows puede responder desde su memoria temporal (caché) y ocultar un fallo reciente, también del DNS interno. Solo se consultan direcciones IPv4. Que un dominio resuelva no demuestra que Active Directory funcione.
 - **Red aislada:** si se declara `not_expected` en un equipo que sí necesita Internet, ese fallo no se señalará. El informe no indica qué se había declarado.
 - **Red:** se analiza una sola conexión, la principal. Una VPN puede cambiar el resultado.
-- **Los informes se acumulan:** esta versión no borra los antiguos.
-- **Se ejecuta a mano:** no hay tarea programada.
-- **No envía informes al servicio central** ni tiene cola de envío. Solo puede [darse de alta](#alta-en-el-servicio-central).
+- **Los informes se acumulan:** esta versión no borra los antiguos de `reports` ni los apartados de `rejected`.
+- **Se ejecuta a mano:** no hay tarea programada, ni para el diagnóstico ni para el envío. Corresponde a la entrega 10.
+- **Los informes reales no están autorizados.** El [envío](#envío-de-informes) solo se ha probado con informes ficticios.
+- **El envío no está validado en PowerShell 7.**
 - **En PowerShell 7, el alta solo se ha probado contra una API imitada,** no contra el servicio real. En la 5.1 se ha probado con los dos.
 - **La credencial depende de la cuenta de Windows:** si el agente pasa a ejecutarse con otra, hay que repetir el alta.
-- **El alta usa solo TLS 1.2 y no admite proxy.** Basta para el uso actual, dentro del mismo equipo.
+- **El alta y el envío usan solo TLS 1.2 y no admiten proxy.** Basta para el uso actual, dentro del mismo equipo.
 - **No crea tickets en LEVIAIR** ni en otra plataforma.
 - **No ejecuta reparaciones:** solo informa.
 - El [JSON Schema](CONTRATO.md) define el formato exacto, pero el agente no lo usa: comprueba el contrato con sus propias pruebas.

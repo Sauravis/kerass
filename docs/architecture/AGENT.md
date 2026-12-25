@@ -1,12 +1,12 @@
 # Agente de Windows
 
-> **Estado: fase 1 implementada en su primera versión; el resto es diseño.** Funciona el agente PowerShell local, probado solo en Windows 10, con PowerShell 5.1 y 7.6.6; la validación en Windows 11 está aplazada (D-32). También está implementada el alta en el servicio central con credencial protegida (bloque 4D, D-49), validada en PowerShell 5.1 y, contra una API imitada, en la 7.6.6. La cola, el envío, la tarea programada, el servicio .NET y el ejecutor **no existen**. El comportamiento real está en la [guía del agente](../AGENTE-POWERSHELL.md). Están **aprobados** las dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04), los sistemas operativos (D-17), el alcance inicial (D-18), la privacidad (D-19), las decisiones posteriores (D-24 a D-28 y D-30 a D-33) y los requisitos R-1 a R-7. El resto son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md).
+> **Estado: fase 1 implementada en su primera versión; el resto es diseño.** Funciona el agente PowerShell local, probado solo en Windows 10, con PowerShell 5.1 y 7.6.6; la validación en Windows 11 está aplazada (D-32). También está implementada el alta en el servicio central con credencial protegida (bloque 4D, D-49), validada en PowerShell 5.1 y, contra una API imitada, en la 7.6.6; y la cola con envío manual (entrega 9, D-50), validados solo en PowerShell 5.1 y con informes ficticios. La tarea programada, el servicio .NET y el ejecutor **no existen**. El comportamiento real está en la [guía del agente](../AGENTE-POWERSHELL.md). Están **aprobados** las dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04), los sistemas operativos (D-17), el alcance inicial (D-18), la privacidad (D-19), las decisiones posteriores (D-24 a D-28 y D-30 a D-33) y los requisitos R-1 a R-7. El resto son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md).
 
 ## 1. Responsabilidades
 
-**Hace hoy:** leer el estado del equipo, aplicar reglas simples y guardar un informe local. Aparte, [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio central cuando una persona lo pide.
+**Hace hoy:** leer el estado del equipo, aplicar reglas simples y guardar un informe local. Aparte, [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio central, guardar informes en una cola temporal y [enviarlos](../AGENTE-POWERSHELL.md#envío-de-informes), solo cuando una persona lo pide.
 
-**Hará más adelante:** guardar informes en una cola temporal y enviarlos.
+**Hará más adelante:** hacerlo de forma programada (entrega 10).
 
 **No hace:** abrir puertos, recibir scripts, ejecutar comandos enviados por el servidor, modificar el equipo, leer documentos ni capturar pantalla o teclado.
 
@@ -42,7 +42,7 @@ flowchart LR
     CL --> EN["Emisor HTTPS<br/>desde la fase 3"]
 ```
 
-La cola y el emisor no están implementados: hoy el informe termina en un archivo local.
+La cola y el emisor están implementados desde la entrega 9, pero son opcionales y se usan a mano. Sin `-Queue`, el informe termina en un archivo local. El planificador no existe.
 
 - **Un recopilador por área**, independiente y con límite de tiempo.
 - **El normalizador usa una lista de campos permitidos.** Copia solo los campos previstos; todo lo demás se pierde. Es más seguro que intentar borrar los campos peligrosos, porque un dato nuevo queda excluido por defecto.
@@ -155,7 +155,7 @@ Dos aclaraciones:
 
 Principio general: **ante un fallo, el agente envía menos información o espera; nunca reduce la seguridad**. Por ejemplo, si el certificado del servidor no es válido, no envía nada.
 
-Está implementado lo que afecta al funcionamiento local: tiempo límite por comprobación, códigos de error, escritura segura, bloqueo de ejecuciones simultáneas y protección de la identidad. También, el alta y la credencial protegida (bloque 4D). **Lo relativo a cola, envío, reintentos, configuración remota, límite global de la ronda y registro local es diseño futuro.**
+Está implementado lo que afecta al funcionamiento local: tiempo límite por comprobación, códigos de error, escritura segura, bloqueo de ejecuciones simultáneas y protección de la identidad. También, el alta y la credencial protegida (bloque 4D), y la cola, el envío y las esperas tras un fallo (entrega 9, [D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). **Lo relativo a repetir el envío de forma programada, configuración remota, límite global de la ronda de diagnóstico y registro local es diseño futuro:** hoy los avisos solo salen en pantalla. El [comportamiento exacto](../AGENTE-POWERSHELL.md#qué-ocurre-con-cada-respuesta) está en la guía.
 
 ### Respuesta ante cada problema
 

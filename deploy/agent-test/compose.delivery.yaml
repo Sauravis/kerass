@@ -1,0 +1,60 @@
+# Entorno desechable para probar el envío de informes (entrega 9). Lo arranca y lo retira Test-KerassDelivery.ps1.
+# Usa el KERASS ya compilado con una base vacía que vive en memoria. No conoce la base real ni LEVIAIR.
+# Todo lo que crea se llama kerass-envio-prueba. El certificado también es suyo: Windows no confía en él.
+name: kerass-envio-prueba
+
+services:
+  api:
+    extends:
+      file: compose.yaml
+      service: api
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+      certificate:
+        condition: service_completed_successfully
+    ports: !override
+      - "127.0.0.1:5460:8443"
+      - "127.0.0.2:5460:8443"   # Sigue siendo este equipo, pero el certificado no cubre esa dirección.
+
+  certificate:
+    extends:
+      file: ../compose.yaml
+      service: certificate
+    pull_policy: never
+
+  db:
+    extends:
+      file: compose.yaml
+      service: db
+
+  migrate:
+    extends:
+      file: compose.yaml
+      service: migrate
+
+  admin:
+    extends:
+      file: compose.yaml
+      service: admin
+
+  # Servidor que responde a los informes como no debe.
+  hostile:
+    extends:
+      file: compose.yaml
+      service: hostile
+    depends_on:
+      certificate:
+        condition: service_completed_successfully
+    ports: !override
+      - "127.0.0.1:5462-5468:5462-5468"
+    volumes: !override
+      - ./hostile-delivery.conf:/etc/nginx/nginx.conf:ro
+      - certificates:/certificates:ro
+
+networks:
+  data:
+    internal: true
+
+volumes:
+  certificates:

@@ -109,6 +109,8 @@ function New-KerassReport {
         [AllowEmptyCollection()][object[]]$Check = @(),
         [AllowEmptyCollection()][object[]]$Finding = @(),
         [Parameter(Mandatory = $true)][long]$DurationMs,
+        [long]$QueuedReports = 0,
+        [long]$DroppedReports = 0,
         [string]$ReportId = [guid]::NewGuid().ToString(),
         [datetime]$CollectedAt = [datetime]::UtcNow
     )
@@ -127,8 +129,8 @@ function New-KerassReport {
         system         = $System
         checks         = @($Check)
         findings       = @($Finding)
-        # En esta versión local no hay cola de envío, por lo que ambos contadores son cero.
-        agent_health   = [ordered]@{ duration_ms = $DurationMs; queued_reports = 0; dropped_reports = 0 }
+        # Los dos contadores son cero si el diagnóstico no usa la cola de envío.
+        agent_health   = [ordered]@{ duration_ms = $DurationMs; queued_reports = $QueuedReports; dropped_reports = $DroppedReports }
     }
 }
 

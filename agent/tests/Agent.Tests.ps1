@@ -4,10 +4,10 @@ Import-Module (Join-Path $agentRoot 'src\Kerass.Report.psm1') -Force
 . (Join-Path $PSScriptRoot 'ContractHelper.ps1')
 
 function Invoke-TestAgent {
-    param([string]$Data, [string]$Config = (Join-Path $agentRoot 'config\agent.config.json'))
+    param([string]$Data, [string]$Config = (Join-Path $agentRoot 'config\agent.config.json'), [switch]$Queue)
     # Se usa el mismo ejecutable que lanza las pruebas: powershell.exe (5.1) o pwsh.exe (7).
     $exe = (Get-Process -Id $PID).Path
-    $output = & $exe -NoProfile -File (Join-Path $agentRoot 'Invoke-KerassAgent.ps1') -DataDirectory $Data -ConfigPath $Config
+    $output = & $exe -NoProfile -File (Join-Path $agentRoot 'Invoke-KerassAgent.ps1') -DataDirectory $Data -ConfigPath $Config $(if ($Queue) { '-Queue' })
     $code = $LASTEXITCODE
     $file = Get-ChildItem (Join-Path $Data 'reports') -Filter *.json -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
     @{ Code = $code; Output = $output -join "`n"; Json = $(if ($file) { Get-Content $file.FullName -Raw -Encoding UTF8 }) }
@@ -45,6 +45,33 @@ Describe 'Agente completo' {
         try { $second = Invoke-TestAgent -Data $data } finally { $lock.Dispose() }
         $second.Code | Should Be 1
         $second.Output | Should Match 'otra ejecuci'
+    }
+}
+
+Describe 'Agente completo con la cola de envío' {
+    # El informe es el de este equipo, pero no sale de la carpeta temporal: no hay alta ni se llama al envío.
+    $data = Join-Path $TestDrive 'cola'
+    $queue = Join-Path $data 'queue'
+    It 'sin -Queue no crea la cola' {
+        (Invoke-TestAgent -Data $data).Code | Should Be 0
+        @(Get-ChildItem $data -Name | Sort-Object) -join ',' | Should Be 'agent.lock,installation.json,reports'
+    }
+    It 'con -Queue deja en la cola los mismos bytes y cuenta lo que ya había' {
+        [void][IO.Directory]::CreateDirectory($queue)
+        $now = [datetime]::UtcNow
+        [IO.File]::WriteAllText((Join-Path $queue "report-$($now.AddHours(-1).ToString("yyyyMMdd'T'HHmmss'Z'"))-00000001.json"), '{}')
+        [IO.File]::WriteAllText((Join-Path $queue "report-$($now.AddHours(-30).ToString("yyyyMMdd'T'HHmmss'Z'"))-00000002.json"), '{}')
+        $run = Invoke-TestAgent -Data $data -Queue
+        $run.Code | Should Be 0
+        $run.Output | Should Match 'Todavía no se ha enviado|no se ha enviado'
+        $report = $run.Json | ConvertFrom-Json
+        Test-KerassContract $report | Should BeNullOrEmpty
+        $report.agent_health.queued_reports | Should Be 1
+        $report.agent_health.dropped_reports | Should Be 1
+        $queued = @(Get-ChildItem $queue -Name)
+        $queued.Count | Should Be 2
+        $last = Get-ChildItem (Join-Path $data 'reports') | Sort-Object LastWriteTime | Select-Object -Last 1
+        (Get-FileHash (Join-Path $queue $last.Name)).Hash | Should Be (Get-FileHash $last.FullName).Hash
     }
 }
 
@@ -114,9 +141,12 @@ Describe 'Reglas de seguridad del código' {
             $banned = @($commands | Where-Object { $_ -match '^(iex|iwr|irm|curl|wget|Invoke-(Expression|WebRequest|RestMethod|Command|CimMethod|WmiMethod)|Start-(Process|Service|BitsTransfer)|(Stop|Restart|Set|New|Remove)-(Service|Item|ItemProperty|CimInstance|Computer)|Add-Type)$' })
             $banned -join ',' | Should Be ''
             $tree.Extent.Text | Should Not Match 'WebClient|HttpClient|TcpClient|Sockets|ScriptBlock\]::Create|DownloadString'
-            # Solo un módulo puede hacer peticiones, y solo el alta puede cargarlo.
+            # Solo un módulo puede hacer peticiones, y solo pueden cargarlo el alta y el envío.
             if ($file.Name -ne 'Kerass.Server.psm1') { $tree.Extent.Text | Should Not Match 'WebRequest|ServicePoint|https?://(?!127\.0\.0\.1:5443)' }
-            if ($file.Name -notin 'Kerass.Server.psm1', 'Register-KerassAgent.ps1') { $tree.Extent.Text | Should Not Match "Kerass\.Server|'Server'|Register-Kerass" }
+            if ($file.Name -notin 'Kerass.Server.psm1', 'Register-KerassAgent.ps1', 'Send-KerassReport.ps1') { $tree.Extent.Text | Should Not Match "Kerass\.Server|'Server'|Register-Kerass" }
+            # La ayuda puede nombrar el envío, pero ningún otro script puede lanzarlo.
+            $code = @($tokens | Where-Object { $_.Kind -ne 'Comment' } | ForEach-Object { $_.Text }) -join ' '
+            if ($file.Name -notin 'Kerass.Server.psm1', 'Send-KerassReport.ps1') { $code | Should Not Match 'Send-Kerass' }
             # Nadie puede desactivar la comprobación de certificados.
             $tree.Extent.Text | Should Not Match 'ServerCertificateValidationCallback\s*=|CertificatePolicy'
         }

@@ -1,0 +1,16 @@
+# Se añade a compose.delivery.yaml con Test-KerassDelivery.ps1 -TrustedCertificate.
+# Lo único que comparte con el entorno real es el certificado de desarrollo, en solo lectura: es el que Windows reconoce.
+services:
+  api:
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+  hostile:
+    depends_on: !reset {}
+  certificate:
+    profiles: ["nunca"]
+
+volumes:
+  certificates: !override
+    external: true
+    name: kerass_certificates

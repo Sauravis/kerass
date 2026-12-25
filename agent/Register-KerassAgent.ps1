@@ -31,7 +31,7 @@ $lock = $null
 if (-not $DataDirectory) { $DataDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'KERASS' }
 
 try {
-    foreach ($name in 'Report', 'Server') { Import-Module (Join-Path $PSScriptRoot "src\Kerass.$name.psm1") -Force }
+    foreach ($name in 'Report', 'Queue', 'Server') { Import-Module (Join-Path $PSScriptRoot "src\Kerass.$name.psm1") -Force }
 
     $DataDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DataDirectory)
     [void][System.IO.Directory]::CreateDirectory($DataDirectory)
@@ -56,6 +56,13 @@ try {
 
     Write-Host 'Equipo dado de alta. La credencial está guardada y cifrada para esta cuenta de Windows.' -ForegroundColor Green
     Write-Host 'No se ha enviado ningún informe.'
+    # La nueva credencial quita la espera tras un rechazo. Lo pendiente para otro servidor no debe llegar a este.
+    try {
+        $access = Import-KerassCredential -Directory $DataDirectory -InstallationId $installationId
+        $moved = Set-KerassQueueServer -Directory $DataDirectory -Server $access.Server
+        if ($moved -gt 0) { Write-Host "Se han apartado $moved informes que eran para otro servidor." -ForegroundColor Yellow }
+    }
+    catch { Write-Host 'El alta es correcta, pero no se ha podido preparar la cola. Se hará en el primer envío.' -ForegroundColor Yellow }
 }
 catch {
     Write-Host "KERASS no ha podido completar el alta: $($_.Exception.Message)" -ForegroundColor Red

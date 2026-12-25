@@ -4,7 +4,7 @@ Un **contrato** es el acuerdo sobre la forma exacta del informe que genera el ag
 
 La definición formal es [`contracts/report.schema.json`](../contracts/report.schema.json), un **JSON Schema**: un archivo JSON que describe cómo deben ser otros archivos JSON. Este documento lo explica.
 
-> **Situación:** el esquema está implementado y probado (bloque 2A, cerrado documentalmente), y lo aplica el [validador de `Kerass.Core`](SERVIDOR.md#kerasscore-el-validador) (bloque 2B, completado y aprobado). El servicio lo usa al [recibir informes](SERVIDOR.md#recepción-de-informes), antes de guardarlos (bloque 4C). El agente puede darse de alta, pero todavía no envía informes.
+> **Situación:** el esquema está implementado y probado (bloque 2A, cerrado documentalmente), y lo aplica el [validador de `Kerass.Core`](SERVIDOR.md#kerasscore-el-validador) (bloque 2B, completado y aprobado). El servicio lo usa al [recibir informes](SERVIDOR.md#recepción-de-informes), antes de guardarlos (bloque 4C). El agente puede [enviarlos](AGENTE-POWERSHELL.md#envío-de-informes) a mano desde la entrega 9, que no cambió el contrato. Los reales siguen sin autorizarse.
 
 ## De dónde sale
 
@@ -27,7 +27,7 @@ Todos los campos de esta tabla son obligatorios.
 | `system.os_build` | Número de compilación de Windows |
 | `checks` | Lista de comprobaciones, con una como mínimo |
 | `findings` | Lista de problemas detectados; puede estar vacía |
-| `agent_health` | `duration_ms`, `queued_reports` y `dropped_reports`. Los dos últimos son hoy siempre 0 |
+| `agent_health` | `duration_ms`, `queued_reports` y `dropped_reports`. Los dos últimos son 0 salvo que el diagnóstico use la [cola](AGENTE-POWERSHELL.md#la-cola): cuántos informes esperaban antes de este y el total descartado |
 
 Un **UUID** es un identificador de 32 cifras hexadecimales. `installation_id` identifica una instalación, pero **no demuestra quién envía el informe**: cualquiera podría copiarlo.
 

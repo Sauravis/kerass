@@ -1,8 +1,8 @@
 # Servicio central
 
-Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. [Da de alta equipos](#alta-de-un-equipo) y [recibe y guarda sus informes](#recepción-de-informes) en una [base de datos](#base-de-datos) que separa organizaciones y equipos. **Solo se ha probado con datos ficticios:** el agente ya puede [darse de alta](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), pero todavía no envía informes.
+Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. [Da de alta equipos](#alta-de-un-equipo) y [recibe y guarda sus informes](#recepción-de-informes) en una [base de datos](#base-de-datos) que separa organizaciones y equipos. El agente puede [darse de alta](AGENTE-POWERSHELL.md#alta-en-el-servicio-central) y [enviarle informes](AGENTE-POWERSHELL.md#envío-de-informes) a mano. **Solo se ha probado con datos ficticios:** los informes reales siguen sin autorizarse.
 
-De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3. El 4D, el [alta desde el agente](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), está validado en PowerShell 5.1 y 7.6.6 y cerrado; no cambió el servicio.
+De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3. El 4D, el [alta desde el agente](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), está validado en PowerShell 5.1 y 7.6.6 y cerrado; no cambió el servicio. Tampoco lo cambió la [entrega 9](architecture/PHASE-3.md#entrega-9-envío-desde-el-agente), el envío desde el agente, validada en PowerShell 5.1.
 
 Del bloque 3B, la integración con LEVIAIR, está implementado el 3B.1: [incidencias](#incidencias) y [tickets](#tickets). Se ha probado con bases desechables y un **LEVIAIR simulado**, y está aprobado. La [conexión con el LEVIAIR real](INTEGRACION-LEVIAIR.md) se probó en 3B.3 con un único ticket ficticio y está **desconectada y en pausa**.
 
@@ -472,7 +472,7 @@ flowchart LR
 | `deploy/compose.yaml` | Cómo se ejecutan los contenedores |
 | `deploy/compose.itsm.yaml` e `itsm/` | [Conexión con LEVIAIR](INTEGRACION-LEVIAIR.md), desactivada: proxy y su certificado |
 | `deploy/Set-KerassItsm.ps1` | Guarda la cuenta de LEVIAIR en `deploy/.env` sin mostrarla |
-| `deploy/agent-test/` | [Prueba del alta](AGENTE-POWERSHELL.md#cómo-repetirlas) desde el agente: con una base desechable o, para PowerShell 7, sin red y con una API imitada |
+| `deploy/agent-test/` | [Pruebas del alta y del envío](AGENTE-POWERSHELL.md#cómo-repetirlas) desde el agente, con una base desechable. Para PowerShell 7, sin red y con una API imitada |
 | `server/create-certificate.sh` | Creación del [certificado de desarrollo](#https) |
 | `deploy/Set-KerassCertificate.ps1` | [Confianza de Windows](#confianza-en-windows) en el certificado |
 | `deploy/New-KerassEnv.ps1` y `.env.example` | Contraseñas locales |
@@ -723,7 +723,7 @@ Se repiten con el comando de pruebas, salvo la última. Las siguientes también 
 
 ### Informe real (bloque 2E)
 
-> Completado el 24 de diciembre de 2026. Fue una prueba única (D-41): **no se deben enviar más informes reales** hasta terminar la entrega 7.
+> Completado el 24 de diciembre de 2026. Fue una prueba única (D-41): **no se deben enviar más informes reales** hasta terminar la entrega 7 y autorizarlos expresamente.
 
 Un informe generado en ese momento por el agente, sin modificarlo, en Windows 10 con PowerShell 5.1. Se inspeccionó antes de enviarlo a mano a `127.0.0.1`.
 
@@ -877,7 +877,7 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - Una validación en curso no se interrumpe si el cliente se va: termina en 2 segundos como máximo.
 - Los 60 informes simultáneos miden el pico de memoria; tampoco son una prueba de carga.
 - La API no tiene comprobación de salud automática de Docker (`healthcheck`); la base de datos, sí.
-- **Ningún agente envía informes:** solo existe el [alta desde el agente](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), probada con equipos ficticios. El envío es una entrega posterior.
+- **Solo informes ficticios:** el agente ya puede [enviarlos](AGENTE-POWERSHELL.md#envío-de-informes), pero únicamente a mano y se ha probado con una base desechable. No se ha usado contra la base real.
 - RLS no protege si un atacante controla la API por completo ([explicación](#aislamiento-entre-organizaciones-y-equipos)).
 - No hay limpieza automática, copias de seguridad automáticas ni cifrado propio de la base.
 - No se ha medido la base con muchos informes.

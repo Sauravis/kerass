@@ -5,6 +5,7 @@
 report-[0-9]*T[0-9]*Z-*.json
 installation.json
 agent.lock
+queue-state.json
 
 # Secretos y configuración privada
 .env

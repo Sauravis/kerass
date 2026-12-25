@@ -8,12 +8,28 @@
 - **Bloque 3B.2** (prueba con una copia aislada de LEVIAIR): **completado, probado y aprobado**. [Guía y resultados](PRUEBA-LEVIAIR.md).
 - **Bloque 3B.3** (conexión con el LEVIAIR real): **completado, probado y aprobado**, con sus cinco entregas. [Guía y resultados](INTEGRACION-LEVIAIR.md).
 - **Bloque 4D** (alta desde el agente): **implementado, validado en PowerShell 5.1 y 7.6.6 y cerrado**. [Guía y resultados](AGENTE-POWERSHELL.md#alta-en-el-servicio-central).
-- **Falta para terminar la fase 3:** las entregas siguientes de 3A, empezando por el envío de informes desde el agente (entrega 9). Sin autorizar.
-- **Git:** publicado en GitHub hasta `d5b69b3`, que incluye 4D. La corrección para PowerShell 7 y sus herramientas de prueba (`d897e10`) y la documentación de su validación son posteriores.
+- **Entrega 9** (envío de informes desde el agente): **completada y validada en PowerShell 5.1**, con informes ficticios. [Guía](AGENTE-POWERSHELL.md#envío-de-informes) y [resultados](AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9). PowerShell 7, sin validar.
+- **Falta para terminar la fase 3:** cerrar las entregas 5 a 8 y la 10, que incluye el envío programado. Sin autorizar.
+- **Informes reales:** sin autorizar.
+- **Git:** publicado en GitHub hasta `d70ae8e`, que incluye 4D y su validación en PowerShell 7. El código y la documentación de la entrega 9 son posteriores.
 - **KERASS real:** detenido, con la base en la migración `0005` y sin configuración de LEVIAIR en la API.
 - **LEVIAIR real:** en marcha y separado de KERASS. Se conectó para la prueba y contiene un ticket ficticio, INC-000011, que no se debe modificar ni cerrar desde KERASS.
 
 > **No conectar el nginx de LEVIAIR real a ninguna red ni reanudar el envío sin autorización.** La base está al día, pero `docker compose up` aplicaría cualquier migración nueva: antes hacen falta una copia de seguridad comprobada y autorización (D-44).
+
+## Entrega 9
+
+| Comprobación, en PowerShell 5.1 | Resultado |
+|---|---|
+| Pruebas del agente | 228 correctas de 228 |
+| Extremo a extremo contra la API real, con base desechable y el certificado de desarrollo | 41 correctas de 41 |
+| Certificado falso, con todo desechable | 17 correctas de 17 |
+| Alta contra una API con base desechable, repetida | 30 correctas de 30 |
+| Defectos introducidos a propósito | 16 detectados de 16 |
+
+**Qué no se ha tocado:** LEVIAIR no se utilizó ni se generaron tickets. La base real de KERASS siguió detenida. Los recursos de las pruebas se retiraron.
+
+**Pendiente:** validar el envío en PowerShell 7. El generador de la ISO y la prueba sin red ya están preparados; faltan crear la ISO, desde un commit, y ejecutarla en el laboratorio.
 
 ## Bloque 4D
 
@@ -46,7 +62,7 @@
 
 **Imágenes:** `kerass-api:dev` y `kerass-admin:dev` son las `3b3-prueba`, comprobadas archivo por archivo con el commit `3039cdd`. Las anteriores conservan la etiqueta `antes-3b3`. Compilar de la forma habitual volverá a descargar los mismos paquetes de NuGet: hay que avisar antes.
 
-**Qué falta fuera de 3B.3:** el envío de informes desde el agente (entregas siguientes de 3A). Hasta entonces el envío de tickets se queda en pausa. Las [limitaciones](INTEGRACION-LEVIAIR.md#limitaciones) están en la guía.
+**Qué falta fuera de 3B.3:** las entregas pendientes de 3A. El agente ya puede enviar informes (entrega 9), pero los reales no están autorizados y el envío de tickets sigue en pausa. Las [limitaciones](INTEGRACION-LEVIAIR.md#limitaciones) están en la guía.
 
 ### Entrega 1: preparación con la copia
 
@@ -261,7 +277,7 @@ Tarda unos 5 minutos: la reserva de un envío interrumpido caduca a los 2 minuto
 2. Revisión del usuario: hecha. Los [resultados](SERVIDOR.md#incidencias-y-tickets-bloque-3b1) están anotados.
 3. Hecho después: publicación de los commits y limpieza de los recursos de 3B.1. También la aplicación de `0003` y `0004` a la base real, en la entrega 2 de 3B.3.
 
-**Sin autorizar:** el envío de informes desde el agente (entrega 9), volver a conectar con el LEVIAIR real, y hacer commits, push, etiquetas o releases.
+**Sin autorizar:** el envío de informes reales, la entrega 10, volver a conectar con el LEVIAIR real, y hacer commits, push, etiquetas o releases.
 
 ## Anexo: scripts del recorrido por HTTPS
 

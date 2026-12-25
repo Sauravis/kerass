@@ -1,4 +1,4 @@
-﻿# Alta del equipo en el servicio central y credencial protegida. Es el único módulo que usa la red.
+﻿# Alta del equipo, credencial protegida y envío de informes. Es el único módulo que usa la red.
 # El diagnóstico no lo carga: sin alta y sin una orden expresa, nada sale del equipo.
 #
 # Los secretos viajan entre funciones como SecureString. Nunca se pasan en claro a una función ni a un cmdlet:
@@ -11,7 +11,25 @@ $ErrorActionPreference = 'Stop'
 # Acaba en .key porque el repositorio ya excluye esa extensión, por si alguien elige una carpeta dentro de él.
 $script:FileName = 'credential.key'
 $script:EnrollRoute = '/api/v1/agent/enroll'
-$script:MaxResponseBytes = 4096
+$script:ReportRoute = '/api/v1/agent/reports'
+
+# Respuestas del servicio a un informe (HttpError.cs). Apartar un informe exige que coincidan el código HTTP y el propio:
+# si contesta otro programa, no se da por perdido nada.
+$script:Rejections = @{ 400 = @('json_invalid'); 409 = @('report_conflict'); 413 = @('report_too_large'); 415 = @('unsupported_media_type'); 422 = @('version_not_supported', 'too_many_items', 'report_invalid') }
+$script:ReplyText = @{
+    untrusted          = 'Windows no confía en el certificado del servidor, o no es el de esa dirección. No se ha enviado nada.'
+    unreachable        = 'No se puede conectar con el servidor.'
+    no_answer          = 'El servidor no ha contestado. Repetir el envío no duplica nada.'
+    not_authorized     = 'El servidor no reconoce la credencial: puede estar revocada o sustituida. Hay que pedir un código y repetir el alta con -Replace.'
+    other_installation = 'El servidor dice que el informe no es de la instalación dada de alta. Hay que revisar el alta.'
+    timeout            = 'El informe ha tardado demasiado en llegar al servidor.'
+    incomplete         = 'El informe ha llegado incompleto al servidor.'
+    too_many_requests  = 'El servidor pide esperar: hay demasiadas peticiones.'
+    validation_timeout = 'El servidor no ha podido terminar de comprobar algún informe.'
+    unavailable        = 'El servidor no está disponible en este momento.'
+    server_error       = 'El servidor ha tenido un problema con algún informe.'
+    unexpected         = 'La respuesta no es la de un servidor KERASS. Hay que comprobar la dirección.'
+}
 
 function Get-KerassPlainText {
     # Solo para usar el secreto en el momento. Quien llama no debe guardarlo ni mostrarlo.
@@ -135,66 +153,61 @@ function Test-KerassCredentialStorage {
 
 function Read-KerassResponse {
     # Lee la respuesta con un máximo de tamaño y de tiempo. $null si no llega entera o es demasiado grande.
-    param([Parameter(Mandatory = $true)]$Response, [Parameter(Mandatory = $true)]$Watch, [Parameter(Mandatory = $true)][int]$TimeoutMs)
+    param([Parameter(Mandatory = $true)]$Response, [Parameter(Mandatory = $true)]$Watch, [Parameter(Mandatory = $true)][int]$TimeoutMs, [Parameter(Mandatory = $true)][int]$MaxBytes)
 
-    $buffer = New-Object byte[] ($script:MaxResponseBytes + 1)
+    $buffer = New-Object byte[] ($MaxBytes + 1)
     $length = 0
     try {
         $stream = $Response.GetResponseStream()
         do {
             $read = $stream.Read($buffer, $length, $buffer.Length - $length)
             $length += $read
-            if ($length -gt $script:MaxResponseBytes -or $Watch.ElapsedMilliseconds -gt $TimeoutMs) { return $null }
+            if ($length -gt $MaxBytes -or $Watch.ElapsedMilliseconds -gt $TimeoutMs) { return $null }
         } while ($read -gt 0)
     }
     catch { return $null }
     return [System.Text.Encoding]::UTF8.GetString($buffer, 0, $length)
 }
 
-function Request-KerassEnrollment {
-    # Cambia el código de alta por la credencial. Un solo intento: no repite nada por su cuenta.
-    [CmdletBinding()]
+function Test-KerassCertificateCheck {
+    # Alguien pudo desactivar la comprobación de certificados en esta misma consola.
+    $null -eq [System.Net.ServicePointManager]::ServerCertificateValidationCallback
+}
+
+function Invoke-KerassPost {
+    # Una petición HTTPS, con un solo intento. Es el único lugar del agente que se conecta a algo.
+    # Failure queda vacío si hay respuesta. Si no: untrusted y unreachable (no se ha enviado nada), no_answer o cut.
     param(
-        [Parameter(Mandatory = $true)][string]$Server,
-        [Parameter(Mandatory = $true)][string]$InstallationId,
-        [Parameter(Mandatory = $true)][securestring]$Code,
-        [ValidateRange(1, 60)][int]$TimeoutSeconds = 20
+        [Parameter(Mandatory = $true)][string]$Url,
+        [Parameter(Mandatory = $true)][securestring]$Secret,
+        [Parameter(Mandatory = $true)][byte[]]$Body,
+        [Parameter(Mandatory = $true)][int]$TimeoutSeconds,
+        [Parameter(Mandatory = $true)][int]$MaxResponseBytes
     )
 
-    $address = Assert-KerassServer -Server $Server
-    # Alguien pudo desactivar la comprobación de certificados en esta misma consola: así no se envía nada.
-    if ($null -ne [System.Net.ServicePointManager]::ServerCertificateValidationCallback) {
-        throw 'Esta consola tiene modificada la comprobación de certificados. Abre otra y repite el alta.'
-    }
-    $plainCode = (Get-KerassPlainText -Secret $Code).Trim()
-    if ($plainCode -cnotmatch '\Akerass_enroll_[A-Za-z0-9_-]{43}\z') {
-        throw 'El código de alta no tiene la forma esperada. Cópialo entero. No se ha enviado nada.'
-    }
-
-    $maybeUsed = 'No se sabe si el código se ha gastado: prueba otra vez con el mismo y, si se rechaza, pide otro para la misma ficha.'
+    $reply = [pscustomobject]@{ Failure = ''; Status = 0; Text = $null; RetryAfter = [long]0 }
     $previousProtocol = [System.Net.ServicePointManager]::SecurityProtocol
     $response = $null
     try {
         # TLS 1.2: sin esto, Windows 10 aceptaría también versiones antiguas.
         [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
-        $request = [System.Net.WebRequest]::CreateHttp($address + $script:EnrollRoute)
+        $request = [System.Net.WebRequest]::CreateHttp($Url)
         $request.Method = 'POST'
         $request.ContentType = 'application/json'
         $request.Timeout = $TimeoutSeconds * 1000
         $request.ReadWriteTimeout = $TimeoutSeconds * 1000
-        # Sin redirecciones ni proxy: el código solo puede llegar a la dirección indicada.
+        # Sin redirecciones ni proxy: el secreto solo puede llegar a la dirección indicada.
         $request.AllowAutoRedirect = $false
         $request.Proxy = $null
         $request.KeepAlive = $false
         $request.ServicePoint.Expect100Continue = $false
-        $request.Headers.Add('Authorization', "Bearer $plainCode")
-        $body = [System.Text.Encoding]::UTF8.GetBytes('{"installation_id":"' + $InstallationId + '"}')
-        $request.ContentLength = $body.Length
+        $request.Headers.Add('Authorization', "Bearer $((Get-KerassPlainText -Secret $Secret).Trim())")
+        $request.ContentLength = $Body.Length
 
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
         try {
             $stream = $request.GetRequestStream()
-            $stream.Write($body, 0, $body.Length)
+            $stream.Write($Body, 0, $Body.Length)
             $stream.Dispose()
             $response = $request.GetResponse()
         }
@@ -210,35 +223,20 @@ function Request-KerassEnrollment {
                     if ($cause.GetType().FullName -ceq 'System.Net.Http.HttpRequestException' -and 'ConnectionError', 'NameResolutionError' -ccontains [string]$cause.HttpRequestError) { $status = 'ConnectFailure' }
                     $cause = $cause.InnerException
                 }
-                if ('TrustFailure', 'SecureChannelFailure' -ccontains $status) {
-                    throw 'Windows no confía en el certificado del servidor, o no es el de esa dirección. No se ha enviado el código.'
-                }
-                if ('ConnectFailure', 'NameResolutionFailure' -ccontains $status) {
-                    throw 'No se puede conectar con el servidor. No se ha enviado el código.'
-                }
-                throw "El servidor no ha contestado. $maybeUsed"
+                $reply.Failure = if ('TrustFailure', 'SecureChannelFailure' -ccontains $status) { 'untrusted' }
+                elseif ('ConnectFailure', 'NameResolutionFailure' -ccontains $status) { 'unreachable' }
+                else { 'no_answer' }
+                return $reply
             }
         }
-        catch { throw "Se ha cortado la conexión con el servidor. $maybeUsed" }
+        catch { $reply.Failure = 'cut'; return $reply }
 
-        switch ([int]$response.StatusCode) {
-            201 {
-                $text = Read-KerassResponse -Response $response -Watch $watch -TimeoutMs ($TimeoutSeconds * 1000)
-                $match = [regex]::Match([string]$text, '\A\s*\{\s*"credential"\s*:\s*"(kerass_agent_[A-Za-z0-9_-]{43})"\s*\}\s*\z')
-                if (-not $match.Success) {
-                    throw 'La respuesta del servidor no se entiende o ha llegado incompleta. El código puede estar gastado: pide otro para la misma ficha.'
-                }
-                $credential = New-Object System.Security.SecureString
-                foreach ($character in $match.Groups[1].Value.ToCharArray()) { $credential.AppendChar($character) }
-                $credential.MakeReadOnly()
-                return $credential
-            }
-            401 { throw 'El servidor no admite el código: puede estar usado, cancelado o caducado. Pide otro para la misma ficha.' }
-            409 { throw 'Esta instalación ya pertenece a otra ficha. Pide un código para esa ficha.' }
-            429 { throw 'Demasiadas altas seguidas. Espera un minuto y prueba con el mismo código.' }
-            { $_ -ge 500 } { throw "El servidor tiene un problema (HTTP $_). $maybeUsed" }
-            default { throw "El servidor ha dado una respuesta inesperada (HTTP $_). Comprueba la dirección." }
-        }
+        $reply.Status = [int]$response.StatusCode
+        $reply.Text = Read-KerassResponse -Response $response -Watch $watch -TimeoutMs ($TimeoutSeconds * 1000) -MaxBytes $MaxResponseBytes
+        # Solo segundos, que es lo que envía el servicio. Quien lo usa le pone un máximo.
+        $after = [string]$response.Headers['Retry-After']
+        if ($after -cmatch '\A[0-9]{1,9}\z') { $reply.RetryAfter = [long]$after }
+        return $reply
     }
     finally {
         if ($response) { $response.Dispose() }
@@ -246,4 +244,107 @@ function Request-KerassEnrollment {
     }
 }
 
-Export-ModuleMember -Function Test-KerassCredential, Save-KerassCredential, Import-KerassCredential, Test-KerassCredentialStorage, Request-KerassEnrollment
+function Request-KerassEnrollment {
+    # Cambia el código de alta por la credencial. Un solo intento: no repite nada por su cuenta.
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$Server,
+        [Parameter(Mandatory = $true)][string]$InstallationId,
+        [Parameter(Mandatory = $true)][securestring]$Code,
+        [ValidateRange(1, 60)][int]$TimeoutSeconds = 20
+    )
+
+    $address = Assert-KerassServer -Server $Server
+    if (-not (Test-KerassCertificateCheck)) { throw 'Esta consola tiene modificada la comprobación de certificados. Abre otra y repite el alta.' }
+    if ((Get-KerassPlainText -Secret $Code).Trim() -cnotmatch '\Akerass_enroll_[A-Za-z0-9_-]{43}\z') {
+        throw 'El código de alta no tiene la forma esperada. Cópialo entero. No se ha enviado nada.'
+    }
+
+    $maybeUsed = 'No se sabe si el código se ha gastado: prueba otra vez con el mismo y, si se rechaza, pide otro para la misma ficha.'
+    $body = [System.Text.Encoding]::UTF8.GetBytes('{"installation_id":"' + $InstallationId + '"}')
+    $reply = Invoke-KerassPost -Url ($address + $script:EnrollRoute) -Secret $Code -Body $body -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes 4096
+    switch ($reply.Failure) {
+        'untrusted' { throw 'Windows no confía en el certificado del servidor, o no es el de esa dirección. No se ha enviado el código.' }
+        'unreachable' { throw 'No se puede conectar con el servidor. No se ha enviado el código.' }
+        'no_answer' { throw "El servidor no ha contestado. $maybeUsed" }
+        'cut' { throw "Se ha cortado la conexión con el servidor. $maybeUsed" }
+    }
+    switch ($reply.Status) {
+        201 {
+            $match = [regex]::Match([string]$reply.Text, '\A\s*\{\s*"credential"\s*:\s*"(kerass_agent_[A-Za-z0-9_-]{43})"\s*\}\s*\z')
+            if (-not $match.Success) {
+                throw 'La respuesta del servidor no se entiende o ha llegado incompleta. El código puede estar gastado: pide otro para la misma ficha.'
+            }
+            $credential = New-Object System.Security.SecureString
+            foreach ($character in $match.Groups[1].Value.ToCharArray()) { $credential.AppendChar($character) }
+            $credential.MakeReadOnly()
+            return $credential
+        }
+        401 { throw 'El servidor no admite el código: puede estar usado, cancelado o caducado. Pide otro para la misma ficha.' }
+        409 { throw 'Esta instalación ya pertenece a otra ficha. Pide un código para esa ficha.' }
+        429 { throw 'Demasiadas altas seguidas. Espera un minuto y prueba con el mismo código.' }
+        { $_ -ge 500 } { throw "El servidor tiene un problema (HTTP $_). $maybeUsed" }
+        default { throw "El servidor ha dado una respuesta inesperada (HTTP $_). Comprueba la dirección." }
+    }
+}
+
+function Resolve-KerassReportReply {
+    # Decide qué hacer con el informe según la respuesta. Las acciones están descritas en Invoke-KerassQueueRound.
+    # Code sale siempre de las listas de este módulo: nunca es un texto recibido.
+    param([Parameter(Mandatory = $true)]$Reply)
+
+    $status = $Reply.Status
+    $received = ''; $accepted = ''
+    try {
+        $json = [string]$Reply.Text | ConvertFrom-Json
+        if ($json.PSObject.Properties['code']) { $received = [string]$json.code }
+        if ($json.PSObject.Properties['status']) { $accepted = [string]$json.status }
+    }
+    # Sin un JSON que se entienda, decide solo el código HTTP.
+    catch { $received = ''; $accepted = '' }
+
+    $action = 'hold'; $code = 'unexpected'
+    if ($Reply.Failure -ceq 'untrusted' -or $Reply.Failure -ceq 'unreachable') { $action = 'retry'; $code = $Reply.Failure }
+    elseif ($Reply.Failure) { $action = 'retry'; $code = 'no_answer' }
+    elseif ($status -eq 202) {
+        if ('accepted', 'duplicate' -ccontains $accepted) { $action = 'sent'; $code = $accepted }
+        # La respuesta se ha cortado: quizá esté guardado, y repetirlo no lo duplica.
+        elseif ($null -eq $Reply.Text) { $action = 'retry'; $code = 'no_answer' }
+    }
+    elseif ($script:Rejections.ContainsKey($status) -and $script:Rejections[$status] -ccontains $received) { $action = 'reject'; $code = $received }
+    elseif ($status -eq 400 -and $received -ceq 'body_incomplete') { $action = 'retry'; $code = 'incomplete' }
+    elseif ($status -eq 401) { $code = 'not_authorized' }
+    elseif ($status -eq 403) { $code = 'other_installation' }
+    elseif ($status -eq 408) { $action = 'retry'; $code = 'timeout' }
+    elseif ($status -eq 429) { $action = 'retry'; $code = 'too_many_requests' }
+    # Estos dos quizá los provoque un informe concreto: se conserva, pero no debe impedir el envío de los demás.
+    elseif ($status -eq 503 -and $received -ceq 'validation_timeout') { $action = 'skip'; $code = 'validation_timeout' }
+    elseif ($status -eq 500) { $action = 'skip'; $code = 'server_error' }
+    elseif ($status -gt 500) { $action = 'retry'; $code = 'unavailable' }
+    return [pscustomobject]@{ Action = $action; Code = $code; RetryAfter = [long]$Reply.RetryAfter }
+}
+
+function Send-KerassReportContent {
+    # Envía un informe tal como está en el disco y dice qué hacer con él.
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$Server,
+        [Parameter(Mandatory = $true)][securestring]$Credential,
+        [Parameter(Mandatory = $true)][byte[]]$Content,
+        [ValidateRange(1, 60)][int]$TimeoutSeconds = 30
+    )
+
+    $address = Assert-KerassServer -Server $Server
+    if (-not (Test-KerassCertificateCheck)) { throw 'Esta consola tiene modificada la comprobación de certificados. Abre otra y repite el envío.' }
+    # Un rechazo puede traer hasta 20 errores: ocupa más que la respuesta a un alta.
+    $reply = Invoke-KerassPost -Url ($address + $script:ReportRoute) -Secret $Credential -Body $Content -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes 16384
+    Resolve-KerassReportReply -Reply $reply
+}
+
+function Get-KerassReplyText {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Code)
+    $script:ReplyText[$Code]
+}
+
+Export-ModuleMember -Function Test-KerassCredential, Save-KerassCredential, Import-KerassCredential, Test-KerassCredentialStorage, Request-KerassEnrollment, Send-KerassReportContent, Get-KerassReplyText

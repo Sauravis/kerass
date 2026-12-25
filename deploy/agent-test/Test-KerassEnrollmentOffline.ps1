@@ -1,10 +1,11 @@
 ﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
-    Prueba el alta del agente en PowerShell 7 sin red, Docker ni servidor: para la máquina virtual del laboratorio.
+    Prueba el alta y el envío del agente en PowerShell 7 sin red, Docker ni servidor: para la máquina virtual del laboratorio.
 .DESCRIPTION
     Imita la API de KERASS dentro de este mismo proceso, solo en 127.0.0.x. No es la API real: reproduce sus respuestas
     y sus reglas para comprobar el agente. Todos los códigos y credenciales son inventados y desaparecen al terminar.
+    Los informes son los ejemplos ficticios de contracts\examples. No ejecuta el diagnóstico de este equipo.
 
     Durante la prueba, la cuenta actual confía en un certificado temporal. Windows pide confirmación al añadirlo y al
     retirarlo: hay que aceptar las dos veces. No necesita permisos de administrador.
@@ -26,6 +27,10 @@ $AgentRoot = (Resolve-Path $AgentRoot).Path
 $register = Join-Path $AgentRoot 'Register-KerassAgent.ps1'
 $module = Join-Path $AgentRoot 'src/Kerass.Server.psm1'
 Import-Module $module -Force
+$queueModule = Join-Path $AgentRoot 'src/Kerass.Queue.psm1'
+Import-Module $queueModule -Force
+$sender = Join-Path $AgentRoot 'Send-KerassReport.ps1'
+$examples = Join-Path (Split-Path $AgentRoot) 'contracts/examples'
 $exe = (Get-Process -Id $PID).Path
 $work = Join-Path ([IO.Path]::GetTempPath()) "kerass-ps7-$([guid]::NewGuid().ToString('N'))"
 $secretPattern = 'kerass_(agent|enroll)_[A-Za-z0-9_-]{20,}'
@@ -57,7 +62,9 @@ function New-Certificate {
 # La API imitada. Atiende una conexión cada vez; $State.Mode elige cómo se porta.
 $serve = {
     param($Listener, $Certificate, $State)
-    $ascii = [Text.Encoding]::ASCII
+    # Cada byte es un carácter: así se puede comprobar que el informe llega sin cambios.
+    $ascii = [Text.Encoding]::Latin1
+    function Get-Problem { param([int]$Status, [string]$Code) '{"title":"X","status":' + $Status + ',"code":"' + $Code + '","errors":[]}' }
     while (-not $State.Stop) {
         if (-not $Listener.Pending()) { Start-Sleep -Milliseconds 20; continue }
         $client = $Listener.AcceptTcpClient(); $client.ReceiveTimeout = 5000; $client.SendTimeout = 5000
@@ -110,8 +117,40 @@ $serve = {
                     }
                 }
             }
-            # Un cuerpo vacío nunca es un informe: 422 si reconoce la credencial y 401 si no.
-            elseif ($text.StartsWith('POST /api/v1/agent/reports ')) { $status = if ($secret -and $State.Active.ContainsValue($secret)) { 422 } else { 401 } }
+            elseif ($text.StartsWith('POST /api/v1/agent/reports ')) {
+                $State.ReportTls = [string]$tls.SslProtocol
+                $code = ''
+                switch ($State.Mode) {
+                    # Si el agente siguiera la redirección, el informe se guardaría.
+                    'redirect' { $status = 307; $extra = "Location: https://127.0.0.1:$($State.Port)/api/v1/agent/reports`r`n"; $State.Mode = 'api' }
+                    'unknown' { $status = 202; $answer = '{"status":"guardado","x":"' + $secret + '"}' }
+                    'huge' { $status = 202; $answer = '{"status":"accepted"}' + (' ' * 20000) }
+                    'foreign' { $status = 422; $answer = '{"error":"invalid"}' }
+                    'error' { $status = 500; $answer = '{"title":"' + $secret + '","code":"internal_error"}' }
+                    'database' { $status = 503; $code = 'database_unavailable'; $extra = "Retry-After: 60`r`n" }
+                    'validation' { $status = 503; $code = 'validation_timeout'; $extra = "Retry-After: 60`r`n" }
+                    'busy' { $status = 429; $code = 'too_many_requests'; $extra = "Retry-After: 2700`r`n" }
+                    'cut' { $status = 0 }
+                    default {
+                        # Las mismas reglas que la API, salvo el contrato, que aquí solo se imita. Un cuerpo '{}' da 422 con una credencial válida.
+                        $device = foreach ($item in @($State.Active.GetEnumerator())) { if ($secret -and $item.Value -ceq $secret) { $item.Key } }
+                        $id = if ($body -cmatch '"report_id":\s*"([0-9a-f-]{36})"') { $Matches[1] }
+                        $owner = if ($body -cmatch '"installation_id":\s*"([0-9a-f-]{36})"') { $Matches[1] }
+                        if (-not $device) { $status = 401; $code = 'unauthorized' }
+                        elseif ($body -cmatch '"schema_version":\s*"9') { $status = 422; $code = 'version_not_supported' }
+                        elseif (-not $id -or -not $owner -or $body -cmatch '"extra"') { $status = 422; $code = 'report_invalid' }
+                        elseif ($State.Devices[$owner] -cne $device) { $status = 403; $code = 'installation_mismatch' }
+                        else {
+                            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($ascii.GetBytes($body)))
+                            if (-not $State.Reports.ContainsKey($id)) { $State.Reports[$id] = $hash; $status = 202; $answer = '{"status":"accepted"}' }
+                            elseif ($State.Reports[$id] -ceq $hash) { $status = 202; $answer = '{"status":"duplicate"}' }
+                            else { $status = 409; $code = 'report_conflict' }
+                            if ($State.Mode -eq 'lost') { $status = 0; $code = '' }
+                        }
+                    }
+                }
+                if ($code) { $answer = Get-Problem $status $code }
+            }
             if ($status) {
                 $tls.Write($ascii.GetBytes("HTTP/1.1 $status X`r`n${extra}Content-Type: application/json`r`nContent-Length: $($answer.Length)`r`nConnection: close`r`n`r`n$answer")); $tls.Flush()
             }
@@ -122,7 +161,7 @@ $serve = {
 }
 function Start-Server {
     param([string]$Address, $Certificate)
-    $state = [hashtable]::Synchronized(@{ Mode = 'api'; Stop = $false; Received = 0; Broken = 0; Tls = ''; Port = 0; Codes = @{}; Devices = @{}; Active = @{}; Secrets = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new()) })
+    $state = [hashtable]::Synchronized(@{ Mode = 'api'; Stop = $false; Received = 0; Broken = 0; Tls = ''; ReportTls = ''; Reports = @{}; Port = 0; Codes = @{}; Devices = @{}; Active = @{}; Secrets = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new()) })
     $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Parse($Address), 0); $listener.Start()
     $state.Port = $listener.LocalEndpoint.Port
     $engine = [PowerShell]::Create(); [void]$engine.AddScript($serve).AddArgument($listener).AddArgument($Certificate).AddArgument($state)
@@ -157,6 +196,46 @@ function Get-AccessStatus {
     catch [Net.WebException] { $response = $_.Exception.Response; if (-not $response) { return 0 } }
     [int]$response.StatusCode; $response.Dispose()
 }
+function Add-Report {
+    # Un ejemplo ficticio, con identificador y hora nuevos, puesto en la cola. Devuelve el identificador y la huella.
+    param([string]$Folder, [double]$Minutes = 0, [string]$Id = ([guid]::NewGuid().ToString()), [scriptblock]$Change = { param($Text) $Text }, [switch]$InFive)
+    $time = [datetime]::UtcNow.AddMinutes(-$Minutes)
+    $text = [IO.File]::ReadAllText((Join-Path $examples 'report-ok.json'))
+    $text = $text -replace '("report_id":\s*")[^"]+', "`${1}$Id" -replace '("installation_id":\s*")[^"]+', "`${1}$(Get-Identity $Folder)" -replace '("collected_at":\s*")[^"]+', "`${1}$($time.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"))"
+    $text = & $Change $text
+    [void][IO.Directory]::CreateDirectory((Join-Path $Folder 'reports'))
+    $path = Join-Path $Folder "reports/report-$($time.ToString("yyyyMMdd'T'HHmmss'Z'"))-$($Id.Substring(0, 8)).json"
+    [IO.File]::WriteAllText($path, $text)
+    if ($InFive) { [void](& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Import-Module '$queueModule'; Add-KerassQueuedReport -Directory '$Folder' -Path '$path'") }
+    else { Add-KerassQueuedReport -Directory $Folder -Path $path }
+    [pscustomobject]@{ Id = $Id; Hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash; Path = $path }
+}
+function Send-Queue {
+    # El script real, en otro proceso. $Mode elige cómo se porta la API imitada mientras tanto.
+    param([string]$Folder, [string]$Mode = 'api', [switch]$Now, [string]$Shell = $exe)
+    $options = @(if ($Now) { '-Now' })
+    $main.State.Mode = $Mode
+    try { $output = (& $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $sender -DataDirectory $Folder -Verbose @options) -join "`n"; $exit = $LASTEXITCODE }
+    finally { $main.State.Mode = 'api' }
+    $script:Outputs += $output
+    [pscustomobject]@{ Exit = $exit; Output = $output }
+}
+function New-Route {
+    # La misma instalación y credencial que $Folder, con otra dirección y su propia cola.
+    param([string]$Folder, [string]$Server)
+    $path = New-Folder
+    [IO.File]::Copy((Join-Path $Folder 'installation.json'), (Join-Path $path 'installation.json'))
+    $access = Import-KerassCredential -Directory $Folder -InstallationId (Get-Identity $Folder)
+    Save-KerassCredential -Directory $path -Server $Server -InstallationId (Get-Identity $Folder) -Credential $access.Credential
+    $path
+}
+function Test-Saved { param($Report) $main.State.Reports[$Report.Id] -ceq $Report.Hash }
+function Test-Kept {
+    # Ha fallado con ese mensaje, y el informe sigue en la cola sin apartarse.
+    param($Run, [string]$Text, [string]$Folder)
+    $Run.Exit -eq 1 -and $Run.Output -match $Text -and (Get-KerassQueueCount -Directory $Folder) -eq 1 -and -not (Test-Path (Join-Path $Folder 'rejected'))
+}
+function Get-Rejected { param([string]$Folder) @(Get-ChildItem (Join-Path $Folder 'rejected') -Name -ErrorAction Ignore | ForEach-Object { $_.Split('.')[1] } | Sort-Object) -join ',' }
 function Get-Sha256 { param([string]$Text) [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text))) }
 
 try {
@@ -252,6 +331,77 @@ try {
     else { Skip-Case 'permisos tras sustituir: solo en Windows' }
     $main.State.Active.Remove('uno')
     Confirm-Case 'tras revocar, la API imitada la rechaza' ((Get-AccessStatus $folder) -eq 401)
+
+    Write-Host 'Envío: entrega y rechazos'
+    $alone = New-Folder; [IO.File]::Copy((Join-Path $folder 'installation.json'), (Join-Path $alone 'installation.json'))
+    [void](Add-Report $alone); $before = $main.State.Received
+    Confirm-Case 'sin alta no hay conexión y el informe sigue en la cola' ((Test-Kept (Send-Queue $alone) 'no está dado de alta' $alone) -and $main.State.Received -eq $before)
+    $box = New-Folder
+    if ((Invoke-Register $main.Url $box (New-Code 'envío')).Exit -ne 0) { throw 'El alta para probar el envío ha fallado.' }
+    $first = Add-Report $box -Minutes 30
+    $run = Send-Queue $box
+    Confirm-Case 'el informe llega con los mismos bytes' ($run.Exit -eq 0 -and $run.Output -match 'entregados: 1' -and (Test-Saved $first) -and (Get-KerassQueueCount -Directory $box) -eq 0)
+    Confirm-Case "el envío usa TLS 1.2 ($($main.State.ReportTls))" ($main.State.ReportTls -eq 'Tls12')
+    Add-KerassQueuedReport -Directory $box -Path $first.Path
+    $run = Send-Queue $box
+    Confirm-Case 'repetirlo no lo duplica' ($run.Exit -eq 0 -and $run.Output -match 'ya los tenía el servidor: 1' -and (Test-Saved $first))
+    [void](Add-Report $box -Minutes 29 -Id $first.Id)
+    [void](Add-Report $box -Minutes 28 -Change { param($Text) $Text.Replace('"schema_version"', '"extra": 1, "schema_version"') })
+    [void](Add-Report $box -Minutes 27 -Change { param($Text) $Text.Replace('"1.0"', '"9.0"') })
+    $good = Add-Report $box -Minutes 26
+    $run = Send-Queue $box
+    Confirm-Case 'aparta los rechazos definitivos y entrega el resto' ($run.Exit -eq 1 -and (Get-Rejected $box) -ceq 'report_conflict,report_invalid,version_not_supported' -and (Test-Saved $good) -and (Test-Saved $first))
+
+    Write-Host 'Envío: errores temporales (con el mismo informe, que no debe perderse)'
+    $wait = New-Route $box $main.Url; $report = Add-Report $wait
+    $cases = @(@('database', 'no está disponible', 'base de datos parada (503)'), @('validation', 'no ha podido terminar de comprobar', 'validación sin terminar (503)'),
+        @('busy', 'intento en 45 minutos', 'demasiadas peticiones (429): respeta la espera que pide'), @('error', 'ha tenido un problema', 'error 500 que repite la credencial'), @('cut', 'no ha contestado', 'conexión cortada'))
+    foreach ($case in $cases) { Confirm-Case $case[2] ((Test-Kept (Send-Queue $wait $case[0] -Now) $case[1] $wait) -and -not $main.State.Reports.ContainsKey($report.Id)) }
+    $before = $main.State.Received; $run = Send-Queue $wait
+    Confirm-Case 'durante la espera no se conecta' ($run.Exit -eq 0 -and $run.Output -match 'Faltan \d+ minutos' -and $main.State.Received -eq $before)
+    foreach ($try in 1..6) { $run = Send-Queue $wait 'validation' -Now }
+    Confirm-Case 'un 503 que se repite no aparta el informe' (Test-Kept $run 'no ha podido terminar de comprobar' $wait)
+    $run = Send-Queue $wait -Now
+    Confirm-Case 'al recuperarse el servidor, llega' ($run.Exit -eq 0 -and (Test-Saved $report) -and (Get-KerassQueueCount -Directory $wait) -eq 0)
+    $off = New-Route $box "https://127.0.0.1:$port"; [void](Add-Report $off)
+    Confirm-Case 'servidor apagado' (Test-Kept (Send-Queue $off) 'No se puede conectar' $off)
+    $report = Add-Report $wait
+    $run = Send-Queue $wait 'lost' -Now
+    Confirm-Case 'respuesta perdida: el servidor lo tiene y el agente lo conserva' ((Test-Kept $run 'no ha contestado' $wait) -and (Test-Saved $report))
+    $run = Send-Queue $wait -Now
+    Confirm-Case 'al repetirlo no se duplica' ($run.Exit -eq 0 -and $run.Output -match 'ya los tenía el servidor: 1' -and (Test-Saved $report))
+
+    Write-Host 'Envío: servidores en los que no se puede confiar'
+    $saved = $main.State.Reports.Count
+    foreach ($case in @(@('redirect', 'redirección'), @('unknown', '202 desconocido que repite la credencial'), @('foreign', '422 de otro programa'))) {
+        $path = New-Route $box $main.Url; [void](Add-Report $path)
+        Confirm-Case $case[1] (Test-Kept (Send-Queue $path $case[0]) 'no es la de un servidor KERASS' $path)
+    }
+    $path = New-Route $box $main.Url; [void](Add-Report $path)
+    Confirm-Case '202 demasiado grande' (Test-Kept (Send-Queue $path 'huge') 'no ha contestado' $path)
+    foreach ($case in @(@($untrusted, 'certificado desconocido: no se envía nada'), @($otherName, 'certificado de otra dirección: tampoco'))) {
+        $path = New-Route $box $case[0].Url; [void](Add-Report $path)
+        Confirm-Case $case[1] ((Test-Kept (Send-Queue $path) 'no confía en el certificado' $path) -and $case[0].State.Received -eq 0)
+    }
+    Confirm-Case 'ninguno de esos informes se ha guardado' ($main.State.Reports.Count -eq $saved)
+
+    Write-Host 'Envío: revocación y cambio de versión de PowerShell'
+    $main.State.Active.Remove('envío'); $report = Add-Report $box
+    $run = Send-Queue $box
+    $kept = $run.Exit -eq 1 -and $run.Output -match 'no reconoce la credencial.*-Replace' -and (Get-KerassQueueCount -Directory $box) -eq 1
+    Confirm-Case 'con la credencial revocada conserva el informe' ($kept -and [IO.File]::Exists((Join-Path $box 'credential.key')) -and -not $main.State.Reports.ContainsKey($report.Id))
+    $run = Invoke-Register $main.Url $box (New-Code 'envío') '-Replace'; $sent = Send-Queue $box
+    Confirm-Case 'tras repetir el alta llega sin esperar' ($run.Exit -eq 0 -and $sent.Exit -eq 0 -and (Test-Saved $report))
+    if ($IsWindows) {
+        $report = Add-Report $box; $stopped = Send-Queue $box 'database'
+        $quiet = Send-Queue $box -Shell 'powershell.exe'; $run = Send-Queue $box -Now -Shell 'powershell.exe'
+        Confirm-Case 'la 5.1 respeta la espera y envía la cola que dejó la 7' ($stopped.Exit -eq 1 -and $quiet.Output -match 'Faltan \d+ minutos' -and $run.Exit -eq 0 -and (Test-Saved $report))
+        # $old se dio de alta con la 5.1.
+        $report = Add-Report $old -InFive; $stopped = Send-Queue $old 'database' -Shell 'powershell.exe'
+        $quiet = Send-Queue $old; $run = Send-Queue $old -Now
+        Confirm-Case 'y la 7, la que dejó la 5.1' ($stopped.Exit -eq 1 -and $quiet.Output -match 'Faltan \d+ minutos' -and $run.Exit -eq 0 -and (Test-Saved $report))
+    }
+    else { 1..2 | ForEach-Object { Skip-Case 'colas entre versiones: solo en Windows' } }
 
     if ($Paste) {
         Write-Host 'Prueba manual' -ForegroundColor Yellow

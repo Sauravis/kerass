@@ -557,6 +557,25 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Situación:** implementado, [validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-alta-bloque-4d) y **cerrado**, con un alta ficticia en el entorno del usuario y su revocación comprobada. Después se [validó en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-alta-en-powershell-7), en el laboratorio y contra una API imitada.
 
+### D-50. Cola y envío de informes
+
+*Aprobada el 25 de diciembre de 2026, para la entrega 9. Desarrolla D-21 y aprueba, para el agente, P-16.*
+
+1. **Envío manual** con un script aparte, `Send-KerassReport.ps1`. La tarea programada sigue en la entrega 10.
+2. **Cola separada y expresa:** solo entra lo que el diagnóstico deja con `-Queue`. Sin ese parámetro, todo funciona como antes. Los informes antiguos nunca se envían solos.
+3. **Límites:** 24 horas y 50 MB. La caducidad es necesaria: el servidor toma por actual un informe de más de 25 horas (D-46).
+4. **Sin máximo de intentos.** Un fallo temporal nunca aparta un informe, tampoco el 503 por agotar la validación (D-39). Para que no bloquee a los demás, se prueba el siguiente.
+5. **Apartar un informe** exige que coincidan el código HTTP y el código propio de KERASS. Ante una respuesta ajena, se conserva.
+6. **Primero el más reciente,** con esperas de 5, 10, 20 y 30 minutos y `Retry-After` respetado hasta una hora.
+7. **Misma seguridad que el alta** (D-49): credencial con DPAPI, certificado siempre validado y un solo módulo con acceso a la red.
+8. **Sin cambios** en el servidor, la base de datos ni el contrato. `queued_reports` y `dropped_reports` ya existían; ahora se rellenan si se usa la cola.
+
+**Qué no autoriza:** enviar informes reales, programar el envío ni volver a conectar con LEVIAIR.
+
+**Límites:** si un equipo pasa a otra organización del mismo servidor, el agente no lo sabe, y lo pendiente llegaría a la nueva. Otro programa de la misma cuenta puede alterar la cola.
+
+**Situación:** implementado y [validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios y una base desechable. La validación en PowerShell 7 está pendiente.
+
 ## 2. Requisitos técnicos aprobados
 
 El **qué** está aprobado; el **cómo** es una recomendación que puede ajustarse.
@@ -647,6 +666,8 @@ El **qué** está aprobado; el **cómo** es una recomendación que puede ajustar
 
 #### D-21. Cola local, reintentos y recuperación
 
+> Aprobada para el envío manual e implementada en [D-50](#d-50-cola-y-envío-de-informes).
+
 - **Recomendación:** esperas de 5, 10, 20 y 30 minutos como máximo; estado guardado en disco; escritura en archivo temporal y posterior cambio de nombre.
 - **Alternativas:** reintentar sin pausa, que satura al servidor cuando vuelve; reintentar solo en memoria, que pierde datos al reiniciar.
 - **Consecuencia:** el servidor puede recibir informes antiguos y debe tratarlos por la hora de medición.
@@ -674,7 +695,7 @@ Resueltas. Se conserva el resumen como historial:
 
 ### Panel y alcance del servicio central
 
-El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-49; el resto se decidirá antes de la entrega correspondiente.
+El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-50; el resto se decidirá antes de la entrega correspondiente.
 
 ### Para fases posteriores
 
@@ -683,10 +704,10 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
 | Probar el alta del agente desde PowerShell 7 contra el servicio real (D-49) | Usarla con esa versión |
-| Autorizar el envío de informes desde el agente y decidir cuándo se admiten informes reales | Entrega 9 de la fase 3 |
-| Volver a conectar con LEVIAIR y reanudar el envío (D-48) | Cuando el agente envíe informes |
+| Validar el envío desde el agente en PowerShell 7 (D-50) | Usarlo con esa versión |
+| Decidir cuándo se admiten informes reales | Después de cerrar la entrega 7 de la fase 3 |
+| Volver a conectar con LEVIAIR y reanudar el envío de tickets (D-48) | Sin fecha; requiere autorización expresa |
 | Decidir la cuenta de Windows del agente programado; determina quién puede leer la credencial (D-05, D-43) | Entrega 10 de la fase 3 |
-| Decidir un máximo de reintentos para un informe que siempre agote el plazo de validación (D-39) | Entrega 9 de la fase 3 |
 | Autorizar las [mejoras pendientes del contrato](../CONTRATO.md#mejoras-pendientes); una exige modificar el agente | Sin fecha |
 | Certificado con el nombre del servidor para el laboratorio y, si hiciera falta, un proxy como Caddy | Entrega 10 de la fase 3 |
 | Revisar el resto del diseño del servicio central ([decisiones P-15 a P-18](PHASE-3.md#14-decisiones)) | La entrega que se indica en cada una |

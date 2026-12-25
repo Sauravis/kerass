@@ -4,18 +4,22 @@
     Ejecuta un diagnóstico local de Windows y guarda un informe JSON.
 .DESCRIPTION
     Solo lee el estado del equipo. No repara nada, no necesita permisos de administrador
-    y no envía el informe a ningún sitio.
+    y no envía el informe a ningún sitio. Con -Queue lo deja además en la cola local, para enviarlo después
+    con otra orden: Send-KerassReport.ps1.
 .PARAMETER ConfigPath
     Archivo de configuración. Por defecto, config\agent.config.json.
 .PARAMETER DataDirectory
     Carpeta donde se guardan la identidad del agente y los informes.
+.PARAMETER Queue
+    Deja una copia del informe en la cola de envío. Tampoco así usa la red.
 .EXAMPLE
     .\agent\Invoke-KerassAgent.ps1
 #>
 [CmdletBinding()]
 param(
     [string]$ConfigPath,
-    [string]$DataDirectory
+    [string]$DataDirectory,
+    [switch]$Queue
 )
 
 Set-StrictMode -Version 2.0
@@ -81,10 +85,22 @@ try {
     $overall = Get-KerassOverallStatus -Check $relevant -Finding $findings
 
     # 4. Construir el informe, guardarlo y mostrar el resumen.
+    $counters = @{}
+    if ($Queue) {
+        Import-Module (Join-Path $source 'Kerass.Queue.psm1') -Force
+        # Lo que había antes de este informe, y el total descartado desde que existe la cola.
+        $counters.DroppedReports = (Limit-KerassQueue -Directory $DataDirectory).Dropped
+        $counters.QueuedReports = Get-KerassQueueCount -Directory $DataDirectory
+    }
     $report = New-KerassReport -InstallationId $installationId -AgentVersion $agentVersion -System (Get-KerassSystemInfo) `
-        -OverallStatus $overall -Check $checks -Finding $findings -DurationMs $watch.ElapsedMilliseconds
+        -OverallStatus $overall -Check $checks -Finding $findings -DurationMs $watch.ElapsedMilliseconds @counters
     $path = Save-KerassReport -Report $report -Directory (Join-Path $DataDirectory 'reports')
     Show-KerassSummary -Report $report -Path $path
+    if ($Queue) {
+        try { Add-KerassQueuedReport -Directory $DataDirectory -Path $path }
+        catch { throw 'el informe está guardado, pero no se ha podido poner en la cola de envío.' }
+        Write-Host 'Informe en la cola. Todavía no se ha enviado.'
+    }
 }
 catch {
     Write-Host "KERASS no ha podido completar el diagnóstico: $($_.Exception.Message)" -ForegroundColor Red
