@@ -1,6 +1,6 @@
 # Modelo de seguridad
 
-> **Estado: diseño, con una parte implementada en la fase 1.** El agente local ya aplica el filtro de privacidad, el identificador aleatorio, la validación de la configuración y la ausencia de ejecución de texto. En el servicio están implementados HTTPS, el aislamiento por filas, las credenciales por equipo, su revocación y los límites ([guía](../SERVIDOR.md)). Lo relativo al panel, a las reparaciones y a las credenciales dentro del agente es **diseño futuro**. Están **aprobados** la privacidad (D-19) y los requisitos de identidad estable (R-2), recuperación segura (R-5), ausencia de comandos arbitrarios (R-6) y límites de las reparaciones (R-7). Los mecanismos concretos son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md). Este documento no sustituye a una revisión de seguridad antes de un uso real.
+> **Estado: diseño, con una parte implementada en la fase 1.** El agente local ya aplica el filtro de privacidad, el identificador aleatorio, la validación de la configuración y la ausencia de ejecución de texto. En el servicio están implementados HTTPS, el aislamiento por filas, las credenciales por equipo, su revocación y los límites ([guía](../SERVIDOR.md)). En el agente, el alta y la [credencial protegida](../AGENTE-POWERSHELL.md#cómo-se-protege-la-credencial) (bloque 4D). Lo relativo al panel y a las reparaciones es **diseño futuro**. Están **aprobados** la privacidad (D-19) y los requisitos de identidad estable (R-2), recuperación segura (R-5), ausencia de comandos arbitrarios (R-6) y límites de las reparaciones (R-7). Los mecanismos concretos son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md). Este documento no sustituye a una revisión de seguridad antes de un uso real.
 
 KERASS es un objetivo atractivo: quien controle un sistema capaz de actuar sobre muchos equipos podría controlarlos todos. Por eso las reparaciones llegan tarde en el plan y con barreras independientes.
 
@@ -66,7 +66,7 @@ La [política de ejecución de PowerShell](https://learn.microsoft.com/en-us/pow
 
 **Aprobado (R-6): el agente no ejecuta comandos arbitrarios recibidos del servidor, en ninguna fase.** Si lo hiciera, quien comprometiera el servidor controlaría todos los equipos.
 
-Hoy no hay servidor y el agente solo lee su configuración local. En el futuro, el servidor solo podrá enviar dos tipos de mensaje:
+Hoy el agente solo lee su configuración local, y del servidor solo acepta la credencial del alta, que se guarda como dato. En el futuro, el servidor solo podrá enviar dos tipos de mensaje:
 
 | Mensaje | Contenido permitido | Desde |
 |---|---|---|
@@ -169,12 +169,12 @@ Un agente solo puede enviar sus informes, leer su configuración, recoger sus ó
 
 | Secreto | Dónde |
 |---|---|
-| Credencial del agente | Cifrada con DPAPI y con permisos restringidos |
+| Credencial del agente | Cifrada con DPAPI y con permisos solo para su cuenta. Implementado en el bloque 4D |
 | Contraseñas de base de datos y claves de integración | Desarrollo: archivo `.env` excluido de Git. Uso real: gestor de secretos |
 | Clave de firma de órdenes (fase 4) | Separada de la API y de la base de datos |
 | Clave de firma de versiones | Fuera del servidor de KERASS |
 
-DPAPI en ámbito de máquina permitiría descifrar a cualquier proceso local; por eso se combinaría con la cuenta del agente y permisos de archivo.
+DPAPI en ámbito de máquina permitiría descifrar a cualquier proceso local; por eso se usa el ligado a la cuenta del agente, junto con permisos de archivo. No protege de otro programa que use esa misma cuenta.
 
 Ningún secreto se escribe en registros, informes ni en Git. Los errores usan códigos propios, porque los mensajes originales pueden contener rutas o credenciales. El repositorio es público: conviene activar el análisis de secretos de GitHub antes de añadir código.
 

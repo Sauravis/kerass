@@ -2,7 +2,7 @@
 
 Plataforma de monitorización, diagnóstico y automatización de incidencias IT orientada a entornos empresariales.
 
-> **Estado: fases 1 y 2 cerradas documentalmente.** Hay un agente de diagnóstico local en PowerShell, probado únicamente en Windows 10, con PowerShell 5.1 y 7.6.6. **Todavía no está validado en Windows 11:** se ha aplazado hasta disponer de hardware compatible. La fase 3 está en progreso y sin terminar: existe un servicio central mínimo que da de alta equipos y guarda sus informes, **probado solo con datos ficticios**. El agente todavía no le envía nada. La creación de tickets en LEVIAIR está probada con una copia aislada, sin conectar con el real. El resto de KERASS (panel, reparaciones e IA) no está implementado.
+> **Estado: fases 1 y 2 cerradas documentalmente.** Hay un agente de diagnóstico local en PowerShell, probado únicamente en Windows 10, con PowerShell 5.1 y 7.6.6. **Todavía no está validado en Windows 11:** se ha aplazado hasta disponer de hardware compatible. La fase 3 está en progreso y sin terminar: existe un servicio central mínimo que da de alta equipos y guarda sus informes, **probado solo con datos ficticios**. El agente ya puede darse de alta en él, comprobado en PowerShell 5.1, pero **todavía no le envía informes**. La creación de tickets en LEVIAIR se ha probado con una copia aislada y con un único ticket ficticio en el real; está desconectada. El resto de KERASS (panel, reparaciones e IA) no está implementado.
 
 ## Qué es KERASS
 
@@ -33,11 +33,13 @@ Para ejecutarlo, desde la carpeta del repositorio:
 .\agent\Invoke-KerassAgent.ps1
 ```
 
-De sus 125 pruebas automáticas, ninguna falla: 125 correctas en PowerShell 5.1, y 124 correctas y [1 omitida](docs/AGENTE-POWERSHELL.md#pruebas-automáticas-finales-de-la-fase-2) en PowerShell 7.6.6. También se ha [validado en un laboratorio](docs/AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2) con Active Directory, donde detectó un fallo real del DNS interno y su recuperación. La [guía del agente](docs/AGENTE-POWERSHELL.md) explica cómo funciona, las pruebas realizadas y sus limitaciones.
+También puede [darse de alta](docs/AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio central con un código de un solo uso y guardar su credencial cifrada. Es opcional y no envía ningún informe.
+
+Sus 167 pruebas automáticas son correctas en PowerShell 5.1. En PowerShell 7.6.6 se ejecutaron las 125 del diagnóstico, con 124 correctas y [1 omitida](docs/AGENTE-POWERSHELL.md#pruebas-automáticas-finales-de-la-fase-2); **el alta todavía no está validada en PowerShell 7**. El diagnóstico también se ha [validado en un laboratorio](docs/AGENTE-POWERSHELL.md#validación-en-el-laboratorio-fase-2) con Active Directory, donde detectó un fallo real del DNS interno y su recuperación. La [guía del agente](docs/AGENTE-POWERSHELL.md) explica cómo funciona, las pruebas realizadas y sus limitaciones.
 
 ## Funcionalidades futuras
 
-Ninguna de estas funcionalidades está implementada.
+Ninguna está completa. Del servidor central y de la integración con LEVIAIR ya existe una parte, que se indica en la [hoja de ruta](#hoja-de-ruta).
 
 | Componente | Función prevista |
 |---|---|
@@ -60,7 +62,7 @@ Ninguna de estas funcionalidades está implementada.
 |---|---|---|
 | 1 | Agente de diagnóstico local en PowerShell | Implementado; cerrada documentalmente |
 | 2 | Laboratorio virtual con Windows Server, Active Directory y equipos cliente | Cerrada documentalmente: agente validado en Windows 10 con PowerShell 5.1 y 7.6.6. Windows 11, aplazado por requisitos de hardware |
-| 3 | Integración con LEVIAIR mediante API para crear tickets, con un servicio central mínimo | Sin terminar. **3A, en progreso:** entregas 1 a 3 de 10 completadas. Entrega 1, el [esqueleto del servicio](docs/SERVIDOR.md). De la entrega 2, el [contrato](docs/CONTRATO.md) (2A), cerrado, y el [validador](docs/SERVIDOR.md#kerasscore-el-validador) (2B), completado y aprobado, y una ruta provisional que validaba sin guardar (2C), completada y aprobada. Su resistencia a entradas hostiles (2D), completada y aprobada. La [prueba con un único informe real](docs/SERVIDOR.md#informe-real-bloque-2e) (2E), completada. Entrega 3, [base de datos](docs/SERVIDOR.md#base-de-datos) con aislamiento entre organizaciones, completada y aprobada. De la entrega 4, identidad de los equipos, están cerrados el bloque 4A, [solo HTTPS](docs/SERVIDOR.md#https), y el 4B, [credenciales y administración](docs/SERVIDOR.md#herramienta-de-administración); el 4C, [alta y recepción guardada](docs/SERVIDOR.md#alta-de-un-equipo), está implementado, probado y aprobado. **3B (LEVIAIR), en progreso:** [incidencias](docs/SERVIDOR.md#incidencias) y [tickets](docs/SERVIDOR.md#tickets) (3B.1), aprobados, y su [prueba con una copia aislada de LEVIAIR](docs/PRUEBA-LEVIAIR.md) (3B.2), aprobada. La [conexión con el real](docs/INTEGRACION-LEVIAIR.md) (3B.3) se probó con un único ticket ficticio y está desconectada y en pausa |
+| 3 | Integración con LEVIAIR mediante API para crear tickets, con un servicio central mínimo | Sin terminar. **3A, en progreso:** entregas 1 a 4 de 10 completadas. Entrega 1, el [esqueleto del servicio](docs/SERVIDOR.md). De la entrega 2, el [contrato](docs/CONTRATO.md) (2A), cerrado, y el [validador](docs/SERVIDOR.md#kerasscore-el-validador) (2B), completado y aprobado, y una ruta provisional que validaba sin guardar (2C), completada y aprobada. Su resistencia a entradas hostiles (2D), completada y aprobada. La [prueba con un único informe real](docs/SERVIDOR.md#informe-real-bloque-2e) (2E), completada. Entrega 3, [base de datos](docs/SERVIDOR.md#base-de-datos) con aislamiento entre organizaciones, completada y aprobada. De la entrega 4, identidad de los equipos, están cerrados el bloque 4A, [solo HTTPS](docs/SERVIDOR.md#https), y el 4B, [credenciales y administración](docs/SERVIDOR.md#herramienta-de-administración); el 4C, [alta y recepción guardada](docs/SERVIDOR.md#alta-de-un-equipo), está implementado, probado y aprobado; y el 4D, [alta desde el agente](docs/AGENTE-POWERSHELL.md#alta-en-el-servicio-central), validado en PowerShell 5.1 y cerrado. **3B (LEVIAIR), en progreso:** [incidencias](docs/SERVIDOR.md#incidencias) y [tickets](docs/SERVIDOR.md#tickets) (3B.1), aprobados, y su [prueba con una copia aislada de LEVIAIR](docs/PRUEBA-LEVIAIR.md) (3B.2), aprobada. La [conexión con el real](docs/INTEGRACION-LEVIAIR.md) (3B.3) se probó con un único ticket ficticio y está desconectada y en pausa |
 | 4 | Reparaciones controladas con autorización humana | Sin empezar |
 | 5 | Inteligencia artificial para diagnóstico y sugerencias | Sin empezar |
 

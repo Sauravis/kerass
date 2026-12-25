@@ -1,8 +1,8 @@
 # Servicio central
 
-Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. [Da de alta equipos](#alta-de-un-equipo) y [recibe y guarda sus informes](#recepción-de-informes) en una [base de datos](#base-de-datos) que separa organizaciones y equipos. **Solo se ha probado con datos ficticios:** el agente todavía no se comunica con él.
+Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. [Da de alta equipos](#alta-de-un-equipo) y [recibe y guarda sus informes](#recepción-de-informes) en una [base de datos](#base-de-datos) que separa organizaciones y equipos. **Solo se ha probado con datos ficticios:** el agente ya puede [darse de alta](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), pero todavía no envía informes.
 
-De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3. El 4D, el cambio en el agente, no está autorizado.
+De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3. El 4D, el [alta desde el agente](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), está validado en PowerShell 5.1 y cerrado; no cambió el servicio.
 
 Del bloque 3B, la integración con LEVIAIR, está implementado el 3B.1: [incidencias](#incidencias) y [tickets](#tickets). Se ha probado con bases desechables y un **LEVIAIR simulado**, y está aprobado. La [conexión con el LEVIAIR real](INTEGRACION-LEVIAIR.md) se probó en 3B.3 con un único ticket ficticio y está **desconectada y en pausa**.
 
@@ -72,7 +72,7 @@ La primera vez se descargan las imágenes y los paquetes. Las pruebas terminan c
 
 ### Alta de un equipo
 
-> Bloque 4C, implementado y probado con equipos ficticios ([D-45](architecture/DECISIONS.md#d-45-alta-recepción-guardada-e-integración-con-leviair)). El agente todavía no usa estas rutas.
+> Bloque 4C, implementado y probado con equipos ficticios ([D-45](architecture/DECISIONS.md#d-45-alta-recepción-guardada-e-integración-con-leviair)). El agente usa la ruta de alta desde el [bloque 4D](AGENTE-POWERSHELL.md#alta-en-el-servicio-central); la de informes, todavía no.
 
 `POST /api/v1/agent/enroll` cambia un [código de alta](#herramienta-de-administración) por la credencial del equipo. El código va en la cabecera y el cuerpo solo lleva la instalación:
 
@@ -279,7 +279,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy\Set-KerassCertificate.ps1 -Act
 
 `curl.exe` pierde menos porque prueba la segunda dirección sin esperar a que falle la primera.
 
-**Afectará al agente,** porque cada ejecución es un proceso nuevo. La solución más sencilla es que use `https://127.0.0.1:5443`, que el certificado también cubre. Se decidirá en el bloque 4D; no se ha cambiado nada.
+**Por eso el alta del agente usa `https://127.0.0.1:5443`** si no se indica otra dirección (D-49): cada ejecución es un proceso nuevo y perdería esos 2 segundos. El certificado también cubre `127.0.0.1`.
 
 ## Base de datos
 
@@ -355,7 +355,7 @@ docker compose -f deploy/compose.yaml run --rm --build admin device list --organ
 
 `--build` solo hace falta la primera vez o si cambia el código. Arranca la base de datos si está apagada.
 
-> **La organización `Pruebas` permanece en la base del usuario.** Se creó en el bloque 4B.4, con el equipo `Puesto ficticio 1` y sus entradas de auditoría. Son datos ficticios, sin accesos abiertos. No se pueden borrar con la herramienta, porque la auditoría es inmutable.
+> **La organización `Pruebas` permanece en la base del usuario.** Se creó en el bloque 4B.4, con el equipo `Puesto ficticio 1`; en el 4D se añadió `Puesto ficticio 2`. Son datos ficticios, sin accesos abiertos, y conservan sus entradas de auditoría. No se pueden borrar con la herramienta, porque la auditoría es inmutable.
 
 | Orden | Qué hace |
 |---|---|
@@ -472,6 +472,7 @@ flowchart LR
 | `deploy/compose.yaml` | Cómo se ejecutan los contenedores |
 | `deploy/compose.itsm.yaml` e `itsm/` | [Conexión con LEVIAIR](INTEGRACION-LEVIAIR.md), desactivada: proxy y su certificado |
 | `deploy/Set-KerassItsm.ps1` | Guarda la cuenta de LEVIAIR en `deploy/.env` sin mostrarla |
+| `deploy/agent-test/` | [Prueba del alta](AGENTE-POWERSHELL.md#cómo-repetirlas) desde el agente, con una base desechable |
 | `server/create-certificate.sh` | Creación del [certificado de desarrollo](#https) |
 | `deploy/Set-KerassCertificate.ps1` | [Confianza de Windows](#confianza-en-windows) en el certificado |
 | `deploy/New-KerassEnv.ps1` y `.env.example` | Contraseñas locales |
@@ -876,7 +877,7 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - Una validación en curso no se interrumpe si el cliente se va: termina en 2 segundos como máximo.
 - Los 60 informes simultáneos miden el pico de memoria; tampoco son una prueba de carga.
 - La API no tiene comprobación de salud automática de Docker (`healthcheck`); la base de datos, sí.
-- **Ningún agente real usa estas rutas:** el alta desde el agente es el bloque 4D, y el envío, una entrega posterior.
+- **Ningún agente envía informes:** solo existe el [alta desde el agente](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), probada con equipos ficticios. El envío es una entrega posterior.
 - RLS no protege si un atacante controla la API por completo ([explicación](#aislamiento-entre-organizaciones-y-equipos)).
 - No hay limpieza automática, copias de seguridad automáticas ni cifrado propio de la base.
 - No se ha medido la base con muchos informes.

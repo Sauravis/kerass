@@ -180,7 +180,7 @@ Dos cambios respecto a 3B.1: el límite pasa de 20 a 2 tickets por hora, y al re
 - **Correo de LEVIAIR:** sus contenedores `php` y `worker` están configurados para enviarlo a Mailpit, comprobado solo leyendo el 24 de diciembre de 2026. No se ha comprobado la entrega de ningún correo.
 - **INC-000011 queda abierto.** Si nadie lo atiende, incumplirá sus plazos y puede generar avisos.
 - **La incidencia ficticia sigue abierta en KERASS:** otro informe de ese equipo con el mismo problema no creará un ticket hasta cerrarla.
-- La contraseña de LEVIAIR está sin cifrar en `deploy/.env` y en la configuración del contenedor de la API, aunque esté detenido.
+- La contraseña de LEVIAIR está sin cifrar en `deploy/.env`. Al arrancar con `compose.itsm.yaml` queda también en la configuración del contenedor de la API, aunque se detenga. El contenedor actual no la tiene: se recreó sin esta conexión el 25 de diciembre de 2026, en el bloque 4D.
 - Con muchos encargos retenidos, autorizarlos uno a uno es lento. No hay una orden para todos, a propósito.
 - El proxy depende de que LEVIAIR conserve esas cinco rutas. Si cambian, responderá 404 y el envío fallará, sin crear nada.
 - Nada avisa de que el certificado va a caducar.

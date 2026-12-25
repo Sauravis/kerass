@@ -1,17 +1,32 @@
 # Estado del trabajo
 
-> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado ese día al terminar las cinco entregas de 3B.3. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
+> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, al cerrar el bloque 4D. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
 
 ## En resumen
 
 - **Bloque 3B.1** (incidencias y envío de tickets): implementado y **validado con el simulador, aprobado y cerrado**.
 - **Bloque 3B.2** (prueba con una copia aislada de LEVIAIR): **completado, probado y aprobado**. [Guía y resultados](PRUEBA-LEVIAIR.md).
-- **Bloque 3B.3** (conexión con el LEVIAIR real): **completado, probado y aprobado**, con sus cinco entregas. [Guía y resultados](INTEGRACION-LEVIAIR.md). La fase 3 no está terminada: también faltan 4D y las entregas siguientes de 3A.
-- **Git:** los seis commits de 4B, 4C y 3B.1 ya están publicados en `main`, hasta `e0acb1d`. 3B.2 (`ebf9106`), la entrega 1 de 3B.3 (`3039cdd`) y la documentación de su cierre están en commits locales, sin publicar.
-- **KERASS real:** detenido, con la base en la migración `0005` y el envío en pausa.
+- **Bloque 3B.3** (conexión con el LEVIAIR real): **completado, probado y aprobado**, con sus cinco entregas. [Guía y resultados](INTEGRACION-LEVIAIR.md). - **Bloque 4D** (alta desde el agente): **implementado, validado en PowerShell 5.1 y cerrado**. [Guía y resultados](AGENTE-POWERSHELL.md#alta-en-el-servicio-central). PowerShell 7, sin validar.
+- **Falta para terminar la fase 3:** las entregas siguientes de 3A, empezando por el envío de informes desde el agente (entrega 9). Sin autorizar.
+- **Git:** publicado en GitHub hasta `f5cdf8d`, incluidos 3B.2 (`ebf9106`), la entrega 1 de 3B.3 (`3039cdd`) y su cierre (`f5cdf8d`). El código y la documentación de 4D son posteriores a ese commit.
+- **KERASS real:** detenido, con la base en la migración `0005` y sin configuración de LEVIAIR en la API.
 - **LEVIAIR real:** en marcha y separado de KERASS. Se conectó para la prueba y contiene un ticket ficticio, INC-000011, que no se debe modificar ni cerrar desde KERASS.
 
 > **No conectar el nginx de LEVIAIR real a ninguna red ni reanudar el envío sin autorización.** La base está al día, pero `docker compose up` aplicaría cualquier migración nueva: antes hacen falta una copia de seguridad comprobada y autorización (D-44).
+
+## Bloque 4D
+
+| Comprobación | Resultado |
+|---|---|
+| Pruebas del agente, en PowerShell 5.1 | 167 correctas de 167 |
+| Alta contra una API con base desechable | 30 correctas de 30 |
+| Defectos introducidos a propósito | 8 detectados de 8 |
+| Alta de «Puesto ficticio 2» en el entorno real | Correcta. Tras revocarla, la API la rechaza con 401 |
+| Informes y tickets creados | Ninguno |
+
+**Qué queda en el equipo:** la carpeta `%LOCALAPPDATA%\KERASS-puesto-ficticio-2`, con una credencial cifrada que ya no sirve. Borrarla necesita autorización. La identidad real del equipo, en `%LOCALAPPDATA%\KERASS`, no se ha usado.
+
+**Pendiente:** validar el alta en PowerShell 7, que solo está en el laboratorio.
 
 ## Bloque 3B.3
 
@@ -28,7 +43,7 @@
 
 **Imágenes:** `kerass-api:dev` y `kerass-admin:dev` son las `3b3-prueba`, comprobadas archivo por archivo con el commit `3039cdd`. Las anteriores conservan la etiqueta `antes-3b3`. Compilar de la forma habitual volverá a descargar los mismos paquetes de NuGet: hay que avisar antes.
 
-**Qué falta fuera de 3B.3:** el alta y el envío desde el agente (4D y entregas siguientes de 3A). Hasta entonces el envío se queda en pausa. Las [limitaciones](INTEGRACION-LEVIAIR.md#limitaciones) están en la guía.
+**Qué falta fuera de 3B.3:** el envío de informes desde el agente (entregas siguientes de 3A). Hasta entonces el envío de tickets se queda en pausa. Las [limitaciones](INTEGRACION-LEVIAIR.md#limitaciones) están en la guía.
 
 ### Entrega 1: preparación con la copia
 
@@ -142,24 +157,27 @@ El funcionamiento está en la [guía del servicio](SERVIDOR.md#incidencias) y la
 
 | Base | Migraciones | Contenido |
 |---|---|---|
-| Real, `kerass-db-1`, en el volumen `kerass_database` | `0001` a `0005` | 1 organización, 1 equipo sin acceso, 3 informes, 1 incidencia abierta, 1 encargo enviado y 14 entradas de auditoría; todo ficticio |
+| Real, `kerass-db-1`, en el volumen `kerass_database` | `0001` a `0005` | 1 organización, 2 equipos sin acceso, 3 informes, 1 incidencia abierta, 1 encargo enviado y 18 entradas de auditoría; todo ficticio |
 | Desechable, `kerass-tests-db-1`, en memoria | Ninguna: se vacía al detenerla | Datos ficticios, que se crean de nuevo en cada prueba |
 
-La API real, `kerass-api-1`, es la de la entrega 1 de 3B.3, con la conexión a LEVIAIR configurada. Sin el proxy ni el enlace no puede alcanzarla, y arranca en pausa.
+La API real, `kerass-api-1`, usa la imagen de la entrega 1 de 3B.3. Se recreó en el bloque 4D solo con `compose.yaml`: **no tiene la configuración de LEVIAIR ni acceso a sus redes**. Para volver a conectarla hay que usar `compose.itsm.yaml`, con autorización.
 
 ## Contenedores, imágenes y servicios
 
 | Contenedor | Estado | Después de reiniciar el equipo |
 |---|---|---|
-| `kerass-db-1` y `kerass-api-1` | Detenidos desde el reinicio. Se arrancan con `docker start` | No arrancan solos |
-| `kerass-migrate-1` y `kerass-certificate-1` | Terminados | No arrancan solos |
-| `kerass-tests-db-1`, `kerass-tests-migrate-1`, `kerass-tests-dev3b`, `kerass-tests-final3b`, `kerass-tests-cert3b` y los de los dos recorridos (`kerass-tests-api3b*`, `sim3b*` y `admin3b-*`) | Detenidos | No arrancan solos |
+| `kerass-db-1` y `kerass-api-1` | Detenidos. Se arrancan con `docker start` | No arrancan solos |
+| `kerass-itsm-proxy-1` | Detenido y desconectado de LEVIAIR | No arranca solo |
+| `kerass-migrate-1`, `kerass-certificate-1` y `kerass-itsm-certificate-1` | Terminados | No arrancan solos |
+| Los de las copias, `kerass-leviair-copia*` y `kerass-itsm-prueba*` | Detenidos | No arrancan solos |
+| Los de la prueba del alta, `kerass-agent-prueba*` | No quedan: se retiran al terminar | – |
 | Seis de LEVIAIR: `worker`, `nginx`, `php`, `mysql`, `node` y `mailpit` | En marcha | Arrancan al abrir Docker Desktop |
 
 | Imagen | Para qué |
 |---|---|
-| `kerass-tests:3b-prueba`, `kerass-api:3b-prueba` y `kerass-admin:3b-prueba` | Validación de 3B.1 |
-| `kerass-tests:dev`, `kerass-api:dev`, `kerass-admin:dev` y `kerass-certificate:dev` | Versiones anteriores y creación del certificado |
+| `kerass-api:dev` y `kerass-admin:dev` | Las que usa el entorno real. Son las mismas que `3b3-prueba` |
+| `kerass-tests:dev` y `kerass-certificate:dev` | Pruebas y creación del certificado |
+| Etiquetas `antes-3b3`, `3b2-prueba` y `3b3-prueba` | Versión anterior y validación de 3B.2 y 3B.3 |
 
 No queda ninguna prueba ni espera en segundo plano. Limpiar contenedores, imágenes, volúmenes o cachés necesita autorización.
 
@@ -240,7 +258,7 @@ Tarda unos 5 minutos: la reserva de un envío interrumpido caduca a los 2 minuto
 2. Revisión del usuario: hecha. Los [resultados](SERVIDOR.md#incidencias-y-tickets-bloque-3b1) están anotados.
 3. Hecho después: publicación de los commits y limpieza de los recursos de 3B.1. También la aplicación de `0003` y `0004` a la base real, en la entrega 2 de 3B.3.
 
-**Sin autorizar:** el bloque 4D, volver a conectar con el LEVIAIR real, y hacer commits, push, etiquetas o releases.
+**Sin autorizar:** el envío de informes desde el agente (entrega 9), volver a conectar con el LEVIAIR real, y hacer commits, push, etiquetas o releases.
 
 ## Anexo: scripts del recorrido por HTTPS
 

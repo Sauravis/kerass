@@ -1,10 +1,10 @@
 # Agente de Windows
 
-> **Estado: fase 1 implementada en su primera versión; el resto es diseño.** Funciona el agente PowerShell local, probado solo en Windows 10, con PowerShell 5.1 y 7.6.6; la validación en Windows 11 está aplazada (D-32). La cola, el envío, la tarea programada, el servicio .NET y el ejecutor **no existen**. El comportamiento real está en la [guía del agente](../AGENTE-POWERSHELL.md). Están **aprobados** las dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04), los sistemas operativos (D-17), el alcance inicial (D-18), la privacidad (D-19), las decisiones posteriores (D-24 a D-28 y D-30 a D-33) y los requisitos R-1 a R-7. El resto son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md).
+> **Estado: fase 1 implementada en su primera versión; el resto es diseño.** Funciona el agente PowerShell local, probado solo en Windows 10, con PowerShell 5.1 y 7.6.6; la validación en Windows 11 está aplazada (D-32). También está implementada el alta en el servicio central con credencial protegida (bloque 4D, D-49), validada solo en PowerShell 5.1. La cola, el envío, la tarea programada, el servicio .NET y el ejecutor **no existen**. El comportamiento real está en la [guía del agente](../AGENTE-POWERSHELL.md). Están **aprobados** las dos etapas (D-03), la compatibilidad con PowerShell 5.1 y 7 (D-04), los sistemas operativos (D-17), el alcance inicial (D-18), la privacidad (D-19), las decisiones posteriores (D-24 a D-28 y D-30 a D-33) y los requisitos R-1 a R-7. El resto son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md).
 
 ## 1. Responsabilidades
 
-**Hace hoy:** leer el estado del equipo, aplicar reglas simples y guardar un informe local.
+**Hace hoy:** leer el estado del equipo, aplicar reglas simples y guardar un informe local. Aparte, [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio central cuando una persona lo pide.
 
 **Hará más adelante:** guardar informes en una cola temporal y enviarlos.
 
@@ -155,7 +155,7 @@ Dos aclaraciones:
 
 Principio general: **ante un fallo, el agente envía menos información o espera; nunca reduce la seguridad**. Por ejemplo, si el certificado del servidor no es válido, no envía nada.
 
-Está implementado lo que afecta al funcionamiento local: tiempo límite por comprobación, códigos de error, escritura segura, bloqueo de ejecuciones simultáneas y protección de la identidad. **Lo relativo a cola, envío, reintentos, credenciales, configuración remota, límite global de la ronda y registro local es diseño futuro.**
+Está implementado lo que afecta al funcionamiento local: tiempo límite por comprobación, códigos de error, escritura segura, bloqueo de ejecuciones simultáneas y protección de la identidad. También, el alta y la credencial protegida (bloque 4D). **Lo relativo a cola, envío, reintentos, configuración remota, límite global de la ronda y registro local es diseño futuro.**
 
 ### Respuesta ante cada problema
 

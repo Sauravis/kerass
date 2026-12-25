@@ -2,11 +2,12 @@
 
 Primera versión (0.1.0) del agente de KERASS, correspondiente a la **fase 1** de la [hoja de ruta](VISION.md#3-desarrollo-progresivo). Lee el estado de un equipo Windows, detecta problemas mediante reglas y guarda un informe JSON.
 
-**Funciona solo en local:** no hay servidor, no envía el informe, no repara nada y no necesita permisos de administrador ni instalar dependencias.
+**El diagnóstico funciona solo en local:** no envía el informe, no repara nada y no necesita permisos de administrador ni instalar dependencias. Aparte, el equipo se puede [dar de alta](#alta-en-el-servicio-central) en el servicio central. Es opcional y tampoco envía informes: eso llegará en otra entrega.
 
 | Estado | Detalle |
 |---|---|
-| [Pruebas automáticas](#pruebas-automáticas-finales-de-la-fase-2) | PowerShell 5.1.19041.6456, en el equipo de desarrollo: 125 correctas. PowerShell 7.6.6, en el laboratorio: 124 correctas y 1 omitida |
+| Pruebas automáticas | PowerShell 5.1.19041.6456, en el equipo de desarrollo: [167 correctas](#pruebas-del-alta-bloque-4d). PowerShell 7.6.6, en el laboratorio y antes del alta: [124 correctas y 1 omitida](#pruebas-automáticas-finales-de-la-fase-2), de 125 |
+| [Alta en el servicio central](#alta-en-el-servicio-central) | Validada en PowerShell 5.1. **PowerShell 7, sin validar** |
 | Ejecución real en el [laboratorio](#validación-en-el-laboratorio-fase-2) | Windows 10 Enterprise Evaluation 22H2, con Windows PowerShell 5.1 y PowerShell 7.6.6 |
 | Todavía no validado | Windows 11, [aplazado](architecture/DECISIONS.md#d-32-validación-en-windows-11-aplazada) por requisitos de hardware |
 | Fase 1 | Cerrada documentalmente |
@@ -35,6 +36,68 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\agent\Invoke-KerassAge
 
 El código de salida es `0` si el agente funcionó, aunque encuentre problemas, y `1` si no pudo completar el informe.
 
+## Alta en el servicio central
+
+> Bloque 4D, implementado y validado el 25 de diciembre de 2026 ([D-49](architecture/DECISIONS.md#d-49-alta-y-credencial-en-el-agente)). El alta da al equipo una identidad en KERASS. **No envía informes.**
+
+### Cómo dar de alta un equipo
+
+Hace falta el [servicio central](SERVIDOR.md) en marcha y que Windows [confíe en su certificado](SERVIDOR.md#confianza-en-windows). Las órdenes se ejecutan desde la carpeta del repositorio.
+
+1. **Crear la ficha y emitir un código,** con la [herramienta de administración](SERVIDOR.md#herramienta-de-administración). El código sirve una vez y dura 15 minutos:
+
+   ```powershell
+   docker compose -f deploy/compose.yaml run --rm admin device create --organization <id> --alias "Puesto 1"
+   docker compose -f deploy/compose.yaml run --rm admin device enroll --organization <id> --device <id>
+   ```
+
+2. **Dar de alta,** con la misma cuenta de Windows que usará el agente. El código se pega cuando lo pide y no se ve en pantalla:
+
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\agent\Register-KerassAgent.ps1
+   ```
+
+3. **Comprobar** que aparece «Equipo dado de alta», y cerrar la ventana donde se mostró el código.
+
+| Parámetro | Uso |
+|---|---|
+| `-Server` | Otra dirección, siempre con `https`. Por defecto, `https://127.0.0.1:5443` |
+| `-DataDirectory` | Otra carpeta de datos. Debe ser la misma que use el diagnóstico |
+| `-Replace` | Sustituir un alta guardada. El servidor anula la credencial anterior |
+| `-Code` | El código, como `SecureString`. Pensado para las pruebas: lo recomendable es dejar que lo pida |
+
+El código de salida es `0` si se completa el alta y `1` si no.
+
+Para retirar el acceso, `device revoke` en la herramienta de administración. Tiene efecto en la siguiente petición. El archivo del equipo no se borra, pero deja de servir.
+
+### Qué ocurre
+
+1. Comprueba que no hay otra alta, que no hay otra ejecución en curso y que puede guardar la credencial. Todo eso, **antes de pedir el código**.
+2. Envía al servidor el código y el identificador aleatorio de la instalación. Nada más.
+3. Recibe la credencial, la guarda cifrada y comprueba que puede leerla.
+
+Hace un solo intento. La conexión usa TLS 1.2, valida siempre el certificado, no sigue redirecciones, no usa proxy y abandona una respuesta demasiado grande o lenta.
+
+### Cómo se protege la credencial
+
+- **Cifrada con DPAPI,** el cifrado propio de Windows: solo la misma cuenta, en el mismo equipo, puede descifrarla.
+- **Permisos:** solo esa cuenta puede abrir el archivo `credential.key`, que está en la carpeta de datos.
+- **Sustitución segura:** la nueva se escribe aparte y reemplaza a la anterior al final. Si algo falla antes, la anterior se conserva.
+- **Sin rastro:** ni el código ni la credencial aparecen en mensajes o errores.
+
+**Qué no evita.** Un programa que se ejecute con la misma cuenta puede descifrarla, y un administrador podría llegar a obtenerla. Una credencial robada sirve desde otro equipo hasta que se revoque.
+
+### Si algo falla
+
+| Mensaje | Qué hacer |
+|---|---|
+| El servidor no admite el código | Está usado, cancelado o caducado. Pedir otro para la misma ficha |
+| No se puede conectar, o Windows no confía en el certificado | El código no se ha enviado. Arreglarlo y repetir con el mismo |
+| No se sabe si el código se ha gastado | Repetir con el mismo. Si se rechaza, pedir otro para la misma ficha |
+| Ya tiene un alta guardada | Usar `-Replace` con un código nuevo, solo si se quiere sustituir |
+| La instalación ya pertenece a otra ficha | Pedir el código para esa ficha |
+| La credencial está dañada, o es de otra cuenta o equipo | Repetir el alta con `-Replace` |
+
 ## Cómo funciona
 
 ```mermaid
@@ -48,7 +111,9 @@ flowchart LR
 
 | Archivo de `agent/` | Función |
 |---|---|
-| `Invoke-KerassAgent.ps1` | Programa principal: une los pasos |
+| `Invoke-KerassAgent.ps1` | Programa principal del diagnóstico: une los pasos |
+| `Register-KerassAgent.ps1` | [Alta](#alta-en-el-servicio-central) en el servicio central |
+| `src/Kerass.Server.psm1` | Conexión HTTPS y credencial cifrada. Solo lo carga el alta |
 | `config/agent.config.json` | Umbrales, servicios y dominios |
 | `src/Kerass.Config.psm1` | Valida la configuración |
 | `src/Kerass.Collectors.psm1` | Lee el equipo y devuelve hechos |
@@ -78,7 +143,7 @@ El filtro funciona con una lista de campos permitidos: lo que no está previsto 
 
 ### Actividad de red
 
-El informe nunca sale del equipo, pero las pruebas de red generan tráfico:
+El informe nunca sale del equipo, pero las pruebas de red del diagnóstico generan tráfico:
 
 - **DNS:** consulta los nombres configurados al servidor DNS del equipo. Por defecto, `example.com` y `microsoft.com`.
 - **Ping:** solo a la puerta de enlace de la red local.
@@ -156,7 +221,7 @@ Hay dos identificadores aleatorios. `report_id` cambia en cada informe; `install
 
 ### Resultados
 
-El agente ha pasado de 79 pruebas automáticas, al cerrar la fase 1, a 125, al cerrar la fase 2.
+El agente ha pasado de 79 pruebas automáticas, al cerrar la fase 1, a 125, al cerrar la fase 2, y a [167](#pruebas-del-alta-bloque-4d), con el alta.
 
 Realizadas el 23 de diciembre de 2026 en el equipo de desarrollo, al cerrar la fase 1:
 
@@ -193,6 +258,36 @@ Realizadas el 24 de diciembre de 2026:
 **Por qué hay una prueba omitida.** «traduce un acceso denegado real de Windows a not_permitted» hace una consulta sobre el estado del disco que Windows deniega a un usuario sin privilegios. El disco virtual del laboratorio no admite esa consulta y responde `NotSupported`: no hay un acceso que denegar. No es un fallo del agente ni del contrato: el agente no usa esa consulta y traduce la respuesta a `not_supported`. La traducción de `AccessDenied` a `not_permitted` se comprueba en los dos entornos con un error simulado.
 
 Una prueba omitida se cuenta aparte: no es correcta ni fallida.
+
+### Pruebas del alta (bloque 4D)
+
+Realizadas el 25 de diciembre de 2026 en el equipo de desarrollo, con PowerShell 5.1.19041.6456:
+
+| Prueba | Resultado |
+|---|---|
+| Pruebas automáticas del agente | **167 de 167:** las 125 anteriores, 38 del alta y 4 de seguridad por los dos archivos nuevos |
+| Alta contra la API real, con una base desechable | **30 de 30** |
+| Defectos introducidos a propósito en copias | 8 detectados de 8 |
+
+- **Códigos:** correcto, usado, cancelado y caducado; instalación de otra ficha y límite de altas.
+- **Servidores no fiables:** certificado desconocido o de otra dirección, redirección, y respuestas falsas, enormes, cortadas o que no terminan.
+- **Averías:** base de datos parada y respuesta perdida, con recuperación en los dos casos.
+- **Credencial:** la API la reconoce; tras sustituirla o revocarla, la rechaza.
+- **Privacidad:** ningún secreto en los mensajes, en los registros ni en claro en el disco. Ningún informe, incidencia ni ticket guardado.
+
+Las pruebas encontraron un defecto, ya corregido: al sustituir una credencial podía fallar la protección del archivo sin que el alta se detuviera.
+
+**Alta en el entorno real de KERASS.** El mismo día se dio de alta «Puesto ficticio 2», sin conexión con LEVIAIR. El responsable del proyecto emitió el código y lo pegó en su terminal; la identidad de su equipo no se usó.
+
+| Comprobación | Resultado |
+|---|---|
+| Credencial registrada en la ficha correcta | Sí |
+| Archivo cifrado, con permiso solo para la cuenta actual | Sí |
+| Con la credencial activa | La API la reconoce: 422 a un cuerpo vacío, que no es un informe y no se guarda |
+| **Tras revocarla** | **La API la rechaza: 401** |
+| Informes, incidencias y tickets | Sin cambios: 3, 1 y 1, los que ya había |
+
+**Sin validar:** PowerShell 7, que no está instalado en ese equipo. La protección del archivo usa allí otra instrucción. Tampoco se ha probado en otro equipo ni con una cuenta de servicio.
 
 ### Validación en el laboratorio (fase 2)
 
@@ -279,7 +374,15 @@ En una consola **sin permisos de administrador**, con la versión de PowerShell 
 
 La primera línea del resultado indica la versión utilizada. El código de salida es `0` si ninguna prueba falla, aunque haya omitidas.
 
-Usan Pester 3.4, incluido en Windows 10; no hay que instalar nada. Simulan averías sin tocar el equipo y ejecutan también el agente real en una carpeta temporal. Una de ellas usa una copia temporal del agente con un recopilador bloqueado.
+Usan Pester 3.4, incluido en Windows 10; no hay que instalar nada. Simulan averías sin tocar el equipo y ejecutan también el agente real en una carpeta temporal. Una de ellas usa una copia temporal del agente con un recopilador bloqueado. No necesitan el servidor.
+
+El alta se prueba además contra una API con una base vacía en memoria. Tarda alrededor de un minuto y retira sus contenedores al terminar:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\agent-test\Test-KerassEnrollment.ps1
+```
+
+Necesita Docker, las imágenes de KERASS ya compiladas y el certificado en el que Windows confía, que usa en solo lectura. No descarga nada, ni toca la base real, la identidad del equipo o LEVIAIR. `-Keep` conserva los contenedores para examinarlos.
 
 ## Limitaciones
 
@@ -291,7 +394,10 @@ Usan Pester 3.4, incluido en Windows 10; no hay que instalar nada. Simulan aver�
 - **Red:** se analiza una sola conexión, la principal. Una VPN puede cambiar el resultado.
 - **Los informes se acumulan:** esta versión no borra los antiguos.
 - **Se ejecuta a mano:** no hay tarea programada.
-- **No hay comunicación con un servidor central** ni cola de envío.
+- **No envía informes al servicio central** ni tiene cola de envío. Solo puede [darse de alta](#alta-en-el-servicio-central).
+- **El alta no está validada en PowerShell 7.** Hasta entonces, conviene hacerla con `powershell.exe`.
+- **La credencial depende de la cuenta de Windows:** si el agente pasa a ejecutarse con otra, hay que repetir el alta.
+- **El alta usa solo TLS 1.2 y no admite proxy.** Basta para el uso actual, dentro del mismo equipo.
 - **No crea tickets en LEVIAIR** ni en otra plataforma.
 - **No ejecuta reparaciones:** solo informa.
 - El [JSON Schema](CONTRATO.md) define el formato exacto, pero el agente no lo usa: comprueba el contrato con sus propias pruebas.

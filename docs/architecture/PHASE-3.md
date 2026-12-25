@@ -1,6 +1,6 @@
 # Fase 3: servicio central. Propuesta de diseño y hoja de trabajo
 
-> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, aprobado:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). **Del bloque 3B está aprobado el 3B.1,** [incidencias](../SERVIDOR.md#incidencias) y [tickets](../SERVIDOR.md#tickets), con un LEVIAIR simulado (D-46). El resto no está implementado, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente local existe, pero todavía no envía informes al servicio. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
+> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, aprobado:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). **Del bloque 3B está aprobado el 3B.1,** [incidencias](../SERVIDOR.md#incidencias) y [tickets](../SERVIDOR.md#tickets), con un LEVIAIR simulado (D-46). El resto no está implementado, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente puede [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio (bloque 4D, D-49), pero todavía no le envía informes. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
 
 ## 1. Qué vamos a construir
 
@@ -119,7 +119,7 @@ ASP.NET Core puede generar la descripción **OpenAPI** de estas rutas: un docume
 
 ## 4. Identidad y autenticación
 
-> Aprobada, con cambios, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos): el código de alta dura **15 minutos**, y no una hora; la credencial se busca directamente por su hash, sin identificador público ni comparación aparte. Si este apartado dice otra cosa, prevalece D-43. Está implementada en el servicio (bloque 4C); falta en el agente.
+> Aprobada, con cambios, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos): el código de alta dura **15 minutos**, y no una hora; la credencial se busca directamente por su hash, sin identificador público ni comparación aparte. Si este apartado dice otra cosa, prevalece D-43. Está implementada en el servicio (bloque 4C) y en el agente (bloque 4D).
 
 Dos ideas distintas: **identificar** es decir quién eres; **autenticar** es demostrarlo.
 
@@ -541,7 +541,7 @@ flowchart LR
   | 4A | HTTPS en la API y, una vez comprobado, retirada de HTTP | **Validado y cerrado:** [solo HTTPS](../SERVIDOR.md#https), con 403 pruebas correctas de 403 |
   | 4B | Migración, funciones, permisos y herramienta administrativa, en [cuatro bloques](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa): 4B.1 a 4B.4 | Implementado, probado y [aplicado al entorno del usuario](../SERVIDOR.md#entorno-del-usuario-bloque-4b4) |
   | 4C | Alta, autenticación, límites y guardado de informes ([D-45](DECISIONS.md#d-45-alta-recepción-guardada-e-integración-con-leviair)) | [Implementado y probado](../SERVIDOR.md#alta-y-recepción-guardada-bloque-4c) y aprobado |
-  | 4D | Alta y credencial protegida en el agente, sin envío de informes | Sin autorizar |
+  | 4D | Alta y credencial protegida en el agente, sin envío de informes ([D-49](DECISIONS.md#d-49-alta-y-credencial-en-el-agente)) | [Implementado, validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-alta-bloque-4d) y cerrado. PowerShell 7, sin validar |
 
 - **Objetivo:** que cada equipo tenga una credencial propia y revocable.
 - **Tareas:** herramienta de administración (crear, listar, emitir token y revocar), ruta de alta, autenticación y auditoría.
@@ -579,12 +579,12 @@ flowchart LR
 
 ### Entrega 9. Envío desde el agente
 
-- **Cambio (D-43):** el alta y la credencial protegida con DPAPI se adelantan al bloque 4D. Aquí quedan la cola, los reintentos y el envío.
+- **Cambio (D-43):** el alta y la credencial protegida con DPAPI se adelantaron al bloque 4D, ya cerrado. Aquí quedan la cola, los reintentos y el envío.
 
 - **Objetivo:** conectar el agente real sin perder el modo local.
-- **Tareas:** alta, credencial protegida con DPAPI (el cifrado propio de Windows), cola limitada, reintentos y envío manual. **Requiere autorización expresa para modificar el agente.**
+- **Tareas:** cola limitada, reintentos y envío manual. **Requiere autorización expresa para modificar el agente.**
 - **Aprenderás:** clientes HTTP, colas en disco y protección de secretos en Windows.
-- **Criterios de aceptación:** las 125 pruebas actuales siguen pasando; sin alta no hay ningún envío; tras apagar y encender el servidor, los informes pendientes llegan una sola vez; un certificado no válido impide el envío.
+- **Criterios de aceptación:** las pruebas actuales, 167 desde el bloque 4D, siguen pasando; sin alta no hay ningún envío; tras apagar y encender el servidor, los informes pendientes llegan una sola vez; un certificado no válido impide el envío.
 
 ### Entrega 10. Laboratorio y ejecución programada
 

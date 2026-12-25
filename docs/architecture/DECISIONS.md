@@ -8,7 +8,7 @@ Registro de decisiones de KERASS y referencia para resolver dudas: si otro docum
 | **Recomendada** | Propuesta razonada, **todavía sin aprobar** | Sección 3 |
 | **Pendiente** | Falta información o una elección | Sección 4 |
 
-Los números no cambian nunca, aunque cambie el estado. Si una decisión se sustituye, se conserva y se enlaza la nueva. Que una decisión esté aprobada no significa que esté implementada. **Solo están implementados la primera versión del agente PowerShell (fase 1), el [esqueleto del servicio central](../SERVIDOR.md) (entrega 1 de la fase 3A), el [contrato JSON Schema](../CONTRATO.md) (bloque 2A), su [validador en C#](../SERVIDOR.md#kerasscore-el-validador) (bloque 2B), la [base de datos](../SERVIDOR.md#base-de-datos) (entrega 3), la [administración de equipos](../SERVIDOR.md#herramienta-de-administración) (bloque 4B) y el [alta y la recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (bloque 4C) y las [incidencias](../SERVIDOR.md#incidencias) con envío de tickets (bloque 3B.1) y su [conexión con LEVIAIR](../INTEGRACION-LEVIAIR.md) (bloque 3B.3), probada con un único ticket ficticio y en pausa**. El resto del servidor, el panel, las reparaciones y la IA son diseño.
+Los números no cambian nunca, aunque cambie el estado. Si una decisión se sustituye, se conserva y se enlaza la nueva. Que una decisión esté aprobada no significa que esté implementada. **Solo están implementados la primera versión del agente PowerShell (fase 1), el [esqueleto del servicio central](../SERVIDOR.md) (entrega 1 de la fase 3A), el [contrato JSON Schema](../CONTRATO.md) (bloque 2A), su [validador en C#](../SERVIDOR.md#kerasscore-el-validador) (bloque 2B), la [base de datos](../SERVIDOR.md#base-de-datos) (entrega 3), la [administración de equipos](../SERVIDOR.md#herramienta-de-administración) (bloque 4B) y el [alta y la recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (bloque 4C) y las [incidencias](../SERVIDOR.md#incidencias) con envío de tickets (bloque 3B.1) y su [conexión con LEVIAIR](../INTEGRACION-LEVIAIR.md) (bloque 3B.3), probada con un único ticket ficticio y en pausa, y el [alta desde el agente](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) (bloque 4D)**. El resto del servidor, el panel, las reparaciones y la IA son diseño.
 
 ## 1. Decisiones aprobadas
 
@@ -541,6 +541,22 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Situación el 24 de diciembre de 2026:** **bloque 3B.3 aprobado y cerrado**, con sus cinco entregas [ejecutadas](../INTEGRACION-LEVIAIR.md#en-los-entornos-reales). Se creó un único ticket ficticio, INC-000011, con el límite en 1 por hora. Al terminar se desconectó la red de enlace y se detuvo KERASS, con el envío en pausa. Volver a conectarlos o reanudar necesita autorización.
 
+### D-49. Alta y credencial en el agente
+
+*Aprobada el 25 de diciembre de 2026, para el bloque 4D. Desarrolla D-43.*
+
+1. **Alcance:** solo el alta y la credencial. El envío de informes sigue en la entrega 9.
+2. **Script aparte,** `Register-KerassAgent.ps1`. El diagnóstico no cambia ni carga el módulo de red; una prueba lo comprueba.
+3. **Dirección por defecto:** `https://127.0.0.1:5443`, para evitar los 2 segundos de `localhost`. Se guarda junto a la credencial, sin cambiar `agent.config.json`.
+4. **Sustituir un alta** exige pedirlo con `-Replace`.
+5. **DPAPI de la cuenta actual** y permisos solo para ella.
+6. **Un solo intento,** sin redirecciones ni proxy, y con el certificado siempre validado. Lo que puede fallar en el equipo se comprueba antes de gastar el código.
+7. **PowerShell 7** no se instala en el equipo de desarrollo para este bloque.
+
+**Límites:** otro programa de la misma cuenta puede descifrar la credencial. Al cambiar de cuenta hay que repetir el alta. La conexión se fija en TLS 1.2: admitir la 1.3 queda para cuando haga falta.
+
+**Situación:** implementado, [validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-alta-bloque-4d) y **cerrado**, con un alta ficticia en el entorno del usuario y su revocación comprobada. Queda pendiente validarlo en PowerShell 7.
+
 ## 2. Requisitos técnicos aprobados
 
 El **qué** está aprobado; el **cómo** es una recomendación que puede ajustarse.
@@ -658,7 +674,7 @@ Resueltas. Se conserva el resumen como historial:
 
 ### Panel y alcance del servicio central
 
-El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-48; el resto se decidirá antes de la entrega correspondiente.
+El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-49; el resto se decidirá antes de la entrega correspondiente.
 
 ### Para fases posteriores
 
@@ -666,9 +682,9 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 |---|---|
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
-| Autorizar el bloque 4D (D-45) | Empezarlo |
+| Validar el alta del agente en PowerShell 7 (D-49) | Usarla con esa versión |
+| Autorizar el envío de informes desde el agente y decidir cuándo se admiten informes reales | Entrega 9 de la fase 3 |
 | Volver a conectar con LEVIAIR y reanudar el envío (D-48) | Cuando el agente envíe informes |
-| Elegir la dirección que usará el agente: `localhost` [tarda 2 segundos más](../SERVIDOR.md#localhost-o-127001) que `127.0.0.1` | Bloque 4D |
 | Decidir la cuenta de Windows del agente programado; determina quién puede leer la credencial (D-05, D-43) | Entrega 10 de la fase 3 |
 | Decidir un máximo de reintentos para un informe que siempre agote el plazo de validación (D-39) | Entrega 9 de la fase 3 |
 | Autorizar las [mejoras pendientes del contrato](../CONTRATO.md#mejoras-pendientes); una exige modificar el agente | Sin fecha |

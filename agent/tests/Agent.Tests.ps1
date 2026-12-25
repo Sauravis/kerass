@@ -105,7 +105,7 @@ Describe 'Agente completo con nombres DNS internos' {
 Describe 'Reglas de seguridad del código' {
     $files = @(Get-ChildItem $agentRoot -Recurse -Include *.ps1, *.psm1 | Where-Object { $_.FullName -notlike '*\tests\*' })
     foreach ($file in $files) {
-        It "$($file.Name) no ejecuta texto, no usa la web y no modifica el equipo" {
+        It "$($file.Name) no ejecuta texto, no usa la red sin permiso y no modifica el equipo" {
             $tokens = $null; $errors = $null
             $tree = [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
             @($errors).Count | Should Be 0
@@ -113,7 +113,12 @@ Describe 'Reglas de seguridad del código' {
             $commands = @($tree.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ })
             $banned = @($commands | Where-Object { $_ -match '^(iex|iwr|irm|curl|wget|Invoke-(Expression|WebRequest|RestMethod|Command|CimMethod|WmiMethod)|Start-(Process|Service|BitsTransfer)|(Stop|Restart|Set|New|Remove)-(Service|Item|ItemProperty|CimInstance|Computer)|Add-Type)$' })
             $banned -join ',' | Should Be ''
-            $tree.Extent.Text | Should Not Match 'WebClient|HttpClient|TcpClient|ScriptBlock\]::Create|DownloadString'
+            $tree.Extent.Text | Should Not Match 'WebClient|HttpClient|TcpClient|Sockets|ScriptBlock\]::Create|DownloadString'
+            # Solo un módulo puede hacer peticiones, y solo el alta puede cargarlo.
+            if ($file.Name -ne 'Kerass.Server.psm1') { $tree.Extent.Text | Should Not Match 'WebRequest|ServicePoint|https?://(?!127\.0\.0\.1:5443)' }
+            if ($file.Name -notin 'Kerass.Server.psm1', 'Register-KerassAgent.ps1') { $tree.Extent.Text | Should Not Match "Kerass\.Server|'Server'|Register-Kerass" }
+            # Nadie puede desactivar la comprobación de certificados.
+            $tree.Extent.Text | Should Not Match 'ServerCertificateValidationCallback\s*=|CertificatePolicy'
         }
         It "$($file.Name) tiene BOM, para que PowerShell 5.1 lea bien las tildes" {
             [IO.File]::ReadAllBytes($file.FullName)[0] | Should Be 0xEF

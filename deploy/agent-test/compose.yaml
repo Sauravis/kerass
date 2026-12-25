@@ -1,0 +1,131 @@
+# Entorno desechable para probar el alta del agente (bloque 4D). Lo arranca y lo retira Test-KerassEnrollment.ps1.
+# Usa el KERASS ya compilado con una base vacía que vive en memoria. No conoce la base real ni LEVIAIR.
+# Lo único que comparte es el certificado de desarrollo, en solo lectura: es el que Windows ya reconoce.
+name: kerass-agent-prueba
+
+x-api: &api
+  extends:
+    file: ../compose.yaml
+    service: api
+  pull_policy: never
+  depends_on: !override
+    migrate:
+      condition: service_completed_successfully
+  environment:
+    ConnectionStrings__Kerass: "Host=db;Database=kerass;Username=kerass_api;Password=prueba-api;Maximum Pool Size=10;Timeout=2;Command Timeout=5;GSS Encryption Mode=Disable"
+
+services:
+  api:
+    <<: *api
+    ports: !override
+      - "127.0.0.1:5444:8443"
+      - "127.0.0.2:5444:8443"   # Sigue siendo este equipo, pero el certificado no cubre esa dirección.
+
+  # Otra copia de la API, con la misma base. El cupo de altas es de 10 por minuto en cada una.
+  api-2:
+    <<: *api
+    ports: !override
+      - "127.0.0.1:5445:8443"
+
+  db:
+    extends:
+      file: ../compose.yaml
+      service: tests-db
+    pull_policy: never
+    profiles: !reset []
+    networks: !override
+      - data
+
+  migrate:
+    extends:
+      file: ../compose.yaml
+      service: migrate
+    pull_policy: never
+    environment:
+      PGPASSWORD: prueba-propietaria
+
+  admin:
+    extends:
+      file: ../compose.yaml
+      service: admin
+    pull_policy: never
+    environment:
+      ConnectionStrings__Kerass: "Host=db;Database=kerass;Username=kerass_admin;Password=prueba-administracion;Maximum Pool Size=1;Timeout=5;Command Timeout=15;GSS Encryption Mode=Disable"
+
+  # Servidor con un certificado correcto que responde mal a propósito.
+  hostile:
+    image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+    pull_policy: never
+    user: "1654:1654"   # La cuenta que puede leer el certificado.
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    ports:
+      - "127.0.0.1:5450-5454:5450-5454"
+      - "127.0.0.1:5456:5456"
+    volumes:
+      - ./hostile.conf:/etc/nginx/nginx.conf:ro
+      - certificates:/certificates:ro
+    tmpfs:
+      - /tmp:uid=1654,gid=1654,mode=0700,size=4m
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    pids_limit: 50
+
+  # Certificado correcto y una respuesta que llega a razón de un byte por segundo, sin terminar nunca. No registra lo que recibe.
+  slow:
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579   # Solo por OpenSSL.
+    pull_policy: never
+    user: "1654:1654"
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        (printf 'HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: 900\r\n\r\n'; while sleep 1; do printf ' '; done)
+        | openssl s_server -quiet -accept 8443 -key /certificates/kerass.key -cert /certificates/kerass.pem > /dev/null 2>&1
+    ports:
+      - "127.0.0.1:5455:8443"
+    volumes:
+      - certificates:/certificates:ro
+    tmpfs:
+      - /tmp
+      - /var/lib/postgresql
+    init: true
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    pids_limit: 50
+
+  # Servidor con un certificado que nadie reconoce. Lo crea en memoria al arrancar.
+  untrusted:
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579   # Solo por OpenSSL.
+    pull_policy: never
+    user: postgres
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext subjectAltName=IP:127.0.0.1
+        -keyout /tmp/k -out /tmp/c 2>/dev/null && exec openssl s_server -quiet -accept 8443 -key /tmp/k -cert /tmp/c -www
+    ports:
+      - "127.0.0.1:5446:8443"
+    tmpfs:
+      - /tmp
+      - /var/lib/postgresql
+    init: true
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    pids_limit: 50
+
+networks:
+  data:
+    internal: true
+
+volumes:
+  certificates:
+    external: true
+    name: kerass_certificates
