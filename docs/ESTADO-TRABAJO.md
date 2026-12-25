@@ -1,6 +1,6 @@
 # Estado del trabajo
 
-> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, al cerrar el bloque 4D. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
+> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, tras validar la entrega 9 en PowerShell 7. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
 
 ## En resumen
 
@@ -8,10 +8,11 @@
 - **Bloque 3B.2** (prueba con una copia aislada de LEVIAIR): **completado, probado y aprobado**. [Guía y resultados](PRUEBA-LEVIAIR.md).
 - **Bloque 3B.3** (conexión con el LEVIAIR real): **completado, probado y aprobado**, con sus cinco entregas. [Guía y resultados](INTEGRACION-LEVIAIR.md).
 - **Bloque 4D** (alta desde el agente): **implementado, validado en PowerShell 5.1 y 7.6.6 y cerrado**. [Guía y resultados](AGENTE-POWERSHELL.md#alta-en-el-servicio-central).
-- **Entrega 9** (envío de informes desde el agente): **completada y validada en PowerShell 5.1**, con informes ficticios. [Guía](AGENTE-POWERSHELL.md#envío-de-informes) y [resultados](AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9). PowerShell 7, sin validar.
+- **Entrega 9** (envío de informes desde el agente): **completada y validada con informes ficticios** en PowerShell 5.1, contra la API real con una base desechable, y en la 7.6.6, contra una API imitada. [Guía](AGENTE-POWERSHELL.md#envío-de-informes) y [resultados](AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9).
+- **Integración con el servicio KERASS real:** el envío está pendiente de una prueba de extremo a extremo, que necesita autorización.
 - **Falta para terminar la fase 3:** cerrar las entregas 5 a 8 y la 10, que incluye el envío programado. Sin autorizar.
-- **Informes reales:** sin autorizar.
-- **Git:** publicado en GitHub hasta `d70ae8e`, que incluye 4D y su validación en PowerShell 7. El código y la documentación de la entrega 9 son posteriores.
+- **Informes reales:** sin autorizar. No se envió ninguno en las pruebas de la entrega 9.
+- **Git:** publicado en GitHub hasta `d70ae8e`, que incluye 4D y su validación en PowerShell 7. La entrega 9 está en el commit local `4baac1b`, todavía sin publicar el 25 de diciembre. La documentación de su validación en PowerShell 7 es posterior a ese commit.
 - **KERASS real:** detenido, con la base en la migración `0005` y sin configuración de LEVIAIR en la API.
 - **LEVIAIR real:** en marcha y separado de KERASS. Se conectó para la prueba y contiene un ticket ficticio, INC-000011, que no se debe modificar ni cerrar desde KERASS.
 
@@ -19,17 +20,25 @@
 
 ## Entrega 9
 
-| Comprobación, en PowerShell 5.1 | Resultado |
+| Comprobación | Resultado |
 |---|---|
+| **En PowerShell 5.1, en el equipo de desarrollo** | |
 | Pruebas del agente | 228 correctas de 228 |
 | Extremo a extremo contra la API real, con base desechable y el certificado de desarrollo | 41 correctas de 41 |
 | Certificado falso, con todo desechable | 17 correctas de 17 |
 | Alta contra una API con base desechable, repetida | 30 correctas de 30 |
 | Defectos introducidos a propósito | 16 detectados de 16 |
+| **En PowerShell 7.6.6, en el laboratorio** | |
+| Pruebas del agente | 226 correctas, 2 omitidas justificadamente y 0 fallidas |
+| Alta y envío contra una API imitada | 65 correctas de 65 |
 
-**Qué no se ha tocado:** LEVIAIR no se utilizó ni se generaron tickets. La base real de KERASS siguió detenida. Los recursos de las pruebas se retiraron.
+**Qué no se ha tocado:** no se enviaron informes reales. LEVIAIR no se utilizó ni se generaron tickets. La base real de KERASS siguió detenida. Los recursos de las pruebas se retiraron.
 
-**Pendiente:** validar el envío en PowerShell 7. El generador de la ISO y la prueba sin red ya están preparados; faltan crear la ISO, desde un commit, y ejecutarla en el laboratorio.
+**Criterios de aceptación:** [cumplidos](architecture/PHASE-3.md#entrega-9-envío-desde-el-agente).
+
+**Pendiente, con autorización expresa:** probar el envío desde PowerShell 7 contra la API real, y desde cualquier versión contra el servicio KERASS real con su base permanente. [Detalle](AGENTE-POWERSHELL.md#qué-falta-por-probar-del-envío).
+
+**Qué queda en el equipo:** `%LOCALAPPDATA%\KERASS-iso-9`, con la ISO de esta validación, sin secretos. La máquina virtual, su punto de control y las ISO se conservan: eliminarlos necesita autorización.
 
 ## Bloque 4D
 
@@ -202,20 +211,19 @@ No queda ninguna prueba ni espera en segundo plano. Limpiar contenedores, imáge
 
 ## Cómo retomar el trabajo
 
-Todas las órdenes se ejecutan en **Git Bash**, desde la carpeta del repositorio. **Los pasos 3 y 4 ya están hechos;** se conservan por si hay que repetirlos. Lo siguiente es el paso 5.
+Todas las órdenes se ejecutan en **Git Bash**, desde la carpeta del repositorio. **Los pasos 3 a 5 ya están hechos** y son parte del historial de 3B.1: sus imágenes `3b-prueba` y sus contenedores se borraron, así que no se pueden repetir tal cual.
 
 ### 1. Comprobar el punto de partida
 
-Abrir Docker Desktop y esperar a que termine de arrancar. Después:
+Abrir Docker Desktop y esperar a que termine de arrancar. **Al abrirlo arrancan también los contenedores de LEVIAIR.** Después:
 
 ```bash
-git log -2 --format='%h %s'      # el commit de 3B.1 y, antes, ba9704b
-git status --short               # sin resultado
-docker images | grep 3b-prueba  # tres imágenes
+git status --short --branch      # cambios sin commit y commits sin publicar
+git log -3 --format='%h %s'      # debe incluir 4baac1b, la entrega 9
 powershell -NoProfile -Command "'{0:N2} GiB libres' -f ((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB)"
 ```
 
-**Con menos de 1,8 GiB, no seguir.** Hay que repetir la última orden durante los pasos 3 y 4 y detener la prueba si baja de ese valor.
+**Con menos de 1,8 GiB, no seguir.** Hay que repetir la última orden durante cualquier prueba intensiva y detenerla si baja de ese valor.
 
 ### 2. Comprobar la base real, si hace falta
 

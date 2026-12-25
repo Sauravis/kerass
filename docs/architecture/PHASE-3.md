@@ -1,6 +1,6 @@
 # Fase 3: servicio central. Propuesta de diseño y hoja de trabajo
 
-> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, aprobado:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). **Del bloque 3B está aprobado el 3B.1,** [incidencias](../SERVIDOR.md#incidencias) y [tickets](../SERVIDOR.md#tickets), con un LEVIAIR simulado (D-46). **La [entrega 9](#entrega-9-envío-desde-el-agente) está completada** y validada en PowerShell 5.1, con informes ficticios (D-50). El resto no está implementado, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente puede [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio (bloque 4D, D-49) y [enviarle informes](../AGENTE-POWERSHELL.md#envío-de-informes) a mano (entrega 9, D-50). Los reales siguen sin autorizarse. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
+> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, aprobado:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). **Del bloque 3B está aprobado el 3B.1,** [incidencias](../SERVIDOR.md#incidencias) y [tickets](../SERVIDOR.md#tickets), con un LEVIAIR simulado (D-46). **La [entrega 9](#entrega-9-envío-desde-el-agente) está completada** y validada con informes ficticios en PowerShell 5.1 y, contra una API imitada, en la 7.6.6 (D-50). El resto no está implementado, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente puede [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio (bloque 4D, D-49) y [enviarle informes](../AGENTE-POWERSHELL.md#envío-de-informes) a mano (entrega 9, D-50). Los reales siguen sin autorizarse. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
 
 ## 1. Qué vamos a construir
 
@@ -579,7 +579,7 @@ flowchart LR
 
 ### Entrega 9. Envío desde el agente
 
-- **Estado:** completada y [validada en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios ([D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). Se ha adelantado a las entregas 5 a 8, que siguen sin cerrar. PowerShell 7, sin validar. **No autoriza informes reales.**
+- **Estado:** completada y [validada en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios ([D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). También [validada en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7), contra una API imitada. Se ha adelantado a las entregas 5 a 8, que siguen sin cerrar. **No autoriza informes reales.**
 
 - **Cambio (D-43):** el alta y la credencial protegida con DPAPI se adelantaron al bloque 4D, ya cerrado. Aquí quedaban la cola, los reintentos y el envío.
 
@@ -587,6 +587,16 @@ flowchart LR
 - **Tareas:** cola limitada, reintentos y envío manual. **Requiere autorización expresa para modificar el agente.**
 - **Aprenderás:** clientes HTTP, colas en disco y protección de secretos en Windows.
 - **Criterios de aceptación:** las pruebas actuales, 167 desde el bloque 4D, siguen pasando; sin alta no hay ningún envío; tras apagar y encender el servidor, los informes pendientes llegan una sola vez; un certificado no válido impide el envío.
+- **Revisión de los criterios** (25 de diciembre de 2026): cumplidos.
+
+  | Criterio | PowerShell 5.1 | PowerShell 7.6.6 |
+  |---|---|---|
+  | Las pruebas anteriores siguen pasando | Cumplido: 228 de 228 | Cumplido: 226 correctas, 2 omitidas justificadamente y 0 fallidas |
+  | Sin alta no hay envío | Cumplido | Cumplido |
+  | Tras apagar y encender el servidor, los pendientes llegan una sola vez | Cumplido, con la API real y una base desechable | Cumplido solo con la API imitada, que simula los fallos y la recuperación |
+  | Un certificado no válido impide el envío | Cumplido | Cumplido |
+
+- **Fuera de estos criterios, pendiente:** el recorrido [contra el servicio KERASS real](../AGENTE-POWERSHELL.md#qué-falta-por-probar-del-envío), que requiere autorización.
 
 ### Entrega 10. Laboratorio y ejecución programada
 
@@ -608,7 +618,7 @@ Con esto se cerraría el bloque 3A. Del 3B están aprobados 3B.1, 3B.2 y 3B.3; l
 | Cola y envío manual | Implementados en la entrega 9 | La entrega 10 los usará de forma programada |
 | Tarea programada | No existe | Entrega 10 |
 | **Red del laboratorio** | Aislada: **no llega al equipo anfitrión**, donde estaría Docker | La entrega 10 necesita otra conexión de red, que hay que diseñar y autorizar |
-| PowerShell 7.6.6 | Solo está en el cliente del laboratorio | La entrega 9 se ha probado en 5.1; la 7.6.6 sigue pendiente |
+| PowerShell 7.6.6 | Solo está en el cliente del laboratorio | La entrega 9 se ha probado allí contra una API imitada; falta hacerlo contra el servicio real |
 | Ejecución con `LocalService` | Nunca probada | Alguna comprobación puede carecer de permisos |
 | Windows 11 | Sin validar (D-32) | 3A no cambia esa limitación |
 

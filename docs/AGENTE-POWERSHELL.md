@@ -8,9 +8,9 @@ Primera versión (0.1.0) del agente de KERASS, correspondiente a la **fase 1** d
 
 | Estado | Detalle |
 |---|---|
-| Pruebas automáticas | PowerShell 5.1.19041.6456, en el equipo de desarrollo: [228 correctas](#pruebas-del-envío-entrega-9). PowerShell 7.6.6, en el laboratorio: [124 correctas y 1 omitida](#pruebas-automáticas-finales-de-la-fase-2), de las 125 anteriores al alta, y [38 de 38](#validación-del-alta-en-powershell-7) del alta |
+| Pruebas automáticas | PowerShell 5.1.19041.6456, en el equipo de desarrollo: [228 correctas](#pruebas-del-envío-entrega-9). PowerShell 7.6.6, en el laboratorio: [124 correctas y 1 omitida](#pruebas-automáticas-finales-de-la-fase-2), al cerrar la fase 2, y [226 correctas y 2 omitidas](#validación-del-envío-en-powershell-7), de las 228 actuales |
 | [Alta en el servicio central](#alta-en-el-servicio-central) | Validada en PowerShell 5.1, contra la API real, y en [PowerShell 7.6.6](#validación-del-alta-en-powershell-7), contra una API imitada |
-| [Envío de informes](#envío-de-informes) | Validado en PowerShell 5.1, contra la API real y con informes ficticios. **PowerShell 7, sin validar** |
+| [Envío de informes](#envío-de-informes) | Validado con informes ficticios: en PowerShell 5.1, contra la API real con una base desechable; en [PowerShell 7.6.6](#validación-del-envío-en-powershell-7), **solo contra una API imitada** |
 | Ejecución real en el [laboratorio](#validación-en-el-laboratorio-fase-2) | Windows 10 Enterprise Evaluation 22H2, con Windows PowerShell 5.1 y PowerShell 7.6.6 |
 | Todavía no validado | Windows 11, [aplazado](architecture/DECISIONS.md#d-32-validación-en-windows-11-aplazada) por requisitos de hardware |
 | Fase 1 | Cerrada documentalmente |
@@ -106,7 +106,7 @@ Hace un solo intento. La conexión usa TLS 1.2, valida siempre el certificado, n
 
 ## Envío de informes
 
-> Entrega 9, implementada y validada en PowerShell 5.1 el 25 de diciembre de 2026 ([D-50](architecture/DECISIONS.md#d-50-cola-y-envío-de-informes)). El envío es **manual**: el automático programado corresponde a la entrega 10. **No enviar informes reales:** todavía no están autorizados.
+> Entrega 9, implementada y validada el 25 de diciembre de 2026 en PowerShell 5.1 y, contra una API imitada, en la 7.6.6 ([D-50](architecture/DECISIONS.md#d-50-cola-y-envío-de-informes)). El envío es **manual**: el automático programado corresponde a la entrega 10. **No enviar informes reales:** todavía no están autorizados.
 
 ### Cómo se envía
 
@@ -375,7 +375,7 @@ Hecha el 25 de diciembre de 2026 en el cliente del laboratorio, con Windows 10 E
 
 Que las dos primeras sumen 38 es una coincidencia: son pruebas distintas.
 
-**Qué no demuestra.** La API imitada funciona dentro de la propia prueba y reproduce las respuestas de KERASS: se validó el agente, no su conexión con el servicio real desde PowerShell 7. Tampoco se repitieron allí las 167 pruebas completas.
+**Qué no demuestra.** La API imitada funciona dentro de la propia prueba y reproduce las respuestas de KERASS: se validó el agente, no su conexión con el servicio real desde PowerShell 7. Las pruebas completas del agente se ejecutaron allí [después](#validación-del-envío-en-powershell-7), con la entrega 9.
 
 **Defecto corregido antes de esta validación.** En PowerShell 7, con el servidor apagado, el agente decía que no se sabía si el código se había gastado. Ahora indica que no llegó a enviarse, como en la 5.1.
 
@@ -404,7 +404,35 @@ Las 41 y las 17 incluyen las comprobaciones de aislamiento y limpieza del propio
 
 **LEVIAIR no se utilizó** y no se generó ningún ticket. Tampoco se usó la base real de KERASS.
 
-**Sin validar:** el envío en PowerShell 7, ni siquiera sus pruebas automáticas; con una cuenta de servicio; y desde otro equipo.
+#### Validación del envío en PowerShell 7
+
+Hecha el 25 de diciembre de 2026 en el cliente del laboratorio, con Windows 10 Enterprise Evaluation y PowerShell 7.6.6, a partir del commit `4baac1b`. Los resultados los comunicó el responsable del proyecto, que ejecutó las pruebas a mano.
+
+| Prueba | Total | Correctas | Omitidas | Fallidas |
+|---|---|---|---|---|
+| Pruebas automáticas completas del agente | 228 | **226** | 2 | 0 |
+| Alta y envío sin red, contra una API imitada | 65 | **65** | 0 | 0 |
+
+- **Permisos:** la batería completa se ejecutó con una cuenta local estándar, sin permisos de administrador.
+- **Las dos omisiones están justificadas:**
+  - «traduce un acceso denegado real de Windows a not_permitted» (`Collectors.Tests.ps1`): Windows respondió `NotSupported` a la consulta sobre el estado del disco, así que no hubo un acceso denegado que comprobar. Es [el mismo caso que en la fase 2](#pruebas-automáticas-finales-de-la-fase-2). El motivo se deduce del código: la prueba solo se omite por esa respuesta o por ejecutarse como administrador, y la cuenta no lo era.
+  - «cubre todos los errores que el servidor da a un informe» (`Send.Tests.ps1`): la ISO no incluye el código del servidor.
+- **Qué se comprobó:** errores de conexión, 429, 503, respuesta perdida, duplicados, revocación, certificados incorrectos y redirecciones.
+- **Certificados:** la validación estuvo siempre activa, con una autoridad de certificación temporal que se retiró al terminar.
+- **Privacidad:** ningún secreto en los mensajes del agente ni en las carpetas examinadas.
+- **No se envió ningún informe real** ni se generaron tickets en LEVIAIR.
+
+**Qué no demuestra.** La API imitada funciona dentro de la propia prueba. Se ha validado el agente, no su conexión con el servicio KERASS.
+
+#### Qué falta por probar del envío
+
+| Recorrido | PowerShell 5.1 | PowerShell 7.6.6 |
+|---|---|---|
+| Contra una API imitada | No hace falta: se probó con la real | **Validado** |
+| Contra la API real, con una base desechable | **Validado** | Pendiente |
+| Contra el servicio KERASS real, con su base permanente | Pendiente | Pendiente |
+
+Lo pendiente necesita autorización expresa. Tampoco se ha probado con una cuenta de servicio ni desde un equipo distinto del que aloja el servidor.
 
 ### Validación en el laboratorio (fase 2)
 
@@ -532,7 +560,7 @@ Sin `-TrustedCertificate` crea un certificado desechable en el que Windows no co
 
 Windows pide confirmación al añadir un certificado temporal y al retirarlo: hay que aceptar las dos veces. `-Paste` añade la prueba manual, con un código inventado.
 
-> **Pendiente de ejecutar:** desde la entrega 9, la prueba sin red cubre también el envío, pero todavía no se ha ejecutado en PowerShell 7. En el equipo de desarrollo solo se ha ensayado su lógica en la 5.1, sin conexiones.
+Los resultados obtenidos están en [Validación del envío en PowerShell 7](#validación-del-envío-en-powershell-7).
 
 ## Limitaciones
 
@@ -545,8 +573,8 @@ Windows pide confirmación al añadir un certificado temporal y al retirarlo: ha
 - **Los informes se acumulan:** esta versión no borra los antiguos de `reports` ni los apartados de `rejected`.
 - **Se ejecuta a mano:** no hay tarea programada, ni para el diagnóstico ni para el envío. Corresponde a la entrega 10.
 - **Los informes reales no están autorizados.** El [envío](#envío-de-informes) solo se ha probado con informes ficticios.
-- **El envío no está validado en PowerShell 7.**
-- **En PowerShell 7, el alta solo se ha probado contra una API imitada,** no contra el servicio real. En la 5.1 se ha probado con los dos.
+- **En PowerShell 7, el alta y el envío solo se han probado contra una API imitada.** En la 5.1 se han probado contra la API real.
+- **El envío no se ha probado contra el servicio KERASS real y su base permanente,** en ninguna versión. Requiere [autorización](#qué-falta-por-probar-del-envío).
 - **La credencial depende de la cuenta de Windows:** si el agente pasa a ejecutarse con otra, hay que repetir el alta.
 - **El alta y el envío usan solo TLS 1.2 y no admiten proxy.** Basta para el uso actual, dentro del mismo equipo.
 - **No crea tickets en LEVIAIR** ni en otra plataforma.
