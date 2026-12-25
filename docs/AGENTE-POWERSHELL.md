@@ -8,10 +8,10 @@ Primera versión (0.1.0) del agente de KERASS, correspondiente a la **fase 1** d
 
 | Estado | Detalle |
 |---|---|
-| Pruebas automáticas | PowerShell 5.1.19041.6456, en el equipo de desarrollo: [263 correctas](#pruebas-de-la-ejecución-automática-bloque-10b). PowerShell 7.6.6, en el laboratorio: [124 correctas y 1 omitida](#pruebas-automáticas-finales-de-la-fase-2), al cerrar la fase 2, y [226 correctas y 2 omitidas](#validación-del-envío-en-powershell-7), de las 228 que había en la entrega 9. Las nuevas no se han ejecutado allí |
-| [Alta en el servicio central](#alta-en-el-servicio-central) | Validada en PowerShell 5.1, contra la API real, y en [PowerShell 7.6.6](#validación-del-alta-en-powershell-7), contra una API imitada |
-| [Envío de informes](#envío-de-informes) | Validado con informes ficticios: en PowerShell 5.1, contra la API real con una base desechable y [contra el KERASS real](#validación-contra-el-kerass-real); en [PowerShell 7.6.6](#validación-del-envío-en-powershell-7), **solo contra una API imitada** |
-| [Ejecución automática](#ejecución-automática) | Implementada y probada en PowerShell 5.1 con informes ficticios. **No está instalada en ningún equipo** |
+| Pruebas automáticas | En el equipo de desarrollo, [263 correctas](#pruebas-de-la-ejecución-automática-bloque-10b) en PowerShell 5.1.19041.6456 y en la 7.6.6. En el laboratorio, con la 7.6.6: [124 correctas y 1 omitida](#pruebas-automáticas-finales-de-la-fase-2), al cerrar la fase 2, y [226 correctas y 2 omitidas](#validación-del-envío-en-powershell-7), de las 228 que había en la entrega 9. Las nuevas no se han ejecutado en el laboratorio |
+| [Alta en el servicio central](#alta-en-el-servicio-central) | Validada en PowerShell 5.1, contra la API real, y en PowerShell 7.6.6, [contra una API imitada](#validación-del-alta-en-powershell-7) y [contra la API real](#compatibilidad-con-powershell-766-bloques-10a-y-10b) con una base desechable |
+| [Envío de informes](#envío-de-informes) | Validado con informes ficticios: en PowerShell 5.1, contra la API real con una base desechable y [contra el KERASS real](#validación-contra-el-kerass-real); en PowerShell 7.6.6, [contra una API imitada](#validación-del-envío-en-powershell-7) y [contra la API real con una base desechable](#compatibilidad-con-powershell-766-bloques-10a-y-10b), **no contra el KERASS real** |
+| [Ejecución automática](#ejecución-automática) | Implementada y [probada en PowerShell 5.1 y 7.6.6](#compatibilidad-con-powershell-766-bloques-10a-y-10b) con informes ficticios. **No está instalada en ningún equipo** |
 | Ejecución real en el [laboratorio](#validación-en-el-laboratorio-fase-2) | Windows 10 Enterprise Evaluation 22H2, con Windows PowerShell 5.1 y PowerShell 7.6.6 |
 | Todavía no validado | Windows 11, [aplazado](architecture/DECISIONS.md#d-32-validación-en-windows-11-aplazada) por requisitos de hardware |
 | Fase 1 | Cerrada documentalmente |
@@ -108,7 +108,7 @@ Hace un solo intento. La conexión usa TLS 1.2, valida siempre el certificado, n
 
 ## Envío de informes
 
-> Entrega 9, implementada y validada el 25 de diciembre de 2026 en PowerShell 5.1 y, contra una API imitada, en la 7.6.6 ([D-50](architecture/DECISIONS.md#d-50-cola-y-envío-de-informes)). Aquí se describe el envío **manual**; el [automático](#ejecución-automática) está preparado, pero no instalado. **No enviar informes reales:** todavía no están autorizados.
+> Entrega 9, implementada y validada el 25 de diciembre de 2026 en PowerShell 5.1 y 7.6.6 ([D-50](architecture/DECISIONS.md#d-50-cola-y-envío-de-informes)). Aquí se describe el envío **manual**; el [automático](#ejecución-automática) está preparado, pero no instalado. **No enviar informes reales:** todavía no están autorizados.
 
 ### Cómo se envía
 
@@ -382,7 +382,7 @@ Realizadas el 23 de diciembre de 2026 en el equipo de desarrollo, al cerrar la f
 | PowerShell (`PSVersion`) | 5.1.19041.6456 |
 | Edición (`PSEdition`) | Desktop, es decir, Windows PowerShell, la que incluye Windows |
 | Windows 11 | **No probado** |
-| PowerShell 7 (edición Core) | **No probado en este equipo**, porque no está instalado |
+| PowerShell 7 (edición Core) | No probado entonces. [Después](#compatibilidad-con-powershell-766-bloques-10a-y-10b) se usó la 7.6.6 sin instalarla |
 
 Los resultados siguientes solo valen para ese entorno. Los del laboratorio están [más abajo](#validación-en-el-laboratorio-fase-2).
 
@@ -420,11 +420,27 @@ Obtenidas el 25 de diciembre de 2026, solo con informes ficticios. **No se insta
 | Alta y envío contra una API desechable, PowerShell 5.1 | 30 y 45 correctas; 17 más con un certificado en el que Windows no confía |
 | Defectos introducidos en copias | 14 detectados de 14; dos, después de reforzar las pruebas |
 | PowerShell 7.6.11 **en Linux** | Sintaxis de todos los scripts, limpieza, registro y tiempo máximo, correctos |
-| PowerShell 7.6.6 en Windows | **Pendiente:** solo está en el cliente del laboratorio, que no se ha usado |
+| PowerShell 7.6.6 en Windows | [Mismos resultados que en la 5.1](#compatibilidad-con-powershell-766-bloques-10a-y-10b) |
 
 En la ronda contra la API, el diagnóstico se sustituye por un ejemplo ficticio, para que no salga nada del equipo. La definición de la tarea y los permisos se comprueban en memoria. **Sin probar:** una instalación real, la cuenta `LocalService` y el alta con ella.
 
-Para la 7.6.6, después de un commit, basta repetir los pasos de [Cómo repetirlas](#cómo-repetirlas): la batería incluye las pruebas nuevas.
+### Compatibilidad con PowerShell 7.6.6 (bloques 10A y 10B)
+
+Comprobada el 25 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 Pro 22H2. PowerShell 7.6.6 **no se instaló:** se extrajo de su instalador oficial, con la firma comprobada, en una carpeta temporal que después se borró. Solo se usaron datos ficticios, y contenedores y bases desechables.
+
+| Prueba | PowerShell 5.1 | PowerShell 7.6.6 |
+|---|---|---|
+| Alta, `Test-KerassEnrollment.ps1` | 30 de 30 | 30 de 30 |
+| Envío y ronda ficticia, `Test-KerassDelivery.ps1 -TrustedCertificate` | 45 de 45 | 45 de 45 |
+| Envío con un certificado en el que Windows no confía, `Test-KerassDelivery.ps1` | 17 de 17 | 17 de 17 |
+| Mantenimiento y copias, `Test-KerassMaintenance.ps1` | 41 de 41 | 41 de 41 |
+| Operación, `Test-KerassOperations.ps1` | 56 de 56 | 56 de 56 |
+
+- **Las nueve comprobaciones del alta que quedaron pendientes** en el primer intento con la 7.6.6 pasan en las dos versiones: sustitución y revocación de la credencial, respuesta que no termina, límite de altas y ausencia de secretos e informes.
+- **Baterías generales:** la del agente, 263 de 263, se ejecutó en la 7.6.6 antes de corregir los guiones de prueba. Después no se repitieron ni esa ni la del servidor, porque su código no cambió.
+- **No hubo defectos en el producto.** Los encontrados estaban en los guiones de prueba: dos ejecutaban siempre la 5.1, dos pasaban mal las comillas a Docker desde la 7 y uno usaba una función que no existe en ella.
+- **Contenedores ajenos:** `Test-KerassDelivery.ps1` comprueba que siguen igual al terminar. Acepta, con un aviso, que Docker haya reiniciado por su cuenta uno que terminó; detenerlo, reiniciarlo, sustituirlo o cambiar su red sigue siendo un fallo. El aviso no distingue por qué terminó.
+- **Sin probar en ninguna versión:** una instalación real, las tareas de Windows, la cuenta `LocalService` y la activación en el laboratorio.
 
 ### Pruebas del alta (bloque 4D)
 
@@ -554,7 +570,7 @@ Hecha el 25 de diciembre de 2026 en el equipo de desarrollo, con Windows PowerSh
 | Recorrido | PowerShell 5.1 | PowerShell 7.6.6 |
 |---|---|---|
 | Contra una API imitada | No hace falta: se probó con la real | **Validado** |
-| Contra la API real, con una base desechable | **Validado** | Pendiente |
+| Contra la API real, con una base desechable | **Validado** | [**Validado**](#compatibilidad-con-powershell-766-bloques-10a-y-10b) |
 | Contra el servicio KERASS real, con su base permanente | [**Validado**](#validación-contra-el-kerass-real) | Pendiente |
 
 Lo pendiente necesita autorización expresa. Tampoco se ha probado con una cuenta de servicio ni desde un equipo distinto del que aloja el servidor.
@@ -662,7 +678,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\agent-test\Test
 
 Sin `-TrustedCertificate` crea un certificado desechable en el que Windows no confía, y comprueba que el agente se niega a enviar. Con `-CheckOnly` solo revisa el aislamiento.
 
-**En PowerShell 7,** el alta y el envío se prueban en el laboratorio, sin red, Docker ni servidor:
+Estas dos pruebas, y las de operación y mantenimiento, usan la versión de PowerShell con la que se lanzan: para la 7, basta cambiar `powershell.exe` por `pwsh`.
+
+**En el laboratorio, con PowerShell 7,** el alta y el envío se prueban sin red, Docker ni servidor:
 
 1. En el equipo de desarrollo, crear una ISO con los archivos de un commit. Se guarda en `%LOCALAPPDATA%\KERASS9-iso`, que no debe existir antes. Con `-CheckOnly` solo muestra el contenido previsto:
 
@@ -689,7 +707,7 @@ Los resultados obtenidos están en [Validación del envío en PowerShell 7](#val
 
 ## Limitaciones
 
-- **Solo se ha probado en Windows 10 22H2**, en dos entornos: el equipo de desarrollo, con PowerShell 5.1, y un cliente virtual, con PowerShell 5.1 y 7.6.6. Falta Windows 11, que es la plataforma principal: su validación está aplazada. Varias averías solo se han probado [con datos simulados](#qué-está-validado-simulado-y-pendiente).
+- **Solo se ha probado en Windows 10 22H2**, en dos entornos: el equipo de desarrollo y un cliente virtual, los dos con PowerShell 5.1 y 7.6.6. Falta Windows 11, que es la plataforma principal: su validación está aplazada. Varias averías solo se han probado [con datos simulados](#qué-está-validado-simulado-y-pendiente).
 - **Es una foto de un instante.** No guarda historial ni distingue un pico de memoria de un problema continuado, por lo que puede dar algún aviso temporal. Es un comportamiento aceptado. El uso de CPU se mide, pero no genera avisos.
 - **La conectividad es la opinión de Windows**, que puede equivocarse con algunos proxies o cortafuegos. No se prueba ningún sitio web.
 - **DNS:** Windows puede responder desde su memoria temporal (caché) y ocultar un fallo reciente, también del DNS interno. Solo se consultan direcciones IPv4. Que un dominio resuelva no demuestra que Active Directory funcione.
@@ -698,7 +716,6 @@ Los resultados obtenidos están en [Validación del envío en PowerShell 7](#val
 - **A mano, los informes se acumulan:** solo la [ronda automática](#una-ronda) borra los antiguos de `reports` y `rejected`.
 - **Se ejecuta a mano:** la [tarea programada](#ejecución-automática) está preparada, pero no instalada, y no se ha probado con `LocalService`.
 - **Los informes reales no están autorizados.** El [envío](#envío-de-informes) solo se ha probado con informes ficticios.
-- **En PowerShell 7, el alta y el envío solo se han probado contra una API imitada.** En la 5.1 se han probado contra la API real.
 - **El envío contra el servicio KERASS real solo se ha probado en PowerShell 5.1,** con un informe ficticio. En la 7 requiere [autorización](#qué-falta-por-probar-del-envío).
 - **`-Verbose` puede mostrar el nombre del usuario de Windows,** dentro de las rutas de los módulos que carga PowerShell. Solo aparece en la consola local, pero conviene no usarlo si la salida se va a guardar o compartir, o revisarla antes.
 - **La credencial depende de la cuenta de Windows:** si el agente pasa a ejecutarse con otra, hay que repetir el alta.

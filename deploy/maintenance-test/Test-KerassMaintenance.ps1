@@ -19,6 +19,8 @@ $work = Join-Path ([IO.Path]::GetTempPath()) "$project-$([guid]::NewGuid().ToStr
 $auto = Join-Path $work 'automaticas'
 $log = Join-Path $auto 'mantenimiento.log'
 $script:Passed = 0; $script:Failed = 0; $script:Said = ''
+# La misma versión de PowerShell que ejecuta esta prueba.
+$engine = (Get-Process -Id $PID).Path
 $started = $false
 
 function Confirm-Case {
@@ -28,6 +30,8 @@ function Confirm-Case {
 }
 function Invoke-Docker {
     param([string[]]$Order)
+    # PowerShell 7 protege las comillas por su cuenta: así las dos versiones pasan lo mismo.
+    $PSNativeCommandArgumentPassing = 'Legacy'
     $safe = @($Order | ForEach-Object { $_.Replace('"', '\"') })
     $output = & docker @safe
     if ($LASTEXITCODE -ne 0) { throw "Ha fallado 'docker $($Order[0])'." }
@@ -45,7 +49,7 @@ function Invoke-Sql { param([string]$Sql) (Invoke-Docker ($compose + @('exec', '
 # En otro proceso, como lo haría una tarea programada. Devuelve el código de salida.
 function Invoke-Script {
     param([string]$Name, [string[]]$Options)
-    $script:Said = (& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $deploy $Name) @Options) -join "`n"
+    $script:Said = (& $engine -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $deploy $Name) @Options) -join "`n"
     $LASTEXITCODE
 }
 function Invoke-Maintenance { param([string[]]$Options = @(), [string]$Directory = $auto, [string]$FreeGB = '0.5') Invoke-Script 'Invoke-KerassMaintenance.ps1' (@('-ComposeFile', $file, '-BackupDirectory', $Directory, '-MinimumFreeGB', $FreeGB) + $Options) }
@@ -146,7 +150,7 @@ INSERT INTO audit_log (organization_id, occurred_at, actor, action, device_id) S
     Confirm-Case 'carpeta dentro de un repositorio' ((Invoke-Maintenance @('-Clean') (Join-Path $git 'copias')) -eq 1 -and -not (Test-Path (Join-Path $git 'copias')))
 
     # Se corta el proceso en cuanto empieza a escribir.
-    $start = @{ FilePath = 'powershell.exe'; PassThru = $true; WindowStyle = 'Hidden'; ArgumentList = "-NoProfile -ExecutionPolicy Bypass -File `"$deploy\Invoke-KerassMaintenance.ps1`" -Clean -ComposeFile `"$file`" -BackupDirectory `"$auto`" -MinimumFreeGB 0.5" }
+    $start = @{ FilePath = $engine; PassThru = $true; WindowStyle = 'Hidden'; ArgumentList = "-NoProfile -ExecutionPolicy Bypass -File `"$deploy\Invoke-KerassMaintenance.ps1`" -Clean -ComposeFile `"$file`" -BackupDirectory `"$auto`" -MinimumFreeGB 0.5" }
     $process = Start-Process @start
     $limit = [DateTime]::UtcNow.AddSeconds(30)
     while (-not (Test-Path (Join-Path $auto '*.json.partial')) -and [DateTime]::UtcNow -lt $limit) { Start-Sleep -Milliseconds 20 }

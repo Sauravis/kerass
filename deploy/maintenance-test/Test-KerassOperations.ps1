@@ -21,6 +21,8 @@ $compose = @('compose', '--progress', 'quiet', '-f', (Join-Path $PSScriptRoot 'c
 $work = Join-Path ([IO.Path]::GetTempPath()) "$project-$([guid]::NewGuid().ToString('N'))"
 $copies = Join-Path $work 'copias'
 $script:Passed = 0; $script:Failed = 0; $script:Said = ''
+# La misma versión de PowerShell que ejecuta esta prueba.
+$engine = (Get-Process -Id $PID).Path
 $started = $false
 
 function Confirm-Case {
@@ -31,7 +33,7 @@ function Confirm-Case {
 function Use-Docker { param([string[]]$Order) $run = Invoke-Docker $Order; if ($run.Exit -ne 0) { throw "Ha fallado 'docker $($Order[0])'." }; $run.Output }
 function Invoke-Script {
     param([string]$Name, [string[]]$Options)
-    $script:Said = (& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $deploy $Name) @Options) -join "`n"
+    $script:Said = (& $engine -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $deploy $Name) @Options) -join "`n"
     $LASTEXITCODE
 }
 function Get-Status { param([string]$Address = $url, [string]$Name = $project) Invoke-Script 'Get-KerassStatus.ps1' @('-Project', $Name, '-Url', $Address, '-BackupDirectory', $copies, '-MinimumFreeGB', '1') }

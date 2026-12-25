@@ -555,7 +555,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Límites:** otro programa de la misma cuenta puede descifrar la credencial. Al cambiar de cuenta hay que repetir el alta. La conexión se fija en TLS 1.2: admitir la 1.3 queda para cuando haga falta.
 
-**Situación:** implementado, [validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-alta-bloque-4d) y **cerrado**, con un alta ficticia en el entorno del usuario y su revocación comprobada. Después se [validó en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-alta-en-powershell-7), en el laboratorio y contra una API imitada.
+**Situación:** implementado, [validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-alta-bloque-4d) y **cerrado**, con un alta ficticia en el entorno del usuario y su revocación comprobada. Después se [validó en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-alta-en-powershell-7), en el laboratorio y contra una API imitada, y más tarde [contra la API real](../AGENTE-POWERSHELL.md#compatibilidad-con-powershell-766-bloques-10a-y-10b) con una base desechable.
 
 ### D-50. Cola y envío de informes
 
@@ -574,7 +574,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Límites:** si un equipo pasa a otra organización del mismo servidor, el agente no lo sabe, y lo pendiente llegaría a la nueva. Otro programa de la misma cuenta puede alterar la cola.
 
-**Situación:** implementado y [validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios y una base desechable. También [validado en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7), en el laboratorio y contra una API imitada. En la 5.1 se ha [validado contra el servicio KERASS real](../AGENTE-POWERSHELL.md#validación-contra-el-kerass-real), con su base permanente y un informe ficticio; en la 7 [está pendiente](../AGENTE-POWERSHELL.md#qué-falta-por-probar-del-envío) y requiere autorización.
+**Situación:** implementado y [validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios y una base desechable. También [validado en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7), en el laboratorio y contra una API imitada, y [contra la API real](../AGENTE-POWERSHELL.md#compatibilidad-con-powershell-766-bloques-10a-y-10b) con una base desechable. En la 5.1 se ha [validado contra el servicio KERASS real](../AGENTE-POWERSHELL.md#validación-contra-el-kerass-real), con su base permanente y un informe ficticio; en la 7 [está pendiente](../AGENTE-POWERSHELL.md#qué-falta-por-probar-del-envío) y requiere autorización.
 
 ### D-51. Consulta de informes y del último estado
 
@@ -659,7 +659,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Límites:** el mantenimiento necesita la sesión iniciada y Docker abierto. `LocalService` la comparten otros servicios de Windows, que podrían leer la credencial del agente. Las dos tareas, la notificación y la instalación no se han probado de verdad.
 
-**Situación:** implementada y probada en entornos desechables ([servidor](../SERVIDOR.md#operación-bloque-10a) y [agente](../AGENTE-POWERSHELL.md#pruebas-de-la-ejecución-automática-bloque-10b)). **Nada está instalado ni activado.** Falta autorizar la activación (10C) y la prueba en el laboratorio (10D). No autoriza informes reales.
+**Situación:** implementada y probada en entornos desechables ([servidor](../SERVIDOR.md#operación-bloque-10a) y [agente](../AGENTE-POWERSHELL.md#pruebas-de-la-ejecución-automática-bloque-10b)), con los [mismos resultados en PowerShell 5.1 y 7.6.6](../AGENTE-POWERSHELL.md#compatibilidad-con-powershell-766-bloques-10a-y-10b). **Nada está instalado ni activado.** Falta autorizar la activación (10C) y la prueba en el laboratorio (10D). No autoriza informes reales.
 
 ## 2. Requisitos técnicos aprobados
 
@@ -788,7 +788,7 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 |---|---|
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
-| Probar el alta y el envío desde PowerShell 7 contra la API y el servicio KERASS reales (D-49 y D-50) | Usarlos con esa versión; requiere autorización expresa |
+| Probar el alta y el envío desde PowerShell 7 contra el servicio KERASS real (D-49 y D-50) | Usarlos con esa versión; requiere autorización expresa |
 | Decidir cuándo se admiten informes reales | Sin fecha; requiere autorización expresa. Las entregas 7 y 8 están completadas (D-53 y D-54); conviene aplicar antes la limpieza y las copias al entorno real |
 | Aplicar `0006` y el mantenimiento al entorno del usuario (D-54) | Sin fecha; requiere autorización expresa y una copia comprobada |
 | Activar el mantenimiento programado y el reinicio de los contenedores en el entorno del usuario (D-55) | Bloque 10C; requiere autorización expresa |

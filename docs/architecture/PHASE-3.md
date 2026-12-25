@@ -583,7 +583,7 @@ flowchart LR
 
 ### Entrega 9. Envío desde el agente
 
-- **Estado:** completada y [validada en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios ([D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). También [validada en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7), contra una API imitada. Se adelantó a las entregas 5 a 8; que se completaron después. **No autoriza informes reales.**
+- **Estado:** completada y [validada en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios ([D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). También validada en PowerShell 7.6.6, [contra una API imitada](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7) y [contra la real](../AGENTE-POWERSHELL.md#compatibilidad-con-powershell-766-bloques-10a-y-10b) con una base desechable. Se adelantó a las entregas 5 a 8; que se completaron después. **No autoriza informes reales.**
 
 - **Cambio (D-43):** el alta y la credencial protegida con DPAPI se adelantaron al bloque 4D, ya cerrado. Aquí quedaban la cola, los reintentos y el envío.
 
@@ -597,7 +597,7 @@ flowchart LR
   |---|---|---|
   | Las pruebas anteriores siguen pasando | Cumplido: 228 de 228 | Cumplido: 226 correctas, 2 omitidas justificadamente y 0 fallidas |
   | Sin alta no hay envío | Cumplido | Cumplido |
-  | Tras apagar y encender el servidor, los pendientes llegan una sola vez | Cumplido, con la API real y una base desechable | Cumplido solo con la API imitada, que simula los fallos y la recuperación |
+  | Tras apagar y encender el servidor, los pendientes llegan una sola vez | Cumplido, con la API real y una base desechable | Cumplido, primero con la API imitada y después con la API real y una base desechable |
   | Un certificado no válido impide el envío | Cumplido | Cumplido |
 
 - **Fuera de estos criterios:** el recorrido [contra el servicio KERASS real](../AGENTE-POWERSHELL.md#validación-contra-el-kerass-real) está validado en PowerShell 5.1, con un informe ficticio. En la 7 [sigue pendiente](../AGENTE-POWERSHELL.md#qué-falta-por-probar-del-envío) y requiere autorización.
@@ -606,8 +606,8 @@ flowchart LR
 
 | Bloque | Contenido | Estado |
 |---|---|---|
-| 10A | [Operación](../SERVIDOR.md#operación): estado, avisos, mantenimiento cuando toca, instalador de su tarea y reinicio de la base y la API | Implementado y probado en entornos desechables (D-55) |
-| 10B | [Agente desatendido](../AGENTE-POWERSHELL.md#ejecución-automática): ronda única, limpieza, registro e instalador para `LocalService` | Implementado y probado en PowerShell 5.1; falta la 7.6.6 (D-55) |
+| 10A | [Operación](../SERVIDOR.md#operación): estado, avisos, mantenimiento cuando toca, instalador de su tarea y reinicio de la base y la API | Implementado y probado en entornos desechables, en PowerShell 5.1 y [7.6.6](../AGENTE-POWERSHELL.md#compatibilidad-con-powershell-766-bloques-10a-y-10b) (D-55) |
+| 10B | [Agente desatendido](../AGENTE-POWERSHELL.md#ejecución-automática): ronda única, limpieza, registro e instalador para `LocalService` | Implementado y probado en PowerShell 5.1 y [7.6.6](../AGENTE-POWERSHELL.md#compatibilidad-con-powershell-766-bloques-10a-y-10b) (D-55) |
 | 10C | Activarlo en el KERASS real: `0006`, imágenes, reinicio y tarea | Sin autorizar |
 | 10D | Laboratorio: red, certificado, instalación y 24 horas de funcionamiento | Sin autorizar. Exige decidir sobre los informes reales |
 
@@ -629,7 +629,7 @@ Con esto se cerraría el bloque 3A. Del 3B están aprobados 3B.1, 3B.2 y 3B.3; l
 | Cola y envío manual | Implementados en la entrega 9 | La ronda del bloque 10B los usa sin cambios |
 | Tarea programada | Instalador preparado; ninguna creada | Bloques 10C y 10D |
 | **Red del laboratorio** | Aislada: **no llega al equipo anfitrión**, donde estaría Docker | La entrega 10 necesita otra conexión de red, que hay que diseñar y autorizar |
-| PowerShell 7.6.6 | Solo está en el cliente del laboratorio | La entrega 9 se ha probado allí contra una API imitada; falta hacerlo contra el servicio real |
+| PowerShell 7.6.6 | Instalada solo en el cliente del laboratorio; en el equipo de desarrollo se usó sin instalarla | Probada contra la API real con una base desechable; falta hacerlo contra el servicio KERASS real |
 | Ejecución con `LocalService` | Nunca probada | Alguna comprobación puede carecer de permisos |
 | Windows 11 | Sin validar (D-32) | 3A no cambia esa limitación |
 

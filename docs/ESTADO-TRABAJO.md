@@ -1,6 +1,6 @@
 # Estado del trabajo
 
-> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, tras implementar los bloques 10A y 10B, operación y ejecución automática. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
+> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, tras implementar los bloques 10A y 10B, operación y ejecución automática, y comprobarlos en PowerShell 7.6.6. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
 
 ## En resumen
 
@@ -8,13 +8,13 @@
 - **Bloque 3B.2** (prueba con una copia aislada de LEVIAIR): **completado, probado y aprobado**. [Guía y resultados](PRUEBA-LEVIAIR.md).
 - **Bloque 3B.3** (conexión con el LEVIAIR real): **completado, probado y aprobado**, con sus cinco entregas. [Guía y resultados](INTEGRACION-LEVIAIR.md).
 - **Bloque 4D** (alta desde el agente): **implementado, validado en PowerShell 5.1 y 7.6.6 y cerrado**. [Guía y resultados](AGENTE-POWERSHELL.md#alta-en-el-servicio-central).
-- **Entrega 9** (envío de informes desde el agente): **completada y validada con informes ficticios** en PowerShell 5.1, contra la API real con una base desechable, y en la 7.6.6, contra una API imitada. [Guía](AGENTE-POWERSHELL.md#envío-de-informes) y [resultados](AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9).
+- **Entrega 9** (envío de informes desde el agente): **completada y validada con informes ficticios** en PowerShell 5.1 y 7.6.6, contra la API real con una base desechable. [Guía](AGENTE-POWERSHELL.md#envío-de-informes) y [resultados](AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9).
 - **Envío al servicio KERASS real:** [validado de extremo a extremo](AGENTE-POWERSHELL.md#validación-contra-el-kerass-real) en PowerShell 5.1, con un equipo y un informe ficticios. Desde PowerShell 7 está pendiente y necesita autorización.
 - **Entrega 5** (consulta del estado y de los informes con la herramienta): **completada**. Probada en una base desechable, con 714 pruebas correctas de 714. [Guía](SERVIDOR.md#consultar-el-estado-y-los-informes) y [resultados](SERVIDOR.md#consulta-de-informes-entrega-5). [Comprobada en la base real](#entrega-5), con datos ficticios.
 - **Entrega 6** (fallos y límites): **completada**, con pruebas de caída de PostgreSQL y la [descripción de la API](CONTRATO.md#descripción-de-la-api). No cambió el servicio. [Resultados](#entrega-6).
 - **Entrega 7** (controles de seguridad exigidos antes de recibir informes reales): **completada**. Corrigió un defecto de la API, que **todavía no está aplicado al KERASS real**. No autoriza informes reales. [Resultados y límites](#entrega-7).
 - **Entrega 8** (limpieza, copias y capacidad): **completada en bases desechables**. `0006` **no está aplicada al KERASS real** y nada está programado. [Resultados y límites](#entrega-8).
-- **Bloques 10A y 10B** (operación del servidor y agente desatendido): **implementados y probados en entornos desechables**, sin instalar ni activar nada. [Resultados y límites](#bloques-10a-y-10b).
+- **Bloques 10A y 10B** (operación del servidor y agente desatendido): **implementados y probados en entornos desechables**, en PowerShell 5.1 y 7.6.6, sin instalar ni activar nada. [Resultados y límites](#bloques-10a-y-10b).
 - **Falta para terminar la fase 3:** activar lo anterior en el KERASS real (10C) y probarlo en el laboratorio (10D). Sin autorizar.
 - **Informes reales:** sin autorizar. No se envió ninguno en las pruebas de la entrega 9.
 - **Git:** para saber qué está guardado y publicado, consultar `git status` y `git log`.
@@ -27,13 +27,14 @@
 
 | Comprobación | Resultado |
 |---|---|
-| Agente, PowerShell 5.1 | 263 correctas de 263; 35 son nuevas |
-| Alta y envío contra una API desechable | 30, 45 y 17 correctas, sin fallos |
-| Operación del servidor | 56 de 56 |
-| Mantenimiento | 41 de 41; 8 son nuevas |
+| Agente, PowerShell 5.1 y 7.6.6 | 263 correctas de 263; 35 son nuevas |
+| Alta y envío contra una API desechable, en las dos versiones | 30, 45 y 17 correctas, sin fallos |
+| Operación del servidor, en las dos versiones | 56 de 56 |
+| Mantenimiento, en las dos versiones | 41 de 41; 8 son nuevas |
 | Servidor, sin cambios en su código | 793 de 793 |
 | Defectos introducidos a propósito | 24 detectados de 24; dos, tras reforzar las pruebas |
-| PowerShell 7 | Comprobaciones parciales en la 7.6.11 para Linux. **La 7.6.6 en Windows está pendiente** |
+
+**PowerShell 7.6.6:** [probada en el equipo de desarrollo](AGENTE-POWERSHELL.md#compatibilidad-con-powershell-766-bloques-10a-y-10b), sin instalarla. Las baterías del agente y del servidor no se repitieron tras corregir los guiones de prueba, porque su código no cambió. **Sin probar:** instalaciones reales, tareas de Windows y activación en el laboratorio.
 
 **Qué queda preparado:** `Get-KerassStatus.ps1`, `Switch-KerassService.ps1`, `Invoke-KerassMaintenance.ps1 -IfDue`, `Install-KerassMaintenanceTask.ps1`, `Invoke-KerassRound.ps1` e `Install-KerassAgent.ps1`. Los dos instaladores solo validan si no se pide otra cosa.
 
@@ -139,7 +140,7 @@ Guías: [operación](SERVIDOR.md#operación) y [ejecución automática](AGENTE-P
 
 **Criterios de aceptación:** [cumplidos](architecture/PHASE-3.md#entrega-9-envío-desde-el-agente).
 
-**Pendiente, con autorización expresa:** probar el envío desde PowerShell 7 contra la API real y contra el servicio KERASS real. [Detalle](AGENTE-POWERSHELL.md#qué-falta-por-probar-del-envío).
+**Pendiente, con autorización expresa:** probar el envío desde PowerShell 7 contra el servicio KERASS real. Contra la API real, con una base desechable, ya se ha probado. [Detalle](AGENTE-POWERSHELL.md#qué-falta-por-probar-del-envío).
 
 **Qué queda en el equipo:** `%LOCALAPPDATA%\KERASS-iso-9`, con la ISO de la validación en PowerShell 7, sin secretos. En `%LOCALAPPDATA%\KERASS-backups`, la copia `kerass-antes-e2e-20261225-192408.dump` con su huella, anterior a la prueba contra el KERASS real; su contenido se comprobó, pero no se ha restaurado en otra base. La máquina virtual, su punto de control y las ISO se conservan: eliminarlos necesita autorización.
 

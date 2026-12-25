@@ -39,6 +39,8 @@ function Confirm-Case {
 function Invoke-Docker {
     param([string[]]$Order)
     # PowerShell 5.1 pierde las comillas dobles al llamar a un programa si no se protegen.
+    # PowerShell 7 protege las comillas por su cuenta: así las dos versiones pasan lo mismo.
+    $PSNativeCommandArgumentPassing = 'Legacy'
     $safe = @($Order | ForEach-Object { $_.Replace('"', '\"') })
     $output = & docker @safe
     if ($LASTEXITCODE -ne 0) { throw "Ha fallado 'docker $($Order[0])'." }
@@ -46,12 +48,23 @@ function Invoke-Docker {
 }
 function Get-Own { param([string]$Kind) $all = if ($Kind -eq 'container') { @('-a') } else { @() }; Invoke-Docker (@($Kind, 'ls') + $all + @('-q', '--filter', "label=com.docker.compose.project=$project")) }
 function Get-Foreign {
-    # Todo lo que ya existe y no es de esta prueba. Los contenedores, con el estado y la hora de arranque.
+    # Todo lo que ya existe y no es de esta prueba. Los contenedores, con el estado, la hora de arranque y sus reinicios automáticos.
     $ids = @(Invoke-Docker @('container', 'ls', '-aq', '--no-trunc'))
-    $lines = @(if ($ids) { Invoke-Docker (@('inspect', '-f', '{{index .Config.Labels "com.docker.compose.project"}}|{{.Id}}|{{.Name}}|{{.State.Status}}|{{.State.StartedAt}}|{{range $k, $v := .NetworkSettings.Networks}}{{$k}},{{end}}') + $ids) })
+    $lines = @(if ($ids) { Invoke-Docker (@('inspect', '-f', '{{index .Config.Labels "com.docker.compose.project"}}|{{.Id}}|{{.Name}}|{{.State.Status}}|{{range $k, $v := .NetworkSettings.Networks}}{{$k}},{{end}}|{{.State.StartedAt}}|{{.RestartCount}}') + $ids) })
     $lines += Invoke-Docker @('network', 'ls', '--no-trunc', '--format', '{{.Label "com.docker.compose.project"}}|red|{{.ID}}|{{.Name}}')
     $lines += Invoke-Docker @('volume', 'ls', '--format', '{{.Label "com.docker.compose.project"}}|volumen|{{.Name}}')
     @($lines | Where-Object { -not $_.StartsWith("$project|") } | Sort-Object)
+}
+function Compare-Foreign {
+    # Devuelve las diferencias. Solo acepta que Docker haya reiniciado por su cuenta un contenedor ajeno que ha terminado:
+    # es el mismo, sigue en marcha, no cambia nada más y su contador ha subido. Una orden de arranque o reinicio lo pone a cero.
+    param([string[]]$Before, [string[]]$After)
+    $pattern = '^(.+\|running\|[^|]*)\|[^|]+\|(\d+)$'
+    $restarts = @{}
+    foreach ($line in $Before) { if ($line -cmatch $pattern) { $restarts[$Matches[1]] = [int]$Matches[2] } }
+    $accepted = @(foreach ($line in $After) { if ($line -cmatch $pattern -and $restarts.ContainsKey($Matches[1]) -and [int]$Matches[2] -gt $restarts[$Matches[1]]) { $Matches[1] } })
+    foreach ($one in $accepted) { Write-Host "  aviso Docker ha reiniciado por su cuenta un contenedor ajeno: $($one.Split('|')[2].TrimStart('/'))" -ForegroundColor Yellow }
+    @(Compare-Object $Before $After | Where-Object { -not ($_.InputObject -cmatch $pattern -and $accepted -ccontains $Matches[1]) } | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
 }
 function Test-Isolation {
     $config = (Invoke-Docker ($compose + @('--profile', 'admin', 'config', '--format', 'json'))) -join "`n" | ConvertFrom-Json
@@ -328,7 +341,7 @@ finally {
         & docker @compose --profile admin down
         if (-not $TrustedCertificate -and @(Get-Own volume) -ccontains "${project}_certificates") { [void](Invoke-Docker @('volume', 'rm', "${project}_certificates")) }
         Confirm-Case 'no queda nada de la prueba' ((@(Get-Own container) + @(Get-Own volume) + @(Get-Own network)).Count -eq 0)
-        $changes = @(Compare-Object $before (Get-Foreign) | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
+        $changes = @(Compare-Foreign $before (Get-Foreign))
         Confirm-Case 'los demás contenedores, redes y volúmenes siguen igual' ($changes.Count -eq 0)
         $changes | ForEach-Object { Write-Host "        $_" }
     }

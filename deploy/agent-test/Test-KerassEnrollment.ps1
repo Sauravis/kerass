@@ -173,7 +173,7 @@ try {
     $run = Invoke-Register $api2 $folder $code
     Confirm-Case 'sin -Replace no se sustituye un alta' ($run.Exit -eq 1 -and $run.Output -match 'ya tiene un alta' -and (Get-AccessStatus $folder) -eq 422)
     $run = Invoke-Register $api2 $folder $code '-Replace'
-    $access = @([IO.File]::GetAccessControl((Join-Path $folder 'credential.key')).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+    $access = @((Get-Acl -LiteralPath (Join-Path $folder 'credential.key')).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
     Confirm-Case 'la credencial sustituida sigue siendo solo de esta cuenta' ($access.Count -eq 1 -and $access[0].IdentityReference.Value -eq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
     Confirm-Case 'con -Replace se guarda la nueva y la anterior deja de servir' ($run.Exit -eq 0 -and (Get-AccessStatus $folder) -eq 422 -and (Get-AccessStatus $copy) -eq 401)
     [void](Invoke-Admin @('device', 'revoke', '--organization', $organization, '--device', $one))
