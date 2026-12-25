@@ -37,7 +37,8 @@ Describe 'Credencial guardada' {
             $loose = New-Object Security.AccessControl.FileSecurity
             $loose.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($everyone, 'Read', 'Allow')))
             $loose.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule([Security.Principal.WindowsIdentity]::GetCurrent().User, 'FullControl', 'Allow')))
-            (New-Object IO.FileInfo(Join-Path $folder 'credential.key')).SetAccessControl($loose)
+            $target = New-Object IO.FileInfo(Join-Path $folder 'credential.key')
+            if ($PSVersionTable.PSEdition -eq 'Core') { [IO.FileSystemAclExtensions]::SetAccessControl($target, $loose) } else { $target.SetAccessControl($loose) }
             @((Get-Acl (Join-Path $folder 'credential.key')).Access).Count | Should BeGreaterThan 1
         }
     }

@@ -206,6 +206,8 @@ function Request-KerassEnrollment {
                 $status = [string]$cause.Status
                 while ($cause) {
                     if ($cause -is [System.Security.Authentication.AuthenticationException]) { $status = 'TrustFailure' }
+                    # PowerShell 7 da el motivo en una excepción interna que la 5.1 no tiene.
+                    if ($cause.GetType().FullName -ceq 'System.Net.Http.HttpRequestException' -and 'ConnectionError', 'NameResolutionError' -ccontains [string]$cause.HttpRequestError) { $status = 'ConnectFailure' }
                     $cause = $cause.InnerException
                 }
                 if ('TrustFailure', 'SecureChannelFailure' -ccontains $status) {
