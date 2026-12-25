@@ -132,6 +132,14 @@ Las cuatro últimas filas fueron comprobaciones manuales y no se repiten con el 
 
 **Sin comprobar:** informes generados con PowerShell 7 y en Windows 11.
 
+## Descripción de la API
+
+[`contracts/openapi.json`](../contracts/openapi.json) describe las rutas del servicio en **OpenAPI 3.1**, un formato estándar que entienden personas y herramientas: qué se envía, qué puede responder y con qué códigos ([D-52](architecture/DECISIONS.md#d-52-fallos-de-la-base-de-datos-y-descripción-de-la-api)).
+
+- **No repite el contrato del informe:** remite a `report.schema.json`.
+- **Se escribe a mano y la API no la publica.** `OpenApiTests.cs` provoca cada respuesta en la API real y la compara con el documento: rutas, métodos, códigos, forma del cuerpo y cabeceras. Si uno de los dos cambia sin el otro, falla.
+- **Los límites y plazos aparecen solo como texto.** Esas cifras no se comparan con el código. Tampoco se ha validado el documento con el esquema oficial de OpenAPI.
+
 ## Mejoras pendientes
 
 Detectadas en la auditoría del 24 de diciembre de 2026. Ninguna está implementada y cada una necesita autorización.

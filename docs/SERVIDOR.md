@@ -2,7 +2,7 @@
 
 Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. [Da de alta equipos](#alta-de-un-equipo) y [recibe y guarda sus informes](#recepción-de-informes) en una [base de datos](#base-de-datos) que separa organizaciones y equipos. El agente puede [darse de alta](AGENTE-POWERSHELL.md#alta-en-el-servicio-central) y [enviarle informes](AGENTE-POWERSHELL.md#envío-de-informes) a mano. **Solo se ha probado con datos ficticios:** los informes reales siguen sin autorizarse.
 
-De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3. La [entrega 5](architecture/PHASE-3.md#entrega-5-recepción-sin-duplicados) está completada: su última pieza, la [consulta del estado y de los informes](#consultar-el-estado-y-los-informes), se ha probado en una base desechable y [en la real](#en-la-base-real), con datos ficticios. El 4D, el [alta desde el agente](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), está validado en PowerShell 5.1 y 7.6.6 y cerrado; no cambió el servicio. Tampoco lo cambió la [entrega 9](architecture/PHASE-3.md#entrega-9-envío-desde-el-agente), el envío desde el agente, validada en PowerShell 5.1 contra esta API y en la 7.6.6 contra una imitada.
+De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3. La [entrega 5](architecture/PHASE-3.md#entrega-5-recepción-sin-duplicados) está completada: su última pieza, la [consulta del estado y de los informes](#consultar-el-estado-y-los-informes), se ha probado en una base desechable y [en la real](#en-la-base-real), con datos ficticios. El 4D, el [alta desde el agente](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), está validado en PowerShell 5.1 y 7.6.6 y cerrado; no cambió el servicio. La [entrega 6](architecture/PHASE-3.md#entrega-6-fallos-y-límites), fallos y límites, está completada con [pruebas de caída de la base](#fallos-y-límites-entrega-6) y la descripción OpenAPI, sin cambiar el servicio. Tampoco lo cambió la [entrega 9](architecture/PHASE-3.md#entrega-9-envío-desde-el-agente), el envío desde el agente, validada en PowerShell 5.1 contra esta API y en la 7.6.6 contra una imitada.
 
 Del bloque 3B, la integración con LEVIAIR, está implementado el 3B.1: [incidencias](#incidencias) y [tickets](#tickets). Se ha probado con bases desechables y un **LEVIAIR simulado**, y está aprobado. La [conexión con el LEVIAIR real](INTEGRACION-LEVIAIR.md) se probó en 3B.3 con un único ticket ficticio y está **desconectada y en pausa**.
 
@@ -60,6 +60,8 @@ La primera vez se descargan las imágenes y los paquetes. Las pruebas terminan c
 
 ## Qué responde
 
+La descripción completa, para personas y programas, está en [`contracts/openapi.json`](CONTRATO.md#descripción-de-la-api).
+
 | Petición | Respuesta | Por qué |
 |---|---|---|
 | `GET /health/live` | 200, `Healthy` | El programa está en marcha |
@@ -72,7 +74,7 @@ La primera vez se descargan las imágenes y los paquetes. Las pruebas terminan c
 
 ### Alta de un equipo
 
-> Bloque 4C, implementado y probado con equipos ficticios ([D-45](architecture/DECISIONS.md#d-45-alta-recepción-guardada-e-integración-con-leviair)). El agente usa la ruta de alta desde el [bloque 4D](AGENTE-POWERSHELL.md#alta-en-el-servicio-central); la de informes, todavía no.
+> Bloque 4C, implementado y probado con equipos ficticios ([D-45](architecture/DECISIONS.md#d-45-alta-recepción-guardada-e-integración-con-leviair)). El agente usa la ruta de alta desde el [bloque 4D](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), y la de informes, desde la [entrega 9](AGENTE-POWERSHELL.md#envío-de-informes).
 
 `POST /api/v1/agent/enroll` cambia un [código de alta](#herramienta-de-administración) por la credencial del equipo. El código va en la cabecera y el cuerpo solo lleva la instalación:
 
@@ -134,6 +136,19 @@ Los demás errores son los mismos que al enviar un informe.
 - **La credencial se comprueba dos veces,** la segunda en la misma transacción que guarda. Si se revoca mientras llega un informe, ese informe tampoco se guarda. No hay caché.
 - **El 202 se envía después de confirmar la transacción.** Si la respuesta se pierde, reenviar los mismos bytes no duplica.
 - **El equipo sale de la credencial, nunca del informe.** El `installation_id` del informe solo se compara con el del alta.
+
+#### Si falla la base de datos
+
+| Fallo | Qué ocurre |
+|---|---|
+| PostgreSQL parado, o su nombre no existe en la red | 503 en unos 3 segundos o menos |
+| Congelado | 503 en unos 7 segundos |
+| La ficha del equipo está bloqueada por otra operación | 503 al agotarse el plazo de 5 segundos de la orden |
+| Se corta justo después de guardar | 503, aunque el informe esté guardado. Al reenviarlo responde `duplicate` |
+
+- **Siempre 503 con `Retry-After`, nunca 401:** no poder comprobar una credencial no significa que sea falsa.
+- **Se recupera sola.** Al volver la base no hay que reiniciar la API. La primera petición puede recibir todavía un 503.
+- **En el alta,** si el corte llega justo después de guardar, el código ya se ha gastado y la credencial se pierde: hay que emitir otro código.
 
 #### Límites
 
@@ -587,6 +602,29 @@ Las conexiones usan solo [HTTPS](#https) y toda ruta exige una credencial, salvo
 ## Resultados
 
 Los del contrato están en [su guía](CONTRATO.md#pruebas).
+
+### Fallos y límites (entrega 6)
+
+Obtenidos el 25 de diciembre de 2026, solo con datos ficticios y bases desechables, ya retiradas. La base real no se ha usado. No hizo falta cambiar el servicio: las pruebas no encontraron ningún defecto.
+
+| Comprobación | Resultado |
+|---|---|
+| Todas las pruebas | 762 correctas de 762, sin omisiones: 294 unitarias y 468 de integración |
+| Pruebas nuevas, incluidas en las anteriores | 48: 7 de caída de la base y 41 de la descripción OpenAPI |
+| Las de caída, repetidas cinco veces más | Correctas todas las veces |
+| Defectos introducidos a propósito en copias | 15 detectados de 15: 9 en el servicio y 6 en `openapi.json` |
+
+En las pruebas de caída, la API se conecta a PostgreSQL a través de un intermediario que corta, congela o pierde respuestas cuando se le pide.
+
+Además, una comprobación manual con la imagen definitiva, por HTTPS, y un PostgreSQL desechable que se detuvo y se congeló de verdad:
+
+| Situación | Informes y altas | `ready` y `live` | Al volver |
+|---|---|---|---|
+| Base detenida | 503 | 503 y 200 | Guardados al primer intento |
+| Base congelada | 503 en 7 segundos; solo se probó un informe | 503 y 200 | Guardado al primer intento |
+| Base cortada de golpe mientras llegaban 14 informes | 12 guardados y 2 con 503 | No se consultó | Al reenviar los 14: 2 guardados y 12 duplicados |
+
+Al terminar había 18 informes de los 18 enviados, ninguno repetido, y la API no se había reiniciado. Sus registros no contenían secretos. Hubo dos rondas anteriores que no se cuentan, por errores del script de prueba.
 
 ### Consulta de informes (entrega 5)
 

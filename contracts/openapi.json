@@ -1,0 +1,786 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "KERASS: servicio central",
+    "version": "1",
+    "description": "Rutas para los agentes y de salud. Solo HTTPS y solo en este equipo. La API no publica este documento: es una referencia escrita a mano que OpenApiTests compara con el comportamiento real.\n\nUna ruta inexistente responde 404; otro método, 405; y un Host no admitido, 400. Esas respuestas, y las de una petición que no es HTTP correcto, las da el servidor web y no llevan Problem Details."
+  },
+  "servers": [
+    {
+      "url": "https://127.0.0.1:5443",
+      "description": "Entorno local de desarrollo"
+    }
+  ],
+  "paths": {
+    "/api/v1/agent/enroll": {
+      "post": {
+        "operationId": "enrollAgent",
+        "summary": "Cambia un código de alta por la credencial del equipo",
+        "description": "El código sirve una sola vez, durante 15 minutos. Máximo: 1 KiB por petición y 10 altas por minuto entre todos los equipos.",
+        "security": [
+          {
+            "enrollmentCode": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "En UTF-8 y sin comprimir.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Enrollment"
+              },
+              "example": {
+                "installation_id": "22222222-2222-4222-8222-222222222222"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Equipo dado de alta. Es la única vez que se muestra la credencial.",
+            "headers": {
+              "Cache-Control": {
+                "description": "La respuesta no se puede guardar.",
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrolled"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "El cuerpo está incompleto o no es un JSON correcto. El código no se gasta.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "body_incomplete",
+                            "json_invalid"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el código, o es desconocido, usado, cancelado o caducado. No se dice cuál.",
+            "headers": {
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "El cuerpo tarda más de 30 segundos en llegar.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "body_timeout"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Esa instalación ya pertenece a otro equipo. El código no se gasta.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "installation_in_use"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Más de 1 KiB.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "enrollment_too_large"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "No es application/json en UTF-8, o viene comprimido.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unsupported_media_type"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Sobra o falta un campo, o el identificador tiene otra forma. El código no se gasta.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "enrollment_invalid"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Se ha superado el cupo de altas.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "too_many_requests"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error inesperado, sin detalles.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "internal_error"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La base de datos no responde. Si el corte llegó justo al terminar, el código puede haberse gastado: hará falta otro.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "database_unavailable"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/reports": {
+      "post": {
+        "operationId": "sendReport",
+        "summary": "Entrega un informe",
+        "description": "Un informe por petición, de 256 KiB como máximo. Cupos por minuto: 600 informes entre todos los equipos y 60 de cada uno, que además puede tener 4 envíos a la vez. Repetir los mismos bytes no duplica el informe.",
+        "security": [
+          {
+            "agentCredential": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "En UTF-8 y sin comprimir. Como máximo, 200 comprobaciones y 200 hallazgos.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "report.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Guardado (accepted), o ya lo estaba con los mismos bytes (duplicate). Se responde después de confirmar la transacción.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Received"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "El cuerpo está incompleto o no es un JSON correcto.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "body_incomplete",
+                            "json_invalid"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credencial ausente, desconocida o revocada. No se dice cuál.",
+            "headers": {
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El informe no es de la instalación dada de alta.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "installation_mismatch"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "El cuerpo tarda más de 30 segundos en llegar.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "body_timeout"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya hay otro informe con ese identificador y otro contenido. Se conserva el primero.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "report_conflict"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Más de 256 KiB.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "report_too_large"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "No es application/json en UTF-8, o viene comprimido.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unsupported_media_type"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Otra versión del contrato, demasiados elementos, o un informe que no lo cumple. En errors se indica dónde.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "version_not_supported",
+                            "too_many_items",
+                            "report_invalid"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Se ha superado un cupo.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "too_many_requests"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error inesperado, sin detalles.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "internal_error"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La base de datos no responde, la validación agota su plazo o el servicio está ocupado. Hay que conservar el informe y repetirlo.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "database_unavailable",
+                            "validation_timeout",
+                            "service_busy"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "isLive",
+        "summary": "Indica si el programa está en marcha, sin consultar nada más",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "En marcha.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "const": "Healthy"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "isReady",
+        "summary": "Indica si puede trabajar: la base de datos responde y tiene las tablas",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Puede trabajar.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "const": "Healthy"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La base de datos no responde o no está preparada.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "const": "Unhealthy"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "enrollmentCode": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Código de alta de un solo uso, que emite la herramienta de administración."
+      },
+      "agentCredential": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Credencial del equipo, que se obtiene en el alta. Se puede revocar."
+      }
+    },
+    "headers": {
+      "Retry-After": {
+        "description": "Segundos que hay que esperar antes de repetir.",
+        "required": true,
+        "schema": {
+          "const": 60
+        }
+      },
+      "WWW-Authenticate": {
+        "description": "Cómo hay que identificarse.",
+        "required": true,
+        "schema": {
+          "const": "Bearer"
+        }
+      }
+    },
+    "schemas": {
+      "Enrollment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "installation_id"
+        ],
+        "properties": {
+          "installation_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "description": "Identificador aleatorio de la instalación."
+          }
+        }
+      },
+      "Enrolled": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "credential"
+        ],
+        "properties": {
+          "credential": {
+            "type": "string",
+            "pattern": "^kerass_agent_[A-Za-z0-9_-]{43}$"
+          }
+        }
+      },
+      "Received": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "accepted",
+              "duplicate"
+            ]
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "Problem Details (RFC 9457). Los textos son fijos: nunca repiten nada de lo recibido.",
+        "required": [
+          "title",
+          "status",
+          "code",
+          "errors"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Explicación para personas. Puede cambiar."
+          },
+          "status": {
+            "type": "integer",
+            "description": "El mismo código HTTP de la respuesta."
+          },
+          "code": {
+            "type": "string",
+            "description": "Código propio y estable, para programas."
+          },
+          "errors": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "Qué falla del informe y dónde. Vacío en los demás errores.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "path"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "Qué falla, por ejemplo unknown_field."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Lugar del informe, por ejemplo /checks/0/values."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

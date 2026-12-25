@@ -1,6 +1,6 @@
 # Estado del trabajo
 
-> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, tras completar la entrega 5, la consulta de informes. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
+> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, tras completar la entrega 6, fallos y límites. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
 
 ## En resumen
 
@@ -11,13 +11,27 @@
 - **Entrega 9** (envío de informes desde el agente): **completada y validada con informes ficticios** en PowerShell 5.1, contra la API real con una base desechable, y en la 7.6.6, contra una API imitada. [Guía](AGENTE-POWERSHELL.md#envío-de-informes) y [resultados](AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9).
 - **Envío al servicio KERASS real:** [validado de extremo a extremo](AGENTE-POWERSHELL.md#validación-contra-el-kerass-real) en PowerShell 5.1, con un equipo y un informe ficticios. Desde PowerShell 7 está pendiente y necesita autorización.
 - **Entrega 5** (consulta del estado y de los informes con la herramienta): **completada**. Probada en una base desechable, con 714 pruebas correctas de 714. [Guía](SERVIDOR.md#consultar-el-estado-y-los-informes) y [resultados](SERVIDOR.md#consulta-de-informes-entrega-5). [Comprobada en la base real](#entrega-5), con datos ficticios.
-- **Falta para terminar la fase 3:** cerrar las entregas 6 a 8 y la 10, que incluye el envío programado. Sin autorizar.
+- **Entrega 6** (fallos y límites): **completada**, con pruebas de caída de PostgreSQL y la [descripción de la API](CONTRATO.md#descripción-de-la-api). No cambió el servicio. [Resultados](#entrega-6).
+- **Falta para terminar la fase 3:** cerrar las entregas 7 y 8 y la 10, que incluye el envío programado. Sin autorizar.
 - **Informes reales:** sin autorizar. No se envió ninguno en las pruebas de la entrega 9.
 - **Git:** para saber qué está guardado y publicado, consultar `git status` y `git log`.
 - **KERASS real:** detenido, con la base en la migración `0005` y sin configuración de LEVIAIR en la API.
 - **LEVIAIR real:** en marcha y separado de KERASS. Se conectó para la prueba y contiene un ticket ficticio, INC-000011, que no se debe modificar ni cerrar desde KERASS.
 
 > **No conectar el nginx de LEVIAIR real a ninguna red ni reanudar el envío sin autorización.** La base está al día, pero `docker compose up` aplicaría cualquier migración nueva: antes hacen falta una copia de seguridad comprobada y autorización (D-44).
+
+## Entrega 6
+
+| Comprobación | Resultado |
+|---|---|
+| Pruebas automáticas, con una base desechable | 762 correctas de 762; 48 son nuevas |
+| Defectos introducidos a propósito | 15 detectados de 15 |
+| PostgreSQL desechable detenido, congelado y cortado de golpe | 503 mientras falta; al volver, 18 informes de 18, sin duplicados y sin reiniciar la API |
+| Defectos encontrados en el servicio | Ninguno |
+
+**Qué no se ha tocado:** la base real, LEVIAIR, el agente y el contrato del informe. Los recursos desechables se retiraron.
+
+[Detalle](SERVIDOR.md#fallos-y-límites-entrega-6).
 
 ## Entrega 5
 

@@ -1,6 +1,6 @@
 # Fase 3: servicio central. Propuesta de diseño y hoja de trabajo
 
-> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, aprobado:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). **Del bloque 3B está aprobado el 3B.1,** [incidencias](../SERVIDOR.md#incidencias) y [tickets](../SERVIDOR.md#tickets), con un LEVIAIR simulado (D-46). **La [entrega 9](#entrega-9-envío-desde-el-agente) está completada** y validada con informes ficticios en PowerShell 5.1, también contra el KERASS real, y, contra una API imitada, en la 7.6.6 (D-50). **La [entrega 5](#entrega-5-recepción-sin-duplicados) está completada,** con la consulta desde la herramienta (D-51), comprobada también en la base real con datos ficticios. El resto no está implementado, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente puede [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio (bloque 4D, D-49) y [enviarle informes](../AGENTE-POWERSHELL.md#envío-de-informes) a mano (entrega 9, D-50). Los reales siguen sin autorizarse. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
+> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, aprobado:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). **Del bloque 3B está aprobado el 3B.1,** [incidencias](../SERVIDOR.md#incidencias) y [tickets](../SERVIDOR.md#tickets), con un LEVIAIR simulado (D-46). **La [entrega 9](#entrega-9-envío-desde-el-agente) está completada** y validada con informes ficticios en PowerShell 5.1, también contra el KERASS real, y, contra una API imitada, en la 7.6.6 (D-50). **La [entrega 5](#entrega-5-recepción-sin-duplicados) está completada,** con la consulta desde la herramienta (D-51), comprobada también en la base real con datos ficticios. **La [entrega 6](#entrega-6-fallos-y-límites) está completada,** con pruebas de caída de la base y la descripción OpenAPI (D-52). El resto no está implementado, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente puede [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio (bloque 4D, D-49) y [enviarle informes](../AGENTE-POWERSHELL.md#envío-de-informes) a mano (entrega 9, D-50). Los reales siguen sin autorizarse. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
 
 ## 1. Qué vamos a construir
 
@@ -115,7 +115,7 @@ El 202 solo se envía **después** de confirmar la transacción: nunca se dice �
 
 Los errores usan el formato estándar *Problem Details* (RFC 9457), con un código propio y estable como `report_conflict`. No incluyen consultas SQL, rutas ni valores recibidos.
 
-ASP.NET Core puede generar la descripción **OpenAPI** de estas rutas: un documento que explica la API a personas y herramientas. Se guardaría una copia en `contracts/`.
+La descripción **OpenAPI** de estas rutas, un documento que explica la API a personas y herramientas, está en [`contracts/openapi.json`](../CONTRATO.md#descripción-de-la-api). Se escribe a mano y se compara con la API en las pruebas (D-52).
 
 ## 4. Identidad y autenticación
 
@@ -335,7 +335,7 @@ El límite de altas por dirección IP puede no distinguir equipos en Docker Desk
 | PostgreSQL no responde | La API contesta 503, **nunca 401**: no poder comprobar una credencial no significa que sea falsa |
 | Corte a mitad de guardado | La transacción se deshace entera |
 | Corte después de guardar | El reenvío se reconoce como duplicado |
-| Un contenedor se cae | Docker lo reinicia |
+| Un contenedor se cae | Hay que arrancarlo a mano: `compose.yaml` no permite que Docker lo reinicie solo. Se decidirá en la entrega 10 |
 | Reinicio ordenado | La API termina las peticiones en curso |
 | Informe que siempre provoca un 500 | El agente envía primero el más reciente, así que no bloquea los nuevos; caduca con la cola |
 
@@ -558,6 +558,7 @@ flowchart LR
 
 ### Entrega 6. Fallos y límites
 
+- **Estado:** **completada.** Los límites, los plazos y el formato de los errores se adelantaron en los bloques 2C, 2D y 4C. Se han añadido las pruebas de caída de la base y la descripción OpenAPI (D-52), sin cambiar el servicio, con [762 pruebas correctas de 762](../SERVIDOR.md#fallos-y-límites-entrega-6) y una comprobación manual en una base desechable. No se ha probado contra la base real, a propósito.
 - **Objetivo:** comportarse bien cuando algo va mal.
 - **Tareas:** límites de tamaño y frecuencia, tiempos máximos, formato de errores, registros sin secretos y descripción OpenAPI.
 - **Aprenderás:** diferencia entre errores 4xx y 5xx, limitación de frecuencia y registros estructurados.
@@ -579,7 +580,7 @@ flowchart LR
 
 ### Entrega 9. Envío desde el agente
 
-- **Estado:** completada y [validada en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios ([D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). También [validada en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7), contra una API imitada. Se adelantó a las entregas 5 a 8; la 5 se completó después y las 6 a 8 siguen sin cerrar. **No autoriza informes reales.**
+- **Estado:** completada y [validada en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios ([D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). También [validada en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7), contra una API imitada. Se adelantó a las entregas 5 a 8; la 5 y la 6 se completaron después; la 7 y la 8 siguen sin cerrar. **No autoriza informes reales.**
 
 - **Cambio (D-43):** el alta y la credencial protegida con DPAPI se adelantaron al bloque 4D, ya cerrado. Aquí quedaban la cola, los reintentos y el envío.
 

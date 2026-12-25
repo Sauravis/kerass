@@ -592,6 +592,21 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Situación:** implementada y [probada en una base desechable](../SERVIDOR.md#consulta-de-informes-entrega-5). Después se ha [comprobado en la base real](../SERVIDOR.md#en-la-base-real), con autorización, solo para leer y con datos ficticios: los resultados coinciden con PostgreSQL y las 12 tablas quedaron idénticas. Con ella, la entrega 5 está **completada**.
 
+### D-52. Fallos de la base de datos y descripción de la API
+
+*Aprobada el 25 de diciembre de 2026, para la entrega 6. Completa D-39, D-40 y D-45.*
+
+1. **Las caídas se prueban con un intermediario** entre la API y la base desechable, que corta, congela o pierde una respuesta en un punto exacto. Así son repetibles y no dependen de esperar un tiempo concreto.
+2. **`openapi.json` se escribe a mano.** El generador de ASP.NET Core exige otro paquete y apenas vería estas rutas, que leen la petición directamente.
+3. **Una prueba provoca cada respuesta** y la compara con el documento. Añadir una ruta o un error sin documentarlo hace fallar las pruebas.
+4. **La API no lo publica:** sería una ruta más sin credencial, y nadie la necesita.
+5. **El informe no se describe dos veces:** se remite a `report.schema.json`, que no cambia.
+6. **La base real no se somete a fallos provocados.** No aportaría nada nuevo y arriesgaría sus datos.
+
+**Límites:** las cifras de los límites aparecen en el documento solo como texto y no se comparan con el código. Un alta cuya respuesta se pierde gasta el código; hay que emitir otro (D-43).
+
+**Situación:** implementada y [probada](../SERVIDOR.md#fallos-y-límites-entrega-6), sin cambios en la API, `Kerass.Core`, `Kerass.Storage`, la base de datos ni el agente. Con ella, la entrega 6 está **completada**.
+
 ## 2. Requisitos técnicos aprobados
 
 El **qué** está aprobado; el **cómo** es una recomendación que puede ajustarse.
@@ -711,7 +726,7 @@ Resueltas. Se conserva el resumen como historial:
 
 ### Panel y alcance del servicio central
 
-El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-51; el resto se decidirá antes de la entrega correspondiente.
+El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-52; el resto se decidirá antes de la entrega correspondiente.
 
 ### Para fases posteriores
 
