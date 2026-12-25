@@ -1,0 +1,119 @@
+# Entorno desechable para medir la capacidad. Lo arranca y lo retira Measure-KerassCapacity.ps1.
+# La base principal tiene los mismos ajustes y límites que la de KERASS, pero su propio volumen. No publica puertos.
+name: kerass-capacidad-prueba
+
+x-api: &api
+  extends:
+    file: ../compose.yaml
+    service: api
+  image: kerass-api:mantenimiento-prueba   # Con su propia etiqueta: no sustituye la imagen que usa KERASS.
+  depends_on: !override
+    certificate:
+      condition: service_completed_successfully
+  ports: !override []
+  networks: !override
+    - data
+
+# Envía informes ficticios. Comparte la red de su API porque el certificado solo cubre este equipo.
+x-client: &client
+  image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236   # Solo por curl.
+  pull_policy: never
+  user: "1654:1654"
+  entrypoint: ["sleep", "3600"]
+  init: true
+  volumes:
+    - certificates:/certificates:ro
+    - ./send.sh:/send.sh:ro
+    - ../../contracts/examples:/examples:ro
+  tmpfs:
+    - /tmp:uid=1654,gid=1654,mode=0700
+  restart: "no"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 64m
+  pids_limit: 50
+
+services:
+  certificate:
+    extends:
+      file: ../compose.yaml
+      service: certificate
+    pull_policy: never
+
+  db:
+    extends:
+      file: ../compose.yaml
+      service: db
+    pull_policy: never
+    environment: &passwords
+      POSTGRES_PASSWORD: prueba-superusuario
+      KERASS_DB_OWNER_PASSWORD: prueba-propietaria
+      KERASS_DB_API_PASSWORD: prueba-api
+      KERASS_DB_ADMIN_PASSWORD: prueba-administracion
+
+  migrate:
+    extends:
+      file: ../compose.yaml
+      service: migrate
+    pull_policy: never
+    environment:
+      PGPASSWORD: prueba-propietaria
+
+  admin:
+    extends:
+      file: ../compose.yaml
+      service: admin
+    image: kerass-admin:mantenimiento-prueba
+    environment:
+      ConnectionStrings__Kerass: "Host=db;Database=kerass;Username=kerass_admin;Password=prueba-administracion;Maximum Pool Size=1;Timeout=5;Command Timeout=15;GSS Encryption Mode=Disable;Options=-c statement_timeout=10s -c lock_timeout=5s"
+
+  api:
+    <<: *api
+    environment:
+      ConnectionStrings__Kerass: "Host=db;Database=kerass;Username=kerass_api;Password=prueba-api;Maximum Pool Size=10;Timeout=2;Command Timeout=5;GSS Encryption Mode=Disable"
+
+  client:
+    <<: *client
+    network_mode: "service:api"
+
+  # La que se llena a propósito: vive en memoria y no puede pasar de su tamaño.
+  small-db:
+    extends:
+      file: ../compose.yaml
+      service: tests-db
+    pull_policy: never
+    profiles: !reset []
+    environment: *passwords
+    networks: !override
+      - data
+    mem_limit: 512m
+
+  small-migrate:
+    extends:
+      file: ../compose.yaml
+      service: migrate
+    pull_policy: never
+    depends_on: !override
+      small-db:
+        condition: service_healthy
+    environment:
+      PGHOST: small-db
+      PGPASSWORD: prueba-propietaria
+
+  small-api:
+    <<: *api
+    environment:
+      ConnectionStrings__Kerass: "Host=small-db;Database=kerass;Username=kerass_api;Password=prueba-api;Maximum Pool Size=10;Timeout=2;Command Timeout=5;GSS Encryption Mode=Disable"
+
+  small-client:
+    <<: *client
+    network_mode: "service:small-api"
+
+networks:
+  data:
+    internal: true
+
+volumes:
+  database:
+  certificates:

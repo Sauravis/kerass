@@ -27,6 +27,8 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
           device status --organization <id>                  Último estado de cada equipo
           report list   --organization <id> --device <id> [--limit <1-500>]   Últimos informes recibidos, sin su contenido
           audit list    --organization <id> [--limit <1-500>]
+          data status                                        Cuánto hay guardado y cuánto ha superado su plazo
+          data clean    [--organization <id>]                Borra lo que ha superado su plazo; sin opciones, en todas
           incident list  --organization <id> [--limit <1-500>]
           incident close --organization <id> --incident <id>  Cierra lo que ningún informe puede cerrar
           ticket list    --organization <id> [--limit <1-500>]
@@ -44,6 +46,7 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
     private readonly DeviceAdministration _administration = new(database);
     private readonly IncidentAdministration _incidents = new(database);
     private readonly ReportAdministration _reports = new(database);
+    private readonly DataRetention _retention = new(database);
 
     public async Task<int> RunAsync(string[] args, CancellationToken cancellation)
     {
@@ -58,7 +61,7 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
         }
         catch (UsageException exception) { return await FailAsync(BadUsage, exception.Message + " Usa --help para ver las órdenes."); }
         catch (NotFoundException exception) { return await FailAsync(Rejected, exception.Message); }
-        catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn or PostgresErrorCodes.InsufficientPrivilege)
+        catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn or PostgresErrorCodes.UndefinedFunction or PostgresErrorCodes.InsufficientPrivilege)
         {
             return await FailAsync(Unavailable, "La base de datos no tiene la estructura esperada. Puede que falten migraciones.");
         }
@@ -89,6 +92,8 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
             "device status" => ListStatusAsync(options.Only("--organization"), cancellation),
             "report list" => ListReportsAsync(options.Only("--organization", "--device", "--limit"), cancellation),
             "audit list" => ListAuditAsync(options.Only("--organization", "--limit"), cancellation),
+            "data status" => ShowRetentionAsync(options.Only(), cancellation),
+            "data clean" => CleanAsync(options.Only("--organization"), cancellation),
             "incident list" => ListIncidentsAsync(options.Only("--organization", "--limit"), cancellation),
             "incident close" => CloseIncidentAsync(options.Only("--organization", "--incident"), cancellation),
             "ticket list" => ListTicketsAsync(options.Only("--organization", "--limit"), cancellation),
@@ -174,6 +179,33 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
         return await TableAsync("No hay entradas en esa organización.", ["FECHA (UTC)", "CUENTA", "ACCIÓN", "EQUIPO"],
             entries.Select(item => new[] { Date(item.OccurredAt), item.Actor, item.Action, item.DeviceId?.ToString() ?? "-" }));
     }
+
+    private async Task<int> ShowRetentionAsync(Options _, CancellationToken cancellation)
+    {
+        var rows = new List<string[]>();
+        foreach (var organization in await _administration.ListOrganizationsAsync(cancellation))
+        {
+            var found = await _retention.SummarizeAsync(organization.Id, cancellation);
+            rows.Add([organization.Id.ToString(), .. Numbers(found.Reports, found.WithContent, found.ToEmpty, found.ToDelete, found.AuditToDelete)]);
+        }
+        return await TableAsync("No hay organizaciones.", ["ORGANIZACIÓN", "INFORMES", "CON CONTENIDO", "POR VACIAR", "POR BORRAR", "AUDITORÍA POR BORRAR"], rows);
+    }
+
+    // Muestra cada organización al terminarla: si se interrumpe, se ve hasta dónde llegó.
+    private async Task<int> CleanAsync(Options options, CancellationToken cancellation)
+    {
+        var organizations = options.Has("--organization") ? [options.Id("--organization")]
+            : (await _administration.ListOrganizationsAsync(cancellation)).Select(item => item.Id).ToList();
+        foreach (var organization in organizations)
+        {
+            var done = await _retention.CleanAsync(organization, cancellation);
+            await output.WriteLineAsync($"{organization}: {done.Emptied} informes vaciados, {done.Deleted} borrados y {done.Audit} entradas de auditoría borradas.");
+        }
+        await output.WriteLineAsync("Limpieza terminada.");
+        return Done;
+    }
+
+    private static IEnumerable<string> Numbers(params long[] values) => values.Select(value => value.ToString(CultureInfo.InvariantCulture));
 
     private async Task<int> ListIncidentsAsync(Options options, CancellationToken cancellation)
     {
@@ -335,6 +367,8 @@ public sealed class AdminCli(NpgsqlDataSource database, TextWriter output, TextW
 
         public Options Only(params string[] allowed) =>
             _values.Keys.All(allowed.Contains) ? this : throw new UsageException("Esa orden no admite alguna de las opciones.");
+
+        public bool Has(string option) => _values.ContainsKey(option);
 
         public Guid Id(string option) =>
             Guid.TryParseExact(Required(option), "D", out var id) ? id : throw new UsageException($"{option} debe ser un identificador como los que muestran las listas.");

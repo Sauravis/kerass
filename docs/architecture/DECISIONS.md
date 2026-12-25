@@ -194,7 +194,7 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Condición:** no se añaden workers, colas ni otros servicios hasta que exista una necesidad concreta. En el bloque 3A no hay worker.
 - **Diseño anterior:** dos procesos, API y worker, desde el principio.
 - **Alternativas descartadas:** microservicios, por complejidad operativa sin beneficio a esta escala; monolito sin módulos, porque dificulta crecer.
-- **Consecuencia:** hay que vigilar los límites entre módulos, ya que nada físico los impone. Mientras no haya worker, la limpieza de datos antiguos se hará con un comando.
+- **Consecuencia:** hay que vigilar los límites entre módulos, ya que nada físico los impone. Mientras no haya worker, la limpieza de datos antiguos se hace con un comando (D-54).
 
 ### D-06. ASP.NET Core con .NET 10 LTS
 
@@ -297,7 +297,7 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Apagado:** 5 segundos para terminar lo pendiente. `compose.yaml` fija 10 antes del cierre forzado, porque el Docker de este equipo lo forzaba a los 3.
 - **Pruebas:** una espera los 30 segundos reales de recepción. El acceso desde otro equipo se comprueba a mano, con un móvil.
 - **Alternativa descartada:** medir primero y limitar solo si hiciera falta. El resultado dependería de este equipo.
-- **Consecuencia:** son valores iniciales. Si se usa con más equipos, habrá que revisarlos con la prueba de carga de la entrega 8.
+- **Consecuencia:** son valores iniciales. Si se usa con más equipos, habrá que revisarlos: la medición de la entrega 8 (D-54) no incluye envíos simultáneos.
 - **Situación:** [implementado y probado](../SERVIDOR.md#casos-hostiles-bloque-2d), incluida la prueba desde un móvil, que no pudo acceder. Bloque 2D completado y aprobado el 24 de diciembre de 2026.
 
 ### D-41. Un único informe real
@@ -322,7 +322,7 @@ Los números no cambian nunca, aunque cambie el estado. Si una decisión se sust
 - **Duplicados:** clave única de organización, equipo e informe, y huella SHA-256 de los bytes recibidos. Los mismos datos con otros espacios cuentan como otro contenido; el agente reenvía el mismo archivo, así que no le afecta.
 - **Migraciones:** archivos SQL numerados que aplica un contenedor aparte con la cuenta propietaria. La API nunca tiene esa contraseña.
 - **Red:** sin puerto publicado, en una red interna de KERASS.
-- **Conservación:** contenido, 7 días salvo el último informe de cada equipo; resto de la fila, 30 días. La limpieza se implementará en la entrega 8.
+- **Conservación:** contenido, 7 días salvo el último informe de cada equipo; resto de la fila, 30 días. La limpieza está en D-54.
 - **Qué no autoriza:** conectar la ruta HTTP al guardado ni recibir informes reales.
 - **Límite:** RLS protege de errores del programa, no de una API completamente controlada por un atacante.
 - **Situación:** [implementada y probada](../SERVIDOR.md#base-de-datos-entrega-3), con 396 pruebas correctas de 396. Entrega 3 completada y aprobada el 24 de diciembre de 2026, con [limitaciones pendientes](../SERVIDOR.md#limitaciones).
@@ -419,7 +419,7 @@ Proyecto `Kerass.Admin`, sin paquetes nuevos, en un contenedor que dura lo que l
 
 1. **`installation_id`:** se retira a `kerass_admin` el permiso para fijarlo o cambiarlo, que tenía desde la entrega 3. Solo lo fija el alta.
 2. **Contenido de la auditoría:** la cuenta usada, sin persona ni dirección IP, y solo operaciones completadas. La herramienta usa una cuenta común y no conoce a la persona. Los intentos fallidos irán a los registros técnicos en 4C, porque un código desconocido no pertenece a ninguna organización. Precisa lo previsto en [SECURITY.md](SECURITY.md#8-auditoría).
-3. **Conservación de la auditoría:** 1 año. La limpieza se diseñará en la entrega 8.
+3. **Conservación de la auditoría:** 1 año. La limpieza está en D-54.
 4. **`installation_id` ya asociado a otra ficha de la organización:** se rechaza el alta sin gastar el código. Obliga a usar la ficha correcta y conserva el historial.
 5. **Código:** la lógica de equipos va en `Kerass.Storage`. `Kerass.Core` no cambia y sigue sin dependencias.
 6. **`deploy/.env`:** se restringirán sus permisos a la cuenta del usuario, los administradores y el sistema, en el bloque 4B.4. Ahora hereda permisos que dejan leerlo y modificarlo a cualquier usuario de este Windows.
@@ -433,7 +433,7 @@ Proyecto `Kerass.Admin`, sin paquetes nuevos, en un contenedor que dura lo que l
 **Consecuencias**
 
 - `docker compose up` aplica las migraciones pendientes. **Desde que exista `0002` y hasta autorizar 4B.4, no se debe ejecutar en el entorno del usuario.**
-- La limpieza de la auditoría al cumplir 1 año será la única excepción a su inmutabilidad. Necesitará un procedimiento propio, aprobado en la entrega 8; hasta entonces no se borra nada.
+- La limpieza de la auditoría al cumplir 1 año es la única excepción a su inmutabilidad. El procedimiento está en D-54.
 - Hay que adaptar tres comprobaciones existentes: dos exigen que la administración no vea otras organizaciones, lo que D-43 ya permite, y otra contiene la lista exacta de tablas.
 - Añadir un proyecto obliga a descargar de nuevo los mismos paquetes de NuGet, con las mismas versiones.
 
@@ -623,6 +623,24 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Situación:** implementada y probada en bases desechables. Solo cambió `AgentRequest.cs` en el servicio; `Kerass.Core`, `Kerass.Storage`, la base de datos, el contrato y el agente siguen igual. **La corrección no está aplicada al servicio del usuario:** lo estará cuando se vuelva a crear su imagen. Con ella, la entrega 7 está **completada**.
 
+### D-54. Conservación, copias y capacidad
+
+*Aprobada el 25 de diciembre de 2026, para la entrega 8. Completa D-01, D-42 y D-44, y resuelve P-15.*
+
+1. **Los plazos los impone la base:** 7 días para el contenido, 30 para la fila y 1 año para la auditoría. Están en las políticas de RLS de `0006`; la herramienta solo pide borrar lo vencido.
+2. **Nunca se borra ni se vacía el informe que fija el último estado de un equipo.** Si no consta cuál es, no se toca ninguno.
+3. **La auditoría vencida es la única que se puede borrar.** Lo reciente sigue sin poder cambiarse ni borrarse, y cada limpieza que cambia algo queda anotada.
+4. **La limpieza es un comando,** `data clean`, por tandas independientes. La API no recibe ningún permiso nuevo.
+5. **Primero la copia.** `Invoke-KerassMaintenance.ps1` copia, restaura en una base vacía y sin red, y compara estructura, permisos y datos. Solo después retira copias antiguas y, si se pide, limpia.
+6. **Siete copias automáticas,** en una carpeta propia y restringida. Solo se retiran las que ha creado el script.
+7. **«Automática» queda resuelto así:** la entrega 8 deja preparados el comando y el script, que se ejecutan a mano. Crear la tarea de Windows, decidir su cuenta y avisar de los fallos es de la entrega 10 y necesita autorización.
+
+**Alternativas descartadas:** un worker o `pg_cron`, porque basta una orden al día; comprobar los plazos solo en C#, porque un error borraría datos; particiones, porque el volumen medido no las necesita; y cifrar las copias con una solución propia, porque gestionar mal la clave sería peor. El cifrado queda pendiente de una decisión.
+
+**Límites:** las copias están en el mismo disco y sin cifrar. Los códigos de alta usados, las incidencias y los tickets no se limpian. `data clean` a mano no exige una copia. Recuperar la base real a partir de una copia no está automatizado.
+
+**Situación:** implementada y [probada en bases desechables](../SERVIDOR.md#limpieza-copias-y-capacidad-entrega-8). **No está aplicada al entorno del usuario:** hacen falta autorización, una copia comprobada, aplicar `0006` y volver a crear la imagen de la herramienta. Con ella, la entrega 8 está **completada**, sin autorizar informes reales.
+
 ## 2. Requisitos técnicos aprobados
 
 El **qué** está aprobado; el **cómo** es una recomendación que puede ajustarse.
@@ -742,7 +760,7 @@ Resueltas. Se conserva el resumen como historial:
 
 ### Panel y alcance del servicio central
 
-El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-53; el resto se decidirá antes de la entrega correspondiente.
+El panel de monitorización no tiene fase asignada. El alcance propuesto para el servicio central está en [PHASE-3.md](PHASE-3.md). De esa propuesta solo están aprobadas las decisiones D-01, D-06, D-07, D-15 y D-34 a D-54; el resto se decidirá antes de la entrega correspondiente.
 
 ### Para fases posteriores
 
@@ -751,16 +769,18 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
 | Probar el alta y el envío desde PowerShell 7 contra la API y el servicio KERASS reales (D-49 y D-50) | Usarlos con esa versión; requiere autorización expresa |
-| Decidir cuándo se admiten informes reales | Sin fecha; requiere autorización expresa. La entrega 7 está cerrada (D-53); conviene resolver antes la limpieza y las copias de la entrega 8 |
+| Decidir cuándo se admiten informes reales | Sin fecha; requiere autorización expresa. Las entregas 7 y 8 están completadas (D-53 y D-54); conviene aplicar antes la limpieza y las copias al entorno real |
+| Aplicar `0006` y el mantenimiento al entorno del usuario (D-54) | Sin fecha; requiere autorización expresa y una copia comprobada |
+| Programar el mantenimiento: cuenta, frecuencia y avisos (D-54) | Entrega 10 de la fase 3 |
+| Cifrar las copias y guardar una fuera del equipo (D-54) | Uso real |
 | Volver a conectar con LEVIAIR y reanudar el envío de tickets (D-48) | Sin fecha; requiere autorización expresa |
 | Decidir la cuenta de Windows del agente programado; determina quién puede leer la credencial (D-05, D-43) | Entrega 10 de la fase 3 |
 | Autorizar las [mejoras pendientes del contrato](../CONTRATO.md#mejoras-pendientes); una exige modificar el agente | Sin fecha |
 | Certificado con el nombre del servidor para el laboratorio y, si hiciera falta, un proxy como Caddy | Entrega 10 de la fase 3 |
-| Revisar el resto del diseño del servicio central ([decisiones P-15 a P-18](PHASE-3.md#14-decisiones)) | La entrega que se indica en cada una |
+| Revisar el resto del diseño del servicio central ([decisiones P-17 y P-18](PHASE-3.md#14-decisiones)) | La entrega que se indica en cada una |
 | Asignar fase al panel | Sin fecha |
 | Decidir si los tickets críticos deben tener una prioridad mayor que P3; probablemente exija otro rol o un cambio en LEVIAIR. Para 3B.3 se mantiene P3 (D-48) | Sin fecha |
-| Retención de incidencias. La de la auditoría está aprobada: 1 año (D-44) | Fase 3 |
-| Procedimiento para limpiar la auditoría al cumplir 1 año, sin romper su inmutabilidad (D-44) | Entrega 8 de la fase 3 |
+| Retención de incidencias y tickets, y limpieza de los códigos de alta usados | Fase 3 |
 | Aprobar el panel en React (D-14) | Panel |
 | Versión de .NET del agente y si admite Windows 10 22H2 | Fase 4 |
 | Primeras acciones del catálogo y su nivel de riesgo | Fase 4 |

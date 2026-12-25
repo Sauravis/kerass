@@ -94,6 +94,10 @@ public sealed class IsolationTests
     [Theory]
     [InlineData("UPDATE reports SET overall_status = 'ok'")]
     [InlineData("DELETE FROM reports")]
+    [InlineData("UPDATE reports SET body = NULL")]
+    [InlineData("DELETE FROM device_status")]
+    [InlineData("DELETE FROM incidents")]
+    [InlineData("DELETE FROM tickets")]
     [InlineData("TRUNCATE reports")]
     [InlineData("UPDATE devices SET alias = 'x'")]
     [InlineData("DELETE FROM devices")]
@@ -133,6 +137,9 @@ public sealed class IsolationTests
         var mine = await DeviceWithReportAsync();
         var stranger = await DeviceWithReportAsync();
 
+        // Antiguo, para que solo lo proteja el aislamiento.
+        await RetentionTests.MakeExpendableAsync(stranger);
+
         // Las organizaciones se pueden listar, pero solo se cambia la indicada.
         Assert.Equal(1, await RunAsync(AsAdmin, mine, "UPDATE organizations SET name = 'Renombrada'"));
         Assert.Equal("Ficticia", await ReadAsync<string>(AsAdmin, null, "SELECT name FROM organizations WHERE id = $1", stranger.OrganizationId));
@@ -144,12 +151,16 @@ public sealed class IsolationTests
     }
 
     [Fact]
-    public async Task La_administracion_puede_vaciar_un_informe_pero_no_cambiarlo()
+    public async Task La_administracion_no_puede_cambiar_un_informe_ni_vaciar_uno_reciente()
     {
         var device = await DeviceWithReportAsync();
 
-        Assert.Equal(Denied, await ErrorOfAsync(AsAdmin, device, "UPDATE reports SET body = '{\"cambiado\": true}'"));
+        Assert.Equal(0, await RunAsync(AsAdmin, device, "UPDATE reports SET body = NULL"));
         Assert.Equal(Denied, await ErrorOfAsync(AsAdmin, device, "UPDATE reports SET overall_status = 'ok'"));
+
+        // Ni siquiera uno que ya ha superado su plazo: solo se puede vaciar. Los plazos, en RetentionTests.
+        await RetentionTests.MakeExpendableAsync(device);
+        Assert.Equal(Denied, await ErrorOfAsync(AsAdmin, device, "UPDATE reports SET body = '{\"cambiado\": true}'"));
         Assert.Equal(1, await RunAsync(AsAdmin, device, "UPDATE reports SET body = NULL"));
     }
 

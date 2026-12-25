@@ -1,6 +1,6 @@
 # Estado del trabajo
 
-> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, tras completar la entrega 7, controles de seguridad. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
+> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, tras completar la entrega 8, limpieza, copias y capacidad. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
 
 ## En resumen
 
@@ -13,13 +13,39 @@
 - **Entrega 5** (consulta del estado y de los informes con la herramienta): **completada**. Probada en una base desechable, con 714 pruebas correctas de 714. [Guía](SERVIDOR.md#consultar-el-estado-y-los-informes) y [resultados](SERVIDOR.md#consulta-de-informes-entrega-5). [Comprobada en la base real](#entrega-5), con datos ficticios.
 - **Entrega 6** (fallos y límites): **completada**, con pruebas de caída de PostgreSQL y la [descripción de la API](CONTRATO.md#descripción-de-la-api). No cambió el servicio. [Resultados](#entrega-6).
 - **Entrega 7** (controles de seguridad exigidos antes de recibir informes reales): **completada**. Corrigió un defecto de la API, que **todavía no está aplicado al KERASS real**. No autoriza informes reales. [Resultados y límites](#entrega-7).
-- **Falta para terminar la fase 3:** las entregas 8 y 10; la 10 incluye el envío programado. Sin autorizar.
+- **Entrega 8** (limpieza, copias y capacidad): **completada en bases desechables**. `0006` **no está aplicada al KERASS real** y nada está programado. [Resultados y límites](#entrega-8).
+- **Falta para terminar la fase 3:** la entrega 10, que incluye programar el envío y el mantenimiento. Sin autorizar.
 - **Informes reales:** sin autorizar. No se envió ninguno en las pruebas de la entrega 9.
 - **Git:** para saber qué está guardado y publicado, consultar `git status` y `git log`.
 - **KERASS real:** detenido, con la base en la migración `0005` y sin configuración de LEVIAIR en la API.
 - **LEVIAIR real:** en marcha y separado de KERASS. Se conectó para la prueba y contiene un ticket ficticio, INC-000011, que no se debe modificar ni cerrar desde KERASS.
 
-> **No conectar el nginx de LEVIAIR real a ninguna red ni reanudar el envío sin autorización.** La base está al día, pero `docker compose up` aplicaría cualquier migración nueva: antes hacen falta una copia de seguridad comprobada y autorización (D-44).
+> **No conectar el nginx de LEVIAIR real a ninguna red ni reanudar el envío sin autorización.** **Tampoco usar `docker compose up` en el KERASS real:** aplicaría `0006`. Antes hacen falta una copia de seguridad comprobada y autorización (D-44).
+
+## Entrega 8
+
+| Comprobación | Resultado |
+|---|---|
+| Pruebas automáticas, con una base desechable | 793 correctas de 793; 23 son nuevas. Las de integración, cinco veces seguidas |
+| Copias, restauración y mantenimiento | 33 comprobaciones correctas de 33 |
+| Defectos introducidos a propósito | 13 detectados de 14 en la limpieza y 16 de 16 en las copias. El que falta no cambia nada: es una protección repetida |
+| 50 equipos y 7 días, 100.800 informes | 186 MB. Limpiar un día, 2,6 s; copiar, restaurar y comparar, 28,8 s |
+| Disco lleno | 503 mientras dura; al liberar espacio, 50 informes de 50, sin duplicados |
+
+**Qué se ejecuta a mano:** `Invoke-KerassMaintenance.ps1`, con `-Clean` si además se quiere limpiar. **Qué queda para la entrega 10:** crear la tarea de Windows, decidir su cuenta y avisar de los fallos.
+
+**Para aplicarla al KERASS real**, con autorización: copia comprobada, volver a crear las imágenes y aplicar `0006`.
+
+**Límites**
+
+- Copias sin cifrar y en el mismo disco.
+- Los códigos de alta usados, las incidencias y los tickets no se limpian.
+- La medición usa informes de ejemplo insertados en la base; no son 50 equipos enviando a la vez.
+- No se ha llenado un disco real.
+
+**Qué no se ha tocado:** la base real, sus copias, LEVIAIR, el agente y el contrato del informe. Los contenedores, redes y volúmenes desechables se retiraron; quedan las imágenes `kerass-api:mantenimiento-prueba` y `kerass-admin:mantenimiento-prueba`.
+
+[Detalle](SERVIDOR.md#limpieza-copias-y-capacidad-entrega-8).
 
 ## Entrega 7
 
@@ -261,6 +287,7 @@ La API real, `kerass-api-1`, usa la imagen de la entrega 1 de 3B.3. Se recreó e
 |---|---|
 | `kerass-api:dev` y `kerass-admin:dev` | Las que usa el entorno real. Son las mismas que `3b3-prueba` |
 | `kerass-tests:dev` y `kerass-certificate:dev` | Pruebas y creación del certificado |
+| Etiqueta `mantenimiento-prueba` | Pruebas y medición de la entrega 8 |
 | Etiquetas `antes-3b3`, `3b2-prueba` y `3b3-prueba` | Versión anterior y validación de 3B.2 y 3B.3 |
 
 No queda ninguna prueba ni espera en segundo plano. Limpiar contenedores, imágenes, volúmenes o cachés necesita autorización.
@@ -275,7 +302,7 @@ Abrir Docker Desktop y esperar a que termine de arrancar. **Al abrirlo arrancan 
 
 ```bash
 git status --short --branch      # cambios sin commit y commits sin publicar
-git log -3 --format='%h %s'      # debe incluir ab5031c
+git log -3 --format='%h %s'      # debe incluir bf1c6a8
 powershell -NoProfile -Command "'{0:N2} GiB libres' -f ((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB)"
 ```
 

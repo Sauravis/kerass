@@ -1,0 +1,34 @@
+# Entorno desechable para probar las copias y la limpieza. Lo arranca y lo retira Test-KerassMaintenance.ps1.
+# La base vive en memoria. No conoce la base real, su certificado ni LEVIAIR, y no publica puertos.
+name: kerass-copia-prueba
+
+services:
+  db:
+    extends:
+      file: ../compose.yaml
+      service: tests-db
+    pull_policy: never
+    profiles: !reset []
+    networks: !override
+      - data
+
+  migrate:
+    extends:
+      file: ../compose.yaml
+      service: migrate
+    pull_policy: never
+    environment:
+      PGPASSWORD: prueba-propietaria
+
+  # Con su propia etiqueta: no sustituye la imagen que usa KERASS.
+  admin:
+    extends:
+      file: ../compose.yaml
+      service: admin
+    image: kerass-admin:mantenimiento-prueba
+    environment:
+      ConnectionStrings__Kerass: "Host=db;Database=kerass;Username=kerass_admin;Password=prueba-administracion;Maximum Pool Size=1;Timeout=5;Command Timeout=15;GSS Encryption Mode=Disable;Options=-c statement_timeout=10s -c lock_timeout=5s"
+
+networks:
+  data:
+    internal: true

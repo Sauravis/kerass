@@ -29,7 +29,7 @@ docker compose -f deploy/compose.yaml run --rm --build tests
 docker compose -f deploy/compose.yaml --profile test rm -sf tests-db tests-migrate
 
 # Arrancar la base de datos, aplicar las migraciones pendientes y arrancar el servicio.
-# Si hay una migración nueva, antes hay que hacer una copia de seguridad (más abajo, en "Copia de seguridad")
+# ATENCIÓN: aplicaría 0006 a la base real, y no está autorizado. Antes, una copia (más abajo, en "Copias de seguridad")
 docker compose -f deploy/compose.yaml up -d --build
 
 # Comprobar la configuración de los contenedores, sin arrancar nada (más abajo, en "Comprobar la configuración")
@@ -57,7 +57,7 @@ docker compose -f deploy/compose.yaml --profile test down
 | `--build` | Vuelve a crear la imagen si el código ha cambiado |
 | `--profile test` | Incluye también los contenedores de pruebas |
 
-> **Con `down -v` se borraría también la base de datos.** No hay copia de seguridad hasta la entrega 8.
+> **Con `down -v` se borraría también la base de datos.** Las [copias](#copias-de-seguridad) solo existen si alguien las hace.
 
 La primera vez se descargan las imágenes y los paquetes. Las pruebas terminan con el código `0` si todo va bien y con otro distinto si algo falla.
 
@@ -323,7 +323,7 @@ PostgreSQL 18 en un contenedor propio. Escriben en ella las rutas de alta e info
 
 Una **migración** es un cambio de estructura en un archivo numerado de `deploy/db/migrations/`. El servicio `migrate` aplica las que faltan, cada una entera o nada, y termina. Una migración aplicada no se modifica: se añade otra.
 
-> **La base del usuario está al día, con `0001` a `0005`.** `docker compose up` aplicaría cualquier migración nueva. Antes hacen falta una [copia de seguridad](#copia-de-seguridad) comprobada y autorización (D-44).
+> **La base del usuario está al día, con `0001` a `0005`.** `docker compose up` aplicaría cualquier migración nueva. Antes hacen falta una [copia de seguridad](#copias-de-seguridad) comprobada y autorización (D-44). **`0006`, de la [limpieza](#conservación-y-limpieza), está sin aplicar:** hasta que se autorice, no usar `up` en ese entorno.
 
 ### Aislamiento entre organizaciones y equipos
 
@@ -386,6 +386,8 @@ docker compose -f deploy/compose.yaml run --rm --build admin device list --organ
 | `device revoke --organization <id> --device <id>` | Quita el acceso y anula el código pendiente |
 | `device status --organization <id>` | Muestra el [último estado](#consultar-el-estado-y-los-informes) de cada equipo |
 | `report list --organization <id> --device <id> [--limit <1-500>]` | Lista los últimos informes recibidos, sin su contenido; 50 si no se indica otra cosa |
+| `data status` | Cuenta los informes de cada organización y lo que borraría ahora una limpieza. No cambia nada |
+| `data clean [--organization <id>]` | [Limpia](#conservación-y-limpieza) lo que ha superado su plazo, en todas las organizaciones o en una |
 | `audit list --organization <id> [--limit <1-500>]` | Muestra lo último que se ha hecho; 50 entradas si no se indica otra cosa |
 | `incident list --organization <id> [--limit <1-500>]` | Lista las incidencias |
 | `incident close --organization <id> --incident <id>` | Cierra una a mano y cancela su encargo si no se había intentado |
@@ -449,26 +451,70 @@ ID                                    ÚLTIMO ESTADO  HORA DEL INFORME (UTC)  RE
 
 Para distinguir un reenvío de un conflicto se guarda una **huella** SHA-256 de los bytes recibidos. No se pregunta antes si existe: dos envíos simultáneos recibirían ambos un «no». Se intenta insertar y la clave única decide.
 
-### Conservación
+### Conservación y limpieza
 
 | Dato | Plazo |
 |---|---|
 | Contenido del informe (`body`) | 7 días, salvo el último informe de cada equipo |
-| Resto de la fila | 30 días, para reconocer reenvíos |
+| Resto de la fila | 30 días, para reconocer reenvíos. También se conserva el último |
+| Auditoría | 1 año |
+| Incidencias, tickets, equipos y códigos de alta | No se borran |
 
-**Son los plazos decididos, no algo que ya ocurra:** la limpieza automática llegará en la entrega 8. Hasta entonces no se borra nada.
+**Nada se borra solo.** Lo hace una persona con `data clean` o, mejor, con el [script de mantenimiento](#copias-de-seguridad), que antes hace una copia y la comprueba. Programarlo queda para la entrega 10 (D-54).
 
-### Copia de seguridad
+- **Los plazos los impone PostgreSQL,** con políticas de RLS (`0006_retention.sql`). Aunque la herramienta tuviera un error, no podría borrar un informe reciente, el último de un equipo ni una entrada de auditoría de menos de un año.
+- **El «último» es el que fija el estado del equipo,** no el último que llegó: uno atrasado puede llegar después. Si no se sabe cuál es, no se toca ninguno.
+- **Cuenta la hora de recepción.** La del equipo puede estar mal.
+- **La API sigue sin poder borrar nada.**
+- **Se puede interrumpir y repetir.** Trabaja en tandas de 1.000 filas, y cada una se confirma entera o no se hace.
+- **Queda anotada** como `data.cleaned` en la auditoría, una vez por limpieza y solo si ha cambiado algo.
+- **No reduce el tamaño de la base:** deja sitio libre dentro, que ocupan los informes siguientes.
 
-Todavía no hay copias automáticas: llegarán en la entrega 8. Antes de aplicar una migración nueva se hace una a mano, **fuera del repositorio** y desde Git Bash, porque PowerShell 5.1 estropea los archivos binarios al redirigirlos:
+```bash
+docker compose -f deploy/compose.yaml run --rm --no-deps admin data status
+```
+
+> Necesita `0006` y una imagen de la herramienta creada después. El entorno del usuario no tiene ninguna de las dos.
+
+### Copias de seguridad
+
+`deploy/Invoke-KerassMaintenance.ps1` hace una copia y la comprueba. Necesita la base en marcha y no la arranca.
+
+```powershell
+# Copiar y comprobar
+powershell -ExecutionPolicy Bypass -File .\deploy\Invoke-KerassMaintenance.ps1
+
+# Además, si la copia es correcta, limpiar lo que ha superado su plazo
+powershell -ExecutionPolicy Bypass -File .\deploy\Invoke-KerassMaintenance.ps1 -Clean
+
+# Volver a comprobar la última copia, o la que se indique con -Path. No necesita KERASS en marcha
+powershell -ExecutionPolicy Bypass -File .\deploy\Test-KerassBackup.ps1
+```
+
+1. Comprueba el espacio libre: tres veces el tamaño de la base y 2 GB más.
+2. Copia la base mientras funciona y anota, en un `.json`, cuántas filas tiene cada tabla y su huella. Los dos salen del mismo instante, aunque lleguen informes.
+3. Restaura la copia en un PostgreSQL nuevo, vacío y sin red, y compara estructura, permisos y datos. Después lo retira.
+4. Conserva las siete últimas copias automáticas.
+5. Solo entonces, y solo con `-Clean`, limpia. **Si algo anterior falla, no se borra ningún dato de la base.**
+
+Termina con código 0 si todo ha ido bien y 1 si no. No pregunta nada.
+
+- **Dónde están:** en `%LOCALAPPDATA%\KERASS-backups\automaticas`. Solo pueden abrir la carpeta el usuario, los administradores y el sistema. No admite una carpeta dentro de un repositorio.
+- **Solo retira copias suyas:** las que tienen su nombre exacto y su `.json`. Las hechas a mano, en la carpeta de arriba, no las toca.
+- **El registro,** `mantenimiento.log`, guarda fecha, operación, resultado y cifras. No incluye rutas, identificadores ni contenido.
+- **Si se interrumpe,** la copia a medias termina en `.partial` y no cuenta. La siguiente ejecución la retira.
+- **No van cifradas,** y contienen los informes. **No incluyen las contraseñas de las cuentas:** están en `deploy/.env`.
+- **Están en el mismo disco:** protegen de un error o de una migración fallida, no de una avería del equipo.
+
+**Recuperar KERASS a partir de una copia no está automatizado.** Hay que restaurarla a mano con `pg_restore --exit-on-error --single-transaction` en una base vacía que ya tenga las cuentas, creadas por `deploy/db/init/`. Hacerlo sobre la base real necesita autorización.
+
+Antes de aplicar una migración, también se puede copiar a mano desde Git Bash. PowerShell 5.1 estropea los archivos binarios al redirigirlos:
 
 ```bash
 docker exec kerass-db-1 pg_dump -U postgres -d kerass -Fc > "$(cygpath "$LOCALAPPDATA")/KERASS-backups/kerass-$(date +%Y%m%d-%H%M%S).dump"
 ```
 
-- **Una copia sin restaurar no está comprobada.** Se restaura con `pg_restore --exit-on-error` en una base desechable que ya tenga las cuentas, creadas por `deploy/db/init/`, y se comparan estructura, permisos y datos.
-- **No incluye las contraseñas de las cuentas:** están en `deploy/.env`.
-- **Está en el mismo disco:** protege de una migración fallida, no de una avería del equipo.
+Una copia sin restaurar no está comprobada.
 
 ### Contraseñas
 
@@ -619,6 +665,67 @@ Comprueba lo escrito en esos dos archivos, no los contenedores que ya existan. T
 ## Resultados
 
 Los del contrato están en [su guía](CONTRATO.md#pruebas).
+
+### Limpieza, copias y capacidad (entrega 8)
+
+Obtenidos el 25 de diciembre de 2026, solo con datos ficticios y bases desechables, ya retiradas. **La base real no se ha usado: ni `0006` ni los scripts se han probado con ella.**
+
+| Comprobación | Resultado |
+|---|---|
+| Todas las pruebas | 793 correctas de 793, sin omisiones: 294 unitarias y 499 de integración. Estas últimas, cinco veces seguidas |
+| Pruebas nuevas, incluidas en las anteriores | 23 |
+| Defectos introducidos en la limpieza | 13 detectados de 14 |
+| Copias y mantenimiento, con `deploy/maintenance-test/Test-KerassMaintenance.ps1` | 33 comprobaciones correctas de 33 |
+| Defectos introducidos en los scripts de copia | 16 detectados de 16 |
+
+El defecto no detectado quitaba la organización de la regla de borrado. No cambia nada: la misma regla consulta el último estado, que ya está aislado por organización. Es una protección repetida.
+
+**Copias.** Se rechazan una cortada, una con un solo byte cambiado, una cortada con la huella rehecha y dos que se restauran bien, pero con otros datos u otros permisos. Sin espacio, con la base parada, con otra copia en marcha o si la copia no se puede restaurar, no se limpia nada. Tampoco arranca la base ni toca los archivos ajenos.
+
+**Límite de las pruebas corregido.** La base de pruebas admitía 30 conexiones y la batería, con las pruebas nuevas, las agotaba (error `53300`): fallaban una o dos pruebas distintas cada vez. Ahora admite 60. La base real sigue en 30. En otra ronda anterior falló también una prueba de configuración de tickets cuyo mensaje no se guardó; no ha vuelto a fallar.
+
+#### Capacidad
+
+`deploy/Measure-KerassCapacity.ps1` crea 50 equipos con siete días de informes, uno cada 5 minutos: 100.800 con contenido. Van de hace 8 días a hace 1, para que haya un día por vaciar. Añade 14.400 ya vaciados y de más de 30 días, para que haya un día por borrar. Es el trabajo de una limpieza diaria. La base tiene los mismos límites que la real: 256 MB de memoria y 1 CPU.
+
+| Medida | Antes de limpiar | Después |
+|---|---|---|
+| Tamaño de la base | 186 MB | 186 MB; 189 MB tras recibir otro día de informes |
+| Informes, sin índices | 158 MB | 158 MB; 159 MB tras otro día |
+| Índices de informes | 19,5 MB | 19,5 MB; 20,7 MB tras otro día |
+| Registro de transacciones, aparte | 128 MB | 128 MB |
+| Recibir un informe por la API, mediana de 50 | 13 ms | 15 ms |
+| `device status`, con el arranque de la herramienta | 1,2 s | 1,2 s |
+| `report list`, con el arranque | 1,3 s | 1,6 s |
+
+| Operación | Resultado |
+|---|---|
+| Limpiar un día: 14.400 vaciados y 14.400 borrados | 2,6 s |
+| Repetirla sin nada que borrar | 1,5 s, casi todo arranque |
+| Copiar, restaurar y comparar | 28,8 s |
+| Tamaño de la copia | 13,9 MB |
+| Memoria propia y compartida de PostgreSQL | Entre 66 y 75 MB. Con la caché de disco llega a los 256 MB; ninguna muerte por falta de memoria |
+
+Son las cifras de la última de tres mediciones. En las otras dos, la limpieza tardó 3,0 y 3,1 s y la copia, 31,8 y 32,5 s.
+
+**Disco lleno**, con otra base pequeña que vive en memoria:
+
+| Situación | Resultado |
+|---|---|
+| Disco lleno | De 40 envíos, 2 guardados y 38 respondidos con 503. PostgreSQL sigue en marcha |
+| Tras liberar espacio | Responde en 0,6 s, sin reiniciar nada |
+| Reenviar todos, con los mismos bytes | 50 enviados y 50 guardados, sin pérdidas ni duplicados |
+| Llenarlo otra vez y escribir directamente en PostgreSQL | Las órdenes fallan y sigue en marcha |
+
+**Qué no demuestra**
+
+- Los informes de siete días se insertaron en la base directamente. No es una prueba de 50 equipos enviando a la vez.
+- El contenido sale de los tres ejemplos, de unos 1.800 bytes. Los de un equipo real pueden ocupar más, y los ejemplos se comprimen muy bien: la copia real será mayor en proporción.
+- No se ha medido un mes entero, con sus 331.000 filas ya vaciadas, ni una limpieza muy atrasada.
+- No se ha llenado un disco real. PostgreSQL puede detenerse si no cabe su registro de transacciones; aquí no ha ocurrido, pero no se descarta.
+- Las cifras son de este equipo.
+
+El script no empieza si C: no puede conservar 90 GB libres, y se detiene si baja de ellos. Llegó a negarse de verdad entre dos mediciones, porque el disco virtual de Docker crece y no se reduce solo.
 
 ### Controles de seguridad (entrega 7)
 
@@ -1017,7 +1124,7 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - Si LEVIAIR terminase de crear un ticket más de 2 minutos después de cortarse la conexión, podría haber un duplicado. KERASS lo señala si encuentra varios con la misma referencia, pero no los borra.
 - Una incidencia no se cierra sola si el equipo deja de enviar informes, si desaparece el disco o si la regla no se reconoce. Se puede cerrar a mano.
 - La integración atiende a una sola organización.
-- Las incidencias y los encargos no se borran: falta decidir su conservación.
+- Las incidencias, los encargos y los códigos de alta usados no se borran: falta decidir su conservación o implementarla.
 - Una validación en curso no se interrumpe si el cliente se va: termina en 2 segundos como máximo.
 - Los 60 informes simultáneos miden el pico de memoria; tampoco son una prueba de carga.
 - La API no tiene comprobación de salud automática de Docker (`healthcheck`); la base de datos, sí.
@@ -1025,7 +1132,8 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - El certificado caduca el 24 de diciembre de 2027 y nada avisa antes. No se ha probado cómo responde el agente a uno caducado: exigiría instalar otro en Windows.
 - Si PostgreSQL cierra una transacción por llevar 10 segundos sin actividad (error `25P03`), la API respondería 500, según su código. Exigiría que la propia API se detuviera ese tiempo a mitad de un guardado. El agente conservaría el informe.
 - RLS no protege si un atacante controla la API por completo ([explicación](#aislamiento-entre-organizaciones-y-equipos)).
-- No hay limpieza automática, copias de seguridad automáticas ni cifrado propio de la base.
-- No se ha medido la base con muchos informes.
+- La [limpieza y las copias](#copias-de-seguridad) hay que pedirlas a mano: no hay nada programado. Ni la base ni las copias llevan cifrado propio, y las copias están en el mismo disco.
+- Nada avisa si las copias dejan de hacerse o fallan: hay que mirar el registro.
+- La [medición de capacidad](#capacidad) usa informes de ejemplo y no cubre un mes entero.
 - La conexión entre la API y la base no va cifrada: no sale de la red interna de Docker.
 - Con muchas aplicaciones abiertas, compilar puede dejar este equipo con menos de 1,5 GiB libres.

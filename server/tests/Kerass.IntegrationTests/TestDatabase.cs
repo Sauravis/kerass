@@ -14,6 +14,8 @@ internal static class TestDatabase
     public static readonly NpgsqlDataSource AsOwner = NpgsqlDataSource.Create(Connect("kerass_owner", "prueba-propietaria"));
     public static readonly NpgsqlDataSource AsApi = NpgsqlDataSource.Create(ApiConnection);
     public static readonly NpgsqlDataSource AsAdmin = NpgsqlDataSource.Create(Connect("kerass_admin", "prueba-administracion"));
+    // Solo para poner fechas antiguas: ninguna cuenta de KERASS puede elegir la hora de recepción ni la de la auditoría.
+    public static readonly NpgsqlDataSource AsSuperuser = NpgsqlDataSource.Create(Connect("postgres", "prueba-superusuario", pool: 2));
 
     public static string ApiConnection => Connect("kerass_api", "prueba-api");
 

@@ -1,6 +1,6 @@
 # Fase 3: servicio central. Propuesta de diseño y hoja de trabajo
 
-> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, aprobado:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). **Del bloque 3B está aprobado el 3B.1,** [incidencias](../SERVIDOR.md#incidencias) y [tickets](../SERVIDOR.md#tickets), con un LEVIAIR simulado (D-46). **La [entrega 9](#entrega-9-envío-desde-el-agente) está completada** y validada con informes ficticios en PowerShell 5.1, también contra el KERASS real, y, contra una API imitada, en la 7.6.6 (D-50). **La [entrega 5](#entrega-5-recepción-sin-duplicados) está completada,** con la consulta desde la herramienta (D-51), comprobada también en la base real con datos ficticios. **La [entrega 6](#entrega-6-fallos-y-límites) está completada,** con pruebas de caída de la base y la descripción OpenAPI (D-52). **La [entrega 7](#entrega-7-https) está completada:** los controles exigidos antes de recibir informes reales están comprobados (D-53). El resto no está implementado, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente puede [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio (bloque 4D, D-49) y [enviarle informes](../AGENTE-POWERSHELL.md#envío-de-informes) a mano (entrega 9, D-50). Los reales siguen sin autorizarse. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
+> **Estado: propuesta del 24 de diciembre de 2026. La [entrega 1](#entrega-1-esqueleto-que-arranca) está completada:** un servicio que responde si está en marcha ([guía](../SERVIDOR.md)). **El bloque 2A de la entrega 2 está cerrado:** el [contrato JSON Schema](../CONTRATO.md) está implementado y probado. **El bloque 2B está completado y aprobado:** un [validador en C#](../SERVIDOR.md#kerasscore-el-validador). **El bloque 2C está completado y aprobado:** una ruta provisional que validaba un informe sin guardarlo (D-39). **El bloque 2D está completado y aprobado:** su resistencia a entradas hostiles (D-40). **El bloque 2E está completado:** un único informe real validado, sin guardarlo (D-41). **La entrega 3 está completada y aprobada:** la [base de datos](../SERVIDOR.md#base-de-datos), con aislamiento (D-42). **De la entrega 4, los bloques 4A y 4B están cerrados** (D-43 y D-44), y el **4C, aprobado:** [alta y recepción guardada](../SERVIDOR.md#alta-de-un-equipo) (D-45). **Del bloque 3B está aprobado el 3B.1,** [incidencias](../SERVIDOR.md#incidencias) y [tickets](../SERVIDOR.md#tickets), con un LEVIAIR simulado (D-46). **La [entrega 9](#entrega-9-envío-desde-el-agente) está completada** y validada con informes ficticios en PowerShell 5.1, también contra el KERASS real, y, contra una API imitada, en la 7.6.6 (D-50). **La [entrega 5](#entrega-5-recepción-sin-duplicados) está completada,** con la consulta desde la herramienta (D-51), comprobada también en la base real con datos ficticios. **La [entrega 6](#entrega-6-fallos-y-límites) está completada,** con pruebas de caída de la base y la descripción OpenAPI (D-52). **La [entrega 7](#entrega-7-https) está completada:** los controles exigidos antes de recibir informes reales están comprobados (D-53). **La [entrega 8](#entrega-8-operación-y-validación-técnica) está completada en bases desechables:** limpieza, copias comprobadas y medición (D-54), sin aplicar al entorno real. El resto no está implementado, y la fase 3, sin terminar. Están aprobadas la organización de la fase y las tecnologías (P-1 a P-7), la biblioteca de pruebas del contrato (P-8) y la base de datos con su aislamiento (P-9, P-10, P-12 y P-13) y la identidad de los equipos (P-11 y P-14, en [D-43](DECISIONS.md#d-43-identidad-y-credenciales-de-los-equipos) y [D-44](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa)), todas en el [apartado 14](#14-decisiones); el resto del diseño sigue siendo una propuesta. El agente puede [darse de alta](../AGENTE-POWERSHELL.md#alta-en-el-servicio-central) en el servicio (bloque 4D, D-49) y [enviarle informes](../AGENTE-POWERSHELL.md#envío-de-informes) a mano (entrega 9, D-50). Los reales siguen sin autorizarse. La referencia de lo aprobado es [DECISIONS.md](DECISIONS.md).
 
 ## 1. Qué vamos a construir
 
@@ -278,7 +278,7 @@ Una **migración** es un cambio de la estructura guardado como archivo numerado:
 
 ### Conservación y volumen
 
-Las dos primeras filas están aprobadas en D-42 y la auditoría, en D-44; la limpieza se implementará en la entrega 8.
+Las dos primeras filas están aprobadas en D-42 y la auditoría, en D-44. Su limpieza está implementada (D-54). La de los tokens, no: falta autorizarla.
 
 | Dato | Plazo |
 |---|---|
@@ -288,7 +288,7 @@ Las dos primeras filas están aprobadas en D-42 y la auditoría, en D-44; la lim
 | Equipos | Hasta que se eliminen a mano |
 | Auditoría | 1 año |
 
-Con 50 equipos y un informe cada 5 minutos serían 14.400 al día, unos 0,4 GB por semana según la estimación previa. **Hay que medirlo.** En el laboratorio habrá uno o dos equipos. Las particiones se reconsiderarían si las mediciones muestran un problema.
+Con 50 equipos y un informe cada 5 minutos serían 14.400 al día, unos 0,4 GB por semana según la estimación previa. **Medido en la entrega 8: 186 MB** con los informes de ejemplo ([detalle](../SERVIDOR.md#capacidad)). No hacen falta particiones con ese volumen.
 
 ## 8. Seguridad
 
@@ -343,7 +343,7 @@ La cola y las esperas **existen desde la entrega 9**, pero la orden de envío la
 
 `live` y `ready` son distintos a propósito: si falla PostgreSQL, la API sigue viva pero no está lista. Reiniciarla no arreglaría nada.
 
-**Copias de seguridad:** una copia no comprobada no es una copia. La entrega 8 incluye restaurar una en una base vacía. Se tratarán como datos privados, fuera del repositorio.
+**Copias de seguridad:** una copia no comprobada no es una copia. Desde la entrega 8, cada copia automática [se restaura y se compara](../SERVIDOR.md#copias-de-seguridad) antes de darla por buena. Se tratan como datos privados, fuera del repositorio.
 
 ## 10. Pruebas
 
@@ -471,7 +471,7 @@ La imagen de PostgreSQL 18 [guarda los datos en otra carpeta](https://hub.docker
 | Docker Compose: los contenedores se iniciaron uno a uno | [Comprobado](../SERVIDOR.md#resultados) después, en la entrega 1 |
 | Entity Framework Core | No se usará (D-42) |
 | HTTPS mediante Caddy | No se usará por ahora (D-43). La imagen no se ha descargado |
-| Comportamiento bajo carga | Entrega 8 |
+| Comportamiento bajo carga | Medido en parte en la [entrega 8](../SERVIDOR.md#capacidad): volumen de datos, no envíos simultáneos |
 | Integración con LEVIAIR | Bloque 3B |
 
 ## 12. Entregas
@@ -574,14 +574,16 @@ flowchart LR
 
 ### Entrega 8. Operación y validación técnica
 
+- **Estado:** **completada en bases desechables** ([D-54](DECISIONS.md#d-54-conservación-copias-y-capacidad)), con [793 pruebas correctas de 793](../SERVIDOR.md#limpieza-copias-y-capacidad-entrega-8). `0006` no está aplicada a la base real y los scripts no se han usado con ella. **No autoriza informes reales.**
 - **Objetivo:** mantener el servicio y medir cómo se comporta con carga. La compatibilidad básica ya está comprobada.
-- **Tareas:** limpieza de datos antiguos mediante un comando, copia y restauración, simulador y medición de carga. La limpieza automática se valoraría cuando exista el worker.
+- **Tareas:** limpieza de datos antiguos mediante un comando, copia y restauración, simulador y medición de carga.
+- **Aclaración (D-54):** otros documentos prometían para esta entrega una limpieza y unas copias «automáticas», y aquí se pedía un comando. Se resuelve así: **esta entrega aporta el comando y un script que no necesita a nadie delante; se ejecutan a mano.** Programarlos es parte de la entrega 10. No hace falta un worker.
 - **Aprenderás:** retención, copias de seguridad, planes de consulta y medición.
-- **Criterios de aceptación:** una copia se restaura en una base vacía y se comprueba; la limpieza conserva el último informe de cada equipo; se simulan 50 equipos con siete días de datos y se anotan memoria, espacio y tiempos.
+- **Criterios de aceptación:** una copia se restaura en una base vacía y se comprueba; la limpieza conserva el último informe de cada equipo; se simulan 50 equipos con siete días de datos y se anotan memoria, espacio y tiempos. Los tres, cumplidos.
 
 ### Entrega 9. Envío desde el agente
 
-- **Estado:** completada y [validada en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios ([D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). También [validada en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7), contra una API imitada. Se adelantó a las entregas 5 a 8; la 5 y la 6 se completaron después; la 7 y la 8 siguen sin cerrar. **No autoriza informes reales.**
+- **Estado:** completada y [validada en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios ([D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)). También [validada en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7), contra una API imitada. Se adelantó a las entregas 5 a 8; que se completaron después. **No autoriza informes reales.**
 
 - **Cambio (D-43):** el alta y la credencial protegida con DPAPI se adelantaron al bloque 4D, ya cerrado. Aquí quedaban la cola, los reintentos y el envío.
 
@@ -603,7 +605,7 @@ flowchart LR
 ### Entrega 10. Laboratorio y ejecución programada
 
 - **Objetivo:** probar el recorrido completo en otro equipo y sin intervención manual.
-- **Tareas:** conectar el laboratorio, probar con PowerShell 5.1 y 7.6.6, crear la tarea programada con `LocalService` y documentar.
+- **Tareas:** conectar el laboratorio, probar con PowerShell 5.1 y 7.6.6, crear la tarea programada con `LocalService` y documentar. También, programar en el servidor el [mantenimiento](../SERVIDOR.md#copias-de-seguridad): decidir la cuenta, que debe poder usar Docker, la frecuencia y cómo avisar de un fallo.
 - **Aprenderás:** cuentas de servicio, tareas programadas, cortafuegos y redes virtuales.
 - **Criterios de aceptación:** el cliente del laboratorio informa durante 24 horas; una parada del servidor no pierde informes; el fallo de DNS interno llega al servidor; se documenta lo que no se haya probado.
 
@@ -663,7 +665,7 @@ Con esto se cerraría el bloque 3A. Del 3B están aprobados 3B.1, 3B.2 y 3B.3; l
 
 | N.º | Decisión | Antes de | Recomendación |
 |---|---|---|---|
-| P-15 | Plazos de conservación | Entrega 8 | Los del apartado 7 |
+| P-15 | Plazos de conservación | Entrega 8 | Los del apartado 7. **Aprobados en [D-54](DECISIONS.md#d-54-conservación-copias-y-capacidad)** para informes y auditoría |
 | P-16 | Modificar el agente: envío (D-02) y cola (D-21) | Entrega 9 | Módulo separado y desactivado por defecto. **Aprobada en [D-50](DECISIONS.md#d-50-cola-y-envío-de-informes)** |
 | P-17 | Cómo conectar el laboratorio con el servidor | Entrega 10 | Estudiar una red interna de Hyper-V limitada a un puerto |
 | P-18 | Declarar en el informe si la red está aislada | Bloque 3B | Campo opcional en una versión 1.1 |

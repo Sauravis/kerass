@@ -13,7 +13,7 @@ public sealed class UpgradeTests
 
     [Fact]
     public async Task Cada_migracion_consta_una_sola_vez() =>
-        Assert.Equal(["0001_initial.sql", "0002_identity.sql", "0003_incidents.sql", "0004_tickets.sql", "0005_itsm_pause.sql"],
+        Assert.Equal(["0001_initial.sql", "0002_identity.sql", "0003_incidents.sql", "0004_tickets.sql", "0005_itsm_pause.sql", "0006_retention.sql"],
             await ReadAsync<string[]>(AsOwner, null, "SELECT array_agg(name ORDER BY name) FROM schema_migrations"));
 
     [Fact]
@@ -40,6 +40,16 @@ public sealed class UpgradeTests
     public async Task La_actualizacion_pone_en_pausa_lo_que_estaba_activo() =>
         Assert.Equal("initial true", await ReadAsync<string>(AsAdmin, new(new("00000000-0000-4000-8000-0000000000a2"), Guid.Empty),
             "SELECT concat_ws(' ', pause_reason, (paused_at IS NOT NULL AND resumed_at IS NULL)::text) FROM itsm_status"));
+
+    // De ese equipo no consta cuál es el último informe: por prudencia, no se borra ninguno aunque sea antiguo.
+    [Fact]
+    public async Task La_limpieza_no_toca_un_equipo_sin_ultimo_estado()
+    {
+        await RunAsync(AsSuperuser, null, "UPDATE reports SET received_at = now() - interval '2 years' WHERE organization_id = $1", Previous.OrganizationId);
+
+        Assert.Equal(new CleaningResult(0, 0, 0), await new DataRetention(AsAdmin).CleanAsync(Previous.OrganizationId, TestContext.Current.CancellationToken));
+        await Los_datos_anteriores_siguen_iguales();
+    }
 
     // Los informes anteriores no abren incidencias por su cuenta: se empieza con el siguiente que llegue.
     [Fact]

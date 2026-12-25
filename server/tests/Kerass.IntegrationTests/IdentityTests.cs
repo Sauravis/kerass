@@ -290,7 +290,6 @@ public sealed class IdentityTests
     [InlineData("UPDATE devices SET installation_id = gen_random_uuid()")]
     [InlineData("INSERT INTO devices (installation_id) VALUES (gen_random_uuid())")]
     [InlineData("UPDATE audit_log SET actor = 'x'")]
-    [InlineData("DELETE FROM audit_log")]
     [InlineData("TRUNCATE audit_log")]
     [InlineData("INSERT INTO audit_log (actor) VALUES ('kerass_api')")]
     [InlineData("INSERT INTO audit_log (occurred_at) VALUES ('2020-01-01')")]
