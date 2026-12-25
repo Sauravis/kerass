@@ -541,7 +541,7 @@ flowchart LR
   | 4A | HTTPS en la API y, una vez comprobado, retirada de HTTP | **Validado y cerrado:** [solo HTTPS](../SERVIDOR.md#https), con 403 pruebas correctas de 403 |
   | 4B | Migración, funciones, permisos y herramienta administrativa, en [cuatro bloques](DECISIONS.md#d-44-base-de-datos-de-identidad-y-herramienta-administrativa): 4B.1 a 4B.4 | Implementado, probado y [aplicado al entorno del usuario](../SERVIDOR.md#entorno-del-usuario-bloque-4b4) |
   | 4C | Alta, autenticación, límites y guardado de informes ([D-45](DECISIONS.md#d-45-alta-recepción-guardada-e-integración-con-leviair)) | [Implementado y probado](../SERVIDOR.md#alta-y-recepción-guardada-bloque-4c) y aprobado |
-  | 4D | Alta y credencial protegida en el agente, sin envío de informes ([D-49](DECISIONS.md#d-49-alta-y-credencial-en-el-agente)) | [Implementado, validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-alta-bloque-4d) y cerrado. PowerShell 7, sin validar |
+  | 4D | Alta y credencial protegida en el agente, sin envío de informes ([D-49](DECISIONS.md#d-49-alta-y-credencial-en-el-agente)) | [Implementado, validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-alta-bloque-4d) y cerrado. También [validado en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-alta-en-powershell-7), contra una API imitada |
 
 - **Objetivo:** que cada equipo tenga una credencial propia y revocable.
 - **Tareas:** herramienta de administración (crear, listar, emitir token y revocar), ruta de alta, autenticación y auditoría.

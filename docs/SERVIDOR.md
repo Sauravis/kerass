@@ -2,7 +2,7 @@
 
 Servicio central de KERASS, en desarrollo: las entregas [1](architecture/PHASE-3.md#entrega-1-esqueleto-que-arranca), [2](architecture/PHASE-3.md#entrega-2-contrato-y-validación) y [3](architecture/PHASE-3.md#entrega-3-base-de-datos-y-aislamiento) de la fase 3A. [Da de alta equipos](#alta-de-un-equipo) y [recibe y guarda sus informes](#recepción-de-informes) en una [base de datos](#base-de-datos) que separa organizaciones y equipos. **Solo se ha probado con datos ficticios:** el agente ya puede [darse de alta](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), pero todavía no envía informes.
 
-De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3. El 4D, el [alta desde el agente](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), está validado en PowerShell 5.1 y cerrado; no cambió el servicio.
+De la [entrega 4](architecture/PHASE-3.md#entrega-4-identidad-de-los-equipos), identidad de los equipos, están cerrados los bloques 4A ([solo HTTPS](#https)) y 4B ([identidad](#identidad-de-los-equipos) y [herramienta](#herramienta-de-administración)). También el 4C, alta y recepción guardada, aprobado y aplicado al entorno del usuario en la entrega 2 de 3B.3. El 4D, el [alta desde el agente](AGENTE-POWERSHELL.md#alta-en-el-servicio-central), está validado en PowerShell 5.1 y 7.6.6 y cerrado; no cambió el servicio.
 
 Del bloque 3B, la integración con LEVIAIR, está implementado el 3B.1: [incidencias](#incidencias) y [tickets](#tickets). Se ha probado con bases desechables y un **LEVIAIR simulado**, y está aprobado. La [conexión con el LEVIAIR real](INTEGRACION-LEVIAIR.md) se probó en 3B.3 con un único ticket ficticio y está **desconectada y en pausa**.
 
@@ -472,7 +472,7 @@ flowchart LR
 | `deploy/compose.yaml` | Cómo se ejecutan los contenedores |
 | `deploy/compose.itsm.yaml` e `itsm/` | [Conexión con LEVIAIR](INTEGRACION-LEVIAIR.md), desactivada: proxy y su certificado |
 | `deploy/Set-KerassItsm.ps1` | Guarda la cuenta de LEVIAIR en `deploy/.env` sin mostrarla |
-| `deploy/agent-test/` | [Prueba del alta](AGENTE-POWERSHELL.md#cómo-repetirlas) desde el agente, con una base desechable |
+| `deploy/agent-test/` | [Prueba del alta](AGENTE-POWERSHELL.md#cómo-repetirlas) desde el agente: con una base desechable o, para PowerShell 7, sin red y con una API imitada |
 | `server/create-certificate.sh` | Creación del [certificado de desarrollo](#https) |
 | `deploy/Set-KerassCertificate.ps1` | [Confianza de Windows](#confianza-en-windows) en el certificado |
 | `deploy/New-KerassEnv.ps1` y `.env.example` | Contraseñas locales |

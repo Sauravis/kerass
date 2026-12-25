@@ -6,8 +6,8 @@ Primera versión (0.1.0) del agente de KERASS, correspondiente a la **fase 1** d
 
 | Estado | Detalle |
 |---|---|
-| Pruebas automáticas | PowerShell 5.1.19041.6456, en el equipo de desarrollo: [167 correctas](#pruebas-del-alta-bloque-4d). PowerShell 7.6.6, en el laboratorio y antes del alta: [124 correctas y 1 omitida](#pruebas-automáticas-finales-de-la-fase-2), de 125 |
-| [Alta en el servicio central](#alta-en-el-servicio-central) | Validada en PowerShell 5.1. **PowerShell 7, sin validar** |
+| Pruebas automáticas | PowerShell 5.1.19041.6456, en el equipo de desarrollo: [167 correctas](#pruebas-del-alta-bloque-4d). PowerShell 7.6.6, en el laboratorio: [124 correctas y 1 omitida](#pruebas-automáticas-finales-de-la-fase-2), de las 125 anteriores al alta, y [38 de 38](#validación-del-alta-en-powershell-7) del alta |
+| [Alta en el servicio central](#alta-en-el-servicio-central) | Validada en PowerShell 5.1, contra la API real, y en [PowerShell 7.6.6](#validación-del-alta-en-powershell-7), contra una API imitada |
 | Ejecución real en el [laboratorio](#validación-en-el-laboratorio-fase-2) | Windows 10 Enterprise Evaluation 22H2, con Windows PowerShell 5.1 y PowerShell 7.6.6 |
 | Todavía no validado | Windows 11, [aplazado](architecture/DECISIONS.md#d-32-validación-en-windows-11-aplazada) por requisitos de hardware |
 | Fase 1 | Cerrada documentalmente |
@@ -287,7 +287,26 @@ Las pruebas encontraron un defecto, ya corregido: al sustituir una credencial po
 | **Tras revocarla** | **La API la rechaza: 401** |
 | Informes, incidencias y tickets | Sin cambios: 3, 1 y 1, los que ya había |
 
-**Sin validar:** PowerShell 7, que no está instalado en ese equipo. La protección del archivo usa allí otra instrucción. Tampoco se ha probado en otro equipo ni con una cuenta de servicio.
+#### Validación del alta en PowerShell 7
+
+Hecha el 25 de diciembre de 2026 en el cliente del laboratorio, con Windows 10 Enterprise Evaluation y PowerShell 7.6.6. Los resultados los comunicó el responsable del proyecto, que ejecutó las pruebas a mano.
+
+| Prueba | Resultado |
+|---|---|
+| Alta sin red, contra una API imitada | **38 de 38,** ninguna omitida |
+| Pruebas automáticas del alta (`Server.Tests.ps1`) | **38 de 38,** ninguna omitida |
+| Alta manual, introduciendo un código | Correcta |
+| Credencial cifrada con DPAPI para la cuenta actual | Sí |
+| Certificado temporal de la prueba | Retirado |
+| Informes enviados | Ninguno |
+
+Que las dos primeras sumen 38 es una coincidencia: son pruebas distintas.
+
+**Qué no demuestra.** La API imitada funciona dentro de la propia prueba y reproduce las respuestas de KERASS: se validó el agente, no su conexión con el servicio real desde PowerShell 7. Tampoco se repitieron allí las 167 pruebas completas.
+
+**Defecto corregido antes de esta validación.** En PowerShell 7, con el servidor apagado, el agente decía que no se sabía si el código se había gastado. Ahora indica que no llegó a enviarse, como en la 5.1.
+
+**Sin validar en ninguna versión:** el alta con una cuenta de servicio.
 
 ### Validación en el laboratorio (fase 2)
 
@@ -384,6 +403,23 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\agent-test\Test
 
 Necesita Docker, las imágenes de KERASS ya compiladas y el certificado en el que Windows confía, que usa en solo lectura. No descarga nada, ni toca la base real, la identidad del equipo o LEVIAIR. `-Keep` conserva los contenedores para examinarlos.
 
+**En PowerShell 7,** el alta se prueba en el laboratorio, sin red, Docker ni servidor:
+
+1. En el equipo de desarrollo, crear una ISO con los archivos de un commit. Se guarda en `%LOCALAPPDATA%\KERASS-iso`, que no debe existir antes:
+
+   ```powershell
+   .\deploy\agent-test\New-KerassTransferIso.ps1 -Commit <commit>
+   ```
+
+2. Conectar la ISO a la máquina virtual, a mano, y copiar su contenido a una carpeta.
+3. Desde esa carpeta, con PowerShell 7 y **sin permisos de administrador**:
+
+   ```powershell
+   pwsh -NoProfile -ExecutionPolicy Bypass -File .\Test-KerassEnrollmentOffline.ps1 -Paste
+   ```
+
+Windows pide confirmación al añadir un certificado temporal y al retirarlo: hay que aceptar las dos veces. `-Paste` añade la prueba manual, con un código inventado.
+
 ## Limitaciones
 
 - **Solo se ha probado en Windows 10 22H2**, en dos entornos: el equipo de desarrollo, con PowerShell 5.1, y un cliente virtual, con PowerShell 5.1 y 7.6.6. Falta Windows 11, que es la plataforma principal: su validación está aplazada. Varias averías solo se han probado [con datos simulados](#qué-está-validado-simulado-y-pendiente).
@@ -395,7 +431,7 @@ Necesita Docker, las imágenes de KERASS ya compiladas y el certificado en el qu
 - **Los informes se acumulan:** esta versión no borra los antiguos.
 - **Se ejecuta a mano:** no hay tarea programada.
 - **No envía informes al servicio central** ni tiene cola de envío. Solo puede [darse de alta](#alta-en-el-servicio-central).
-- **El alta no está validada en PowerShell 7.** Hasta entonces, conviene hacerla con `powershell.exe`.
+- **En PowerShell 7, el alta solo se ha probado contra una API imitada,** no contra el servicio real. En la 5.1 se ha probado con los dos.
 - **La credencial depende de la cuenta de Windows:** si el agente pasa a ejecutarse con otra, hay que repetir el alta.
 - **El alta usa solo TLS 1.2 y no admite proxy.** Basta para el uso actual, dentro del mismo equipo.
 - **No crea tickets en LEVIAIR** ni en otra plataforma.

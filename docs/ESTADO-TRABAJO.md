@@ -6,9 +6,10 @@
 
 - **Bloque 3B.1** (incidencias y envío de tickets): implementado y **validado con el simulador, aprobado y cerrado**.
 - **Bloque 3B.2** (prueba con una copia aislada de LEVIAIR): **completado, probado y aprobado**. [Guía y resultados](PRUEBA-LEVIAIR.md).
-- **Bloque 3B.3** (conexión con el LEVIAIR real): **completado, probado y aprobado**, con sus cinco entregas. [Guía y resultados](INTEGRACION-LEVIAIR.md). - **Bloque 4D** (alta desde el agente): **implementado, validado en PowerShell 5.1 y cerrado**. [Guía y resultados](AGENTE-POWERSHELL.md#alta-en-el-servicio-central). PowerShell 7, sin validar.
+- **Bloque 3B.3** (conexión con el LEVIAIR real): **completado, probado y aprobado**, con sus cinco entregas. [Guía y resultados](INTEGRACION-LEVIAIR.md).
+- **Bloque 4D** (alta desde el agente): **implementado, validado en PowerShell 5.1 y 7.6.6 y cerrado**. [Guía y resultados](AGENTE-POWERSHELL.md#alta-en-el-servicio-central).
 - **Falta para terminar la fase 3:** las entregas siguientes de 3A, empezando por el envío de informes desde el agente (entrega 9). Sin autorizar.
-- **Git:** publicado en GitHub hasta `f5cdf8d`, incluidos 3B.2 (`ebf9106`), la entrega 1 de 3B.3 (`3039cdd`) y su cierre (`f5cdf8d`). El código y la documentación de 4D son posteriores a ese commit.
+- **Git:** publicado en GitHub hasta `d5b69b3`, que incluye 4D. La corrección para PowerShell 7 y sus herramientas de prueba (`d897e10`) y la documentación de su validación son posteriores.
 - **KERASS real:** detenido, con la base en la migración `0005` y sin configuración de LEVIAIR en la API.
 - **LEVIAIR real:** en marcha y separado de KERASS. Se conectó para la prueba y contiene un ticket ficticio, INC-000011, que no se debe modificar ni cerrar desde KERASS.
 
@@ -21,12 +22,14 @@
 | Pruebas del agente, en PowerShell 5.1 | 167 correctas de 167 |
 | Alta contra una API con base desechable | 30 correctas de 30 |
 | Defectos introducidos a propósito | 8 detectados de 8 |
+| Alta en PowerShell 7.6.6, en el laboratorio, contra una API imitada | 38 correctas de 38 |
+| Pruebas automáticas del alta, en PowerShell 7.6.6 | 38 correctas de 38 |
 | Alta de «Puesto ficticio 2» en el entorno real | Correcta. Tras revocarla, la API la rechaza con 401 |
 | Informes y tickets creados | Ninguno |
 
-**Qué queda en el equipo:** la carpeta `%LOCALAPPDATA%\KERASS-puesto-ficticio-2`, con una credencial cifrada que ya no sirve. Borrarla necesita autorización. La identidad real del equipo, en `%LOCALAPPDATA%\KERASS`, no se ha usado.
+**Qué queda en el equipo:** la carpeta `%LOCALAPPDATA%\KERASS-puesto-ficticio-2`, con una credencial cifrada que ya no sirve. Borrarla necesita autorización. La identidad real del equipo, en `%LOCALAPPDATA%\KERASS`, no se ha usado. También queda `%LOCALAPPDATA%\KERASS-iso`, con la ISO de la validación, sin secretos.
 
-**Pendiente:** validar el alta en PowerShell 7, que solo está en el laboratorio.
+**Pendiente:** probar el alta desde PowerShell 7 contra el servicio real, y con una cuenta de servicio. [Detalle](AGENTE-POWERSHELL.md#validación-del-alta-en-powershell-7).
 
 ## Bloque 3B.3
 

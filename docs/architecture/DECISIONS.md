@@ -555,7 +555,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Límites:** otro programa de la misma cuenta puede descifrar la credencial. Al cambiar de cuenta hay que repetir el alta. La conexión se fija en TLS 1.2: admitir la 1.3 queda para cuando haga falta.
 
-**Situación:** implementado, [validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-alta-bloque-4d) y **cerrado**, con un alta ficticia en el entorno del usuario y su revocación comprobada. Queda pendiente validarlo en PowerShell 7.
+**Situación:** implementado, [validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-alta-bloque-4d) y **cerrado**, con un alta ficticia en el entorno del usuario y su revocación comprobada. Después se [validó en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-alta-en-powershell-7), en el laboratorio y contra una API imitada.
 
 ## 2. Requisitos técnicos aprobados
 
@@ -682,7 +682,7 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 |---|---|
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
-| Validar el alta del agente en PowerShell 7 (D-49) | Usarla con esa versión |
+| Probar el alta del agente desde PowerShell 7 contra el servicio real (D-49) | Usarla con esa versión |
 | Autorizar el envío de informes desde el agente y decidir cuándo se admiten informes reales | Entrega 9 de la fase 3 |
 | Volver a conectar con LEVIAIR y reanudar el envío (D-48) | Cuando el agente envíe informes |
 | Decidir la cuenta de Windows del agente programado; determina quién puede leer la credencial (D-05, D-43) | Entrega 10 de la fase 3 |
