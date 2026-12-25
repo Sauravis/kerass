@@ -637,7 +637,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Alternativas descartadas:** un worker o `pg_cron`, porque basta una orden al día; comprobar los plazos solo en C#, porque un error borraría datos; particiones, porque el volumen medido no las necesita; y cifrar las copias con una solución propia, porque gestionar mal la clave sería peor. El cifrado queda pendiente de una decisión.
 
-**Límites:** las copias están en el mismo disco y sin cifrar. Los códigos de alta usados, las incidencias y los tickets no se limpian. `data clean` a mano no exige una copia. Recuperar la base real a partir de una copia no está automatizado.
+**Límites:** las copias están en el mismo disco y sin cifrar. Los códigos de alta usados, las incidencias y los tickets no se limpian. `data clean` a mano no exige una copia. Recuperar la base real a partir de una copia no está automatizado: el [procedimiento manual](../SERVIDOR.md#activar-0006-y-volver-atrás), siempre en un volumen nuevo, está ensayado en bases desechables.
 
 **Situación:** implementada y [probada en bases desechables](../SERVIDOR.md#limpieza-copias-y-capacidad-entrega-8). **No está aplicada al entorno del usuario:** hacen falta autorización, una copia comprobada, aplicar `0006` y volver a crear la imagen de la herramienta. Con ella, la entrega 8 está **completada**, sin autorizar informes reales.
 
@@ -790,7 +790,7 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
 | Probar el alta y el envío desde PowerShell 7 contra el servicio KERASS real (D-49 y D-50) | Usarlos con esa versión; requiere autorización expresa |
 | Decidir cuándo se admiten informes reales | Sin fecha; requiere autorización expresa. Las entregas 7 y 8 están completadas (D-53 y D-54); conviene aplicar antes la limpieza y las copias al entorno real |
-| Aplicar `0006` y el mantenimiento al entorno del usuario (D-54) | Sin fecha; requiere autorización expresa y una copia comprobada |
+| Aplicar `0006` y el mantenimiento al entorno del usuario (D-54) | Bloque 10C; requiere autorización expresa y una copia comprobada. [Ensayado](../SERVIDOR.md#activación-limpieza-y-recuperación-ensayo-de-10c) en bases desechables |
 | Activar el mantenimiento programado y el reinicio de los contenedores en el entorno del usuario (D-55) | Bloque 10C; requiere autorización expresa |
 | Instalar el agente programado y probarlo con `LocalService` (D-55) | Bloque 10D; requiere autorización expresa |
 | Cifrar las copias y guardar una fuera del equipo (D-54) | Uso real |

@@ -506,7 +506,7 @@ Termina con código 0 si todo ha ido bien y 1 si no. No pregunta nada.
 - **No van cifradas,** y contienen los informes. **No incluyen las contraseñas de las cuentas:** están en `deploy/.env`.
 - **Están en el mismo disco:** protegen de un error o de una migración fallida, no de una avería del equipo.
 
-**Recuperar KERASS a partir de una copia no está automatizado.** Hay que restaurarla a mano con `pg_restore --exit-on-error --single-transaction` en una base vacía que ya tenga las cuentas, creadas por `deploy/db/init/`. Hacerlo sobre la base real necesita autorización.
+**Recuperar KERASS a partir de una copia no está automatizado.** Se hace a mano, siempre en un volumen nuevo y con autorización: [procedimiento](#restaurar-una-copia-en-un-volumen-nuevo).
 
 Antes de aplicar una migración, también se puede copiar a mano desde Git Bash. PowerShell 5.1 estropea los archivos binarios al redirigirlos:
 
@@ -515,6 +515,160 @@ docker exec kerass-db-1 pg_dump -U postgres -d kerass -Fc > "$(cygpath "$LOCALAP
 ```
 
 Una copia sin restaurar no está comprobada.
+
+### Activar `0006` y volver atrás
+
+> **Procedimiento ensayado el 25 de diciembre de 2026 con bases y volúmenes desechables** ([resultados](#activación-limpieza-y-recuperación-ensayo-de-10c)). **No se ha ejecutado en el KERASS real:** cada uso exige autorización expresa. Los nombres de abajo son los reales; el ensayo usó otros.
+
+**Prohibido, también en una emergencia:**
+
+| Qué | Por qué |
+|---|---|
+| `docker compose down -v`, `docker volume rm` o `docker volume prune` | Borran los datos |
+| `docker compose up` sin `--no-deps` y sin indicar un solo servicio | Recrea lo demás y aplica las migraciones pendientes |
+| `pg_restore` sobre una base que ya tiene datos | No es para eso: ver [qué hace en cada caso](#qué-hace-pg_restore-en-cada-caso) |
+| `pg_restore --clean` | **Borra y sustituye los datos sin preguntar** |
+| `pg_restore` sin `--exit-on-error --single-transaction` | **Puede mezclar dos bases** |
+
+#### Antes de activar
+
+1. **Etiquetar las imágenes actuales.** Al crear las nuevas, las antiguas pierden su nombre y Docker puede eliminarlas:
+
+   ```bash
+   docker tag kerass-api:dev kerass-api:antes-10c
+   docker tag kerass-admin:dev kerass-admin:antes-10c
+   docker images --no-trunc | grep antes-10c   # Deben aparecer las dos
+   ```
+
+2. **Con la API detenida y la base en marcha, hacer una copia comprobada** con `Invoke-KerassMaintenance.ps1`, sin `-Clean`. Así nada llega después de la copia.
+3. **Guardarla fuera de la rotación.** En `automaticas` solo quedan las siete últimas: con una al día, desaparecería en una semana. Copiar los dos archivos, `.dump` y `.json`, **sin cambiarles el nombre**. En PowerShell, con el nombre que haya mostrado el script:
+
+   ```powershell
+   $copias = "$env:LOCALAPPDATA\KERASS-backups"
+   New-Item -ItemType Directory "$copias\antes-10c"
+   Copy-Item "$copias\automaticas\kerass-auto-AAAAMMDD-HHMMSS.*" "$copias\antes-10c"
+   powershell -ExecutionPolicy Bypass -File .\deploy\Test-KerassBackup.ps1 -Path "$copias\antes-10c\kerass-auto-AAAAMMDD-HHMMSS.dump"
+   ```
+
+#### Activar
+
+De uno en uno. **Si algo falla, no seguir.** Si falla `migrate`, la base se queda como estaba: cada migración se aplica entera o no se aplica.
+
+```bash
+docker compose -f deploy/compose.yaml --profile admin build api admin
+docker compose -f deploy/compose.yaml up -d --no-build --no-deps db        # Mismo volumen; añade el reinicio automático
+docker compose -f deploy/compose.yaml run --rm --no-deps migrate           # Aplica 0006
+docker compose -f deploy/compose.yaml up -d --no-build --no-deps api
+```
+
+Antes de `migrate`, esperar a que `docker ps` muestre la base como `healthy`. Después, comprobar el estado y hacer otra copia, todavía sin `-Clean`.
+
+#### Qué recuperación elegir
+
+| Problema | Qué hacer | Qué se pierde |
+|---|---|---|
+| Falla la API o la herramienta nuevas, y los datos están bien | [Volver a la imagen antigua](#recuperar-la-imagen-antigua-sobre-0006), sin tocar la base | Ningún dato. Se vuelve a la API que en un caso responde 500 en vez de 503, y sin limpieza |
+| Los datos o la estructura están mal | [Restaurar una copia en un volumen nuevo](#restaurar-una-copia-en-un-volumen-nuevo) | **Todo lo posterior a la copia** |
+
+Lo posterior a la copia incluye informes, incidencias, tickets, auditoría, equipos nuevos y altas. Consecuencias, deducidas del diseño y no ensayadas:
+
+- **Un equipo dado de alta después** ya no existe en la base: necesita ficha y alta nuevas.
+- **Una credencial revocada después vuelve a funcionar.** Hay que revocarla otra vez antes de arrancar la API.
+- **Un informe ya aceptado no se reenvía:** el agente lo retiró de su cola. Los que sigan en ella, hasta 24 horas, sí llegarán.
+- **Un ticket enviado después** existiría en LEVIAIR sin constar en KERASS. No reanudar el envío sin revisarlo.
+
+El volumen anterior no se borra, así que esos datos se pueden consultar más tarde.
+
+#### Recuperar la imagen antigua sobre `0006`
+
+La API y la herramienta antiguas funcionan con `0006`. No existe una migración inversa ni hace falta.
+
+```bash
+docker tag kerass-api:dev kerass-api:despues-10c       # Conserva las nuevas para estudiarlas
+docker tag kerass-admin:dev kerass-admin:despues-10c
+docker tag kerass-api:antes-10c kerass-api:dev
+docker tag kerass-admin:antes-10c kerass-admin:dev
+docker compose -f deploy/compose.yaml up -d --no-build --no-deps api
+```
+
+Sin `--no-build`, Compose podría volver a crear la imagen nueva.
+
+#### Restaurar una copia en un volumen nuevo
+
+**Nunca se restaura encima de la base existente.** Se crea otra vacía y la anterior queda detenida e intacta. Sirve para volver a `0005`, con la copia de antes de migrar, o para quedarse en `0006`, con una posterior. Las órdenes de Docker van en **Git Bash**: PowerShell 5.1 estropea los archivos binarios al redirigirlos.
+
+1. **Comprobar la copia** con `Test-KerassBackup.ps1 -Path`, como arriba. **Es obligatorio:** `pg_restore` no siempre detecta un archivo alterado.
+2. **Detener la API y la base:**
+
+   ```bash
+   docker stop kerass-api-1 kerass-db-1
+   ```
+
+3. **Elegir las imágenes.** Para volver a `0005`, recuperar las antiguas con las cuatro órdenes `docker tag` anteriores. La limpieza nueva no funciona con `0005`.
+4. **Indicar el volumen nuevo** en un archivo aparte, sin cambiar `compose.yaml`. El nombre no puede existir: comprobarlo antes con `docker volume ls`.
+
+   ```bash
+   carpeta="$(cygpath -m "$LOCALAPPDATA")/KERASS-backups"
+   printf 'volumes:\n  database:\n    name: kerass_database_recuperada\n' > "$carpeta/recuperacion.yaml"
+   docker compose -f deploy/compose.yaml -f "$carpeta/recuperacion.yaml" up -d --no-build --no-deps db
+   ```
+
+   La base se crea vacía, con sus cuentas y las contraseñas de `deploy/.env`. Compose avisa de que no toca el volumen anterior: es lo esperado.
+5. **Confirmar el volumen y que está vacía.** Debe mostrar `kerass_database_recuperada` y `0`. **Con cualquier otra cosa, parar:**
+
+   ```bash
+   docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}{{end}}{{end}}' kerass-db-1
+   docker exec kerass-db-1 psql -XtA -U postgres -d kerass -c "SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace"
+   ```
+
+6. **Restaurar.** Tiene que terminar con código 0:
+
+   ```bash
+   docker exec -i kerass-db-1 pg_restore -U postgres -d kerass --exit-on-error --single-transaction < "$carpeta/antes-10c/kerass-auto-AAAAMMDD-HHMMSS.dump"; echo "código $?"
+   ```
+
+7. **[Verificar la integridad](#verificar-después-de-recuperar)** antes de arrancar la API, y volver a revocar lo que haga falta.
+8. **Arrancar solo la API,** con los dos archivos:
+
+   ```bash
+   docker compose -f deploy/compose.yaml -f "$carpeta/recuperacion.yaml" up -d --no-build --no-deps api
+   ```
+
+> **Mientras se use el volumen nuevo, todo `docker compose up` necesita los dos `-f`.** Sin `recuperacion.yaml`, Compose recrearía la base sobre el volumen anterior. `Switch-KerassService.ps1` no recrea nada: arranca los contenedores que ya existen.
+
+Si se ha vuelto a `0005`, no ejecutar `migrate`: aplicaría `0006` otra vez.
+
+#### Verificar después de recuperar
+
+**Con la API todavía detenida,** hacer una copia de la base recuperada con `Invoke-KerassMaintenance.ps1`, sin `-Clean`, y comparar los dos resúmenes. Contienen el número de filas y la huella de cada tabla, las secuencias y la huella de la estructura, con permisos y políticas:
+
+```powershell
+$a = (Get-Content -Raw "$env:LOCALAPPDATA\KERASS-backups\antes-10c\kerass-auto-AAAAMMDD-HHMMSS.json" | ConvertFrom-Json).content
+$b = (Get-Content -Raw "$env:LOCALAPPDATA\KERASS-backups\automaticas\kerass-auto-AAAAMMDD-HHMMSS.json" | ConvertFrom-Json).content
+if (Compare-Object $a $b) { 'DISTINTAS: no arrancar la API' } else { 'IGUALES' }
+```
+
+Después de arrancar la API:
+
+1. `Get-KerassStatus.ps1`. Si se ha vuelto a `0005`, avisará de que falta una migración: es lo esperado.
+2. `device status` e `itsm status` en la herramienta: los equipos son los de la copia y el envío de tickets sigue en pausa.
+3. Conservar el volumen anterior, las imágenes `antes-10c` y las copias hasta decidir, con autorización, qué se retira.
+
+#### Qué hace `pg_restore` en cada caso
+
+Con las dos opciones obligatorias, `--exit-on-error --single-transaction`:
+
+| Destino o copia | Resultado comprobado | Qué hacer |
+|---|---|---|
+| Base vacía con las cuentas de KERASS | Restaura todo, idéntico | Verificar |
+| Base de KERASS con datos | Rechaza: `already exists`. Queda intacta | Usar un volumen nuevo |
+| Estructura más antigua, o una tabla ajena con el mismo nombre | Rechaza: `already exists`. Queda intacta | Usar un volumen nuevo |
+| Servidor sin las cuentas | Rechaza: `role "kerass_owner" does not exist`. No crea nada | Crear la base con `deploy/db/init/`, como hace Compose |
+| Base con tablas ajenas de **otros** nombres | **La acepta sin avisar,** y las tablas ajenas se quedan junto a las de KERASS | Por eso se comprueba antes que esté vacía |
+| Copia cortada | La rechaza y no crea nada | Usar otra copia |
+| Copia con un byte cambiado | **A veces la acepta:** 5 de 24 en el ensayo | Por eso se comprueba antes con `Test-KerassBackup.ps1`, que rechazó esas cinco |
+
+Los mensajes de `pg_restore` están en inglés y no dicen cómo seguir: para eso está la tabla. KERASS **no tiene un script de restauración**. `Invoke-KerassMaintenance.ps1` y `Test-KerassBackup.ps1` solo restauran en bases de prueba que crean y retiran ellos.
 
 ### Contraseñas
 
@@ -601,7 +755,7 @@ La primera orden convierte los permisos heredados en propios; la segunda retira 
 
 Mientras KERASS no responde, los agentes conservan sus informes hasta 24 horas y los envían después.
 
-**Para detener el mantenimiento,** desactivar la tarea en el Programador de tareas o retirarla con `-Action Remove`. **Para recuperar datos,** ver [Copias de seguridad](#copias-de-seguridad): no está automatizado y necesita autorización.
+**Para detener el mantenimiento,** desactivar la tarea en el Programador de tareas o retirarla con `-Action Remove`. **Para recuperar datos o volver a la versión anterior,** ver [Activar `0006` y volver atrás](#activar-0006-y-volver-atrás): no está automatizado y necesita autorización.
 
 ### Qué hay que activar a mano
 
@@ -609,7 +763,7 @@ Todo exige autorización expresa:
 
 1. Corregir los permisos de la carpeta del repositorio.
 2. Aplicar el reinicio a los contenedores actuales, sin recrearlos ni migrar: `docker update --restart unless-stopped kerass-db-1 kerass-api-1`.
-3. Volver a crear las imágenes de la API y la herramienta y aplicar `0006`, con una copia comprobada. Solo entonces tiene sentido `-Clean`.
+3. Volver a crear las imágenes de la API y la herramienta y aplicar `0006`, con una copia comprobada, siguiendo el [procedimiento ensayado](#activar-0006-y-volver-atrás). Recrea los contenedores con el reinicio incluido, así que el paso 2 sobra si se hace este. Solo entonces tiene sentido `-Clean`.
 4. Instalar la tarea de mantenimiento.
 5. Decidir si Docker Desktop se abre al iniciar sesión. Hoy no lo hace.
 
@@ -786,6 +940,68 @@ powershell -ExecutionPolicy Bypass -File .\deploy\maintenance-test\Test-KerassOp
 ```
 
 Con `-WithoutDocker` solo hace las comprobaciones que no arrancan contenedores.
+
+### Activación, limpieza y recuperación (ensayo de 10C)
+
+Obtenidos el 25 de diciembre de 2026 con PowerShell 5.1, y [repetidos en parte en la 7.6.6](#el-ensayo-en-powershell-766), con datos ficticios y contenedores, volúmenes e imágenes propios, sin puertos publicados y ya retirados. **El KERASS real no se ha usado: sigue en `0005` y detenido.** No quedan como prueba automática: se hicieron con guiones temporales.
+
+**Activación y vuelta atrás.**
+
+| Comprobación | Resultado |
+|---|---|
+| Recrear la base y aplicar `0006` sobre datos creados en `0005` | Todas las filas idénticas; solo se añade el registro de la migración. Repetirla no cambia nada |
+| `0006` con un error añadido al final | Se revierte entera: datos y estructura intactos |
+| API nueva con `0006` | Salud, alta, informes, duplicados, rechazos y revocación, correctos |
+| API antigua, la misma imagen que usa hoy el KERASS real, con `0006` | Los mismos resultados. Siete consultas de su herramienta también funcionan |
+| Copias de `0005` y `0006` restauradas en volúmenes nuevos | Idénticas al original, y la API correspondiente funciona. El volumen original no cambió ni un byte |
+| [Procedimiento de recuperación](#restaurar-una-copia-en-un-volumen-nuevo) a `0005`, con nombres desechables | Completo: los dos resúmenes, iguales, y el volumen de origen conservó lo posterior a la copia |
+
+**Limpieza con `-Clean`.** Se escribió antes qué debía pasar con cada fila y se compararon todas, antes y después. Había dos organizaciones y ocho equipos.
+
+| Dato | Antes | Después | Detalle |
+|---|---|---|---|
+| Informes | 22 | 17 | 5 borrados, 6 vaciados y 11 sin cambios. En los vaciados, el resto de la fila quedó igual |
+| Auditoría | 10 | 9 | 3 entradas de más de un año borradas y una `data.cleaned` nueva por organización |
+| Incidencias, tickets y sus autorizaciones | 5, 5 y 1 | Iguales | De más de un año y en todos sus estados, salvo «enviándose» |
+| Credenciales, códigos de alta, equipos, últimos estados, organizaciones y estado del envío | 3, 4, 8, 7, 2 y 1 | Iguales | Incluidas una credencial revocada y códigos usados, cancelados y caducados |
+
+- **Límites de cada plazo:** correctos una hora antes y una hora después de los 7 días, los 30 días y el año.
+- **Último informe:** se conserva con su contenido aunque tenga 90 días, y aunque después llegara otro atrasado. Si no consta cuál es el último, no se toca ninguno.
+- **Hora de recepción:** es la que cuenta. Un informe recibido hace 40 días con hora de hoy se borra; uno recibido ayer con hora de hace 60, no.
+- **Segunda limpieza:** 0 cambios, y todas las filas idénticas. Tampoco añade auditoría.
+- **Después de limpiar:** la credencial sigue valiendo, y el reenvío de un informe ya vaciado se reconoce como duplicado.
+- **Sin espacio, con una copia que no se puede restaurar, sin la imagen de la herramienta, con una herramienta antigua o con la base parada:** código 1 y ninguna fila cambiada.
+- **Error a mitad de la limpieza:** se provocó en el paso de auditoría. Código 1; lo ya borrado eran solo informes vencidos, estaba en la copia previa y quedó anotado. Al repetirla, terminó lo que faltaba.
+
+**Restauración.** Los resultados de cada caso están en [qué hace `pg_restore`](#qué-hace-pg_restore-en-cada-caso). En todos los rechazos la base quedó intacta. Se probaron 30 copias dañadas. `Test-KerassBackup.ps1` las comprobó todas en PowerShell 7.6.6 y seis de ellas, incluidas las cinco aceptadas por `pg_restore`, en la 5.1:
+
+| Copia | `pg_restore` | `Test-KerassBackup.ps1` |
+|---|---|---|
+| Cortada en 6 puntos | Rechaza las 6, sin crear nada | Rechaza las 6 |
+| Con un byte cambiado en 24 puntos | Rechaza 19, sin crear nada. **Acepta 5** | Rechaza las 24 |
+
+En las cinco aceptadas, los datos y la estructura coincidían: el cambio cayó en una parte del archivo que no los altera. No garantiza que ocurra siempre.
+
+También se comprobaron dos usos **prohibidos**, sobre una base con otros datos. Sin las dos opciones, `pg_restore` siguió tras 116 errores y **mezcló las organizaciones de las dos bases**. Con `--clean --if-exists`, terminó con código 0 y **los datos anteriores desaparecieron sin aviso**.
+
+**Sin probar:** nada de esto con los datos, las contraseñas, el certificado ni el puerto del KERASS real; `Get-KerassStatus.ps1` y `Switch-KerassService.ps1` tras una recuperación; y la limpieza con la API recibiendo informes a la vez.
+
+#### El ensayo en PowerShell 7.6.6
+
+Se usó sin instalarla, con otra base desechable y los mismos casos. **Los resultados coinciden con los de la 5.1:**
+
+| Comprobación | Resultado |
+|---|---|
+| `-Clean` | 20 informes de 20, como estaba previsto: 5 borrados, 5 vaciados y 10 iguales. Auditoría, incidencias, tickets y credenciales, correctos |
+| Segunda limpieza | Todas las filas idénticas |
+| Sin espacio, copia que no se puede restaurar y base parada | Código 1, sin limpiar |
+| Error a mitad de la limpieza | Solo se borró lo vencido, y la siguiente terminó |
+| Copias dañadas, con `Test-KerassBackup.ps1` | 30 rechazadas de 30, y otra cortada con la huella rehecha. La buena, aceptada |
+| `pg_restore` sobre una base vacía | Idéntica al original |
+| `pg_restore` sobre una base ocupada o con la estructura de `0001` | Rechazado, y las bases quedaron intactas |
+| Comparación de los dos resúmenes | Distingue copias iguales y distintas |
+
+No se repitieron en la 7.6.6 la activación, el recorrido completo de recuperación a `0005` ni la API después de limpiar.
 
 ### Limpieza, copias y capacidad (entrega 8)
 

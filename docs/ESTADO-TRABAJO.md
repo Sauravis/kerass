@@ -15,6 +15,7 @@
 - **Entrega 7** (controles de seguridad exigidos antes de recibir informes reales): **completada**. Corrigió un defecto de la API, que **todavía no está aplicado al KERASS real**. No autoriza informes reales. [Resultados y límites](#entrega-7).
 - **Entrega 8** (limpieza, copias y capacidad): **completada en bases desechables**. `0006` **no está aplicada al KERASS real** y nada está programado. [Resultados y límites](#entrega-8).
 - **Bloques 10A y 10B** (operación del servidor y agente desatendido): **implementados y probados en entornos desechables**, en PowerShell 5.1 y 7.6.6, sin instalar ni activar nada. [Resultados y límites](#bloques-10a-y-10b).
+- **Ensayo de 10C:** la activación, la limpieza y la vuelta atrás están **probadas en bases desechables** con PowerShell 5.1; la limpieza y la restauración, también en la 7.6.6. El [procedimiento](SERVIDOR.md#activar-0006-y-volver-atrás) está documentado. No se ha activado nada en el KERASS real. [Resultados](SERVIDOR.md#activación-limpieza-y-recuperación-ensayo-de-10c).
 - **Falta para terminar la fase 3:** activar lo anterior en el KERASS real (10C) y probarlo en el laboratorio (10D). Sin autorizar.
 - **Informes reales:** sin autorizar. No se envió ninguno en las pruebas de la entrega 9.
 - **Git:** para saber qué está guardado y publicado, consultar `git status` y `git log`.

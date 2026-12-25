@@ -608,7 +608,7 @@ flowchart LR
 |---|---|---|
 | 10A | [Operación](../SERVIDOR.md#operación): estado, avisos, mantenimiento cuando toca, instalador de su tarea y reinicio de la base y la API | Implementado y probado en entornos desechables, en PowerShell 5.1 y [7.6.6](../AGENTE-POWERSHELL.md#compatibilidad-con-powershell-766-bloques-10a-y-10b) (D-55) |
 | 10B | [Agente desatendido](../AGENTE-POWERSHELL.md#ejecución-automática): ronda única, limpieza, registro e instalador para `LocalService` | Implementado y probado en PowerShell 5.1 y [7.6.6](../AGENTE-POWERSHELL.md#compatibilidad-con-powershell-766-bloques-10a-y-10b) (D-55) |
-| 10C | Activarlo en el KERASS real: `0006`, imágenes, reinicio y tarea | Sin autorizar |
+| 10C | Activarlo en el KERASS real: `0006`, imágenes, reinicio y tarea | [Procedimiento](../SERVIDOR.md#activar-0006-y-volver-atrás) y vuelta atrás [ensayados en bases desechables](../SERVIDOR.md#activación-limpieza-y-recuperación-ensayo-de-10c). La activación real, sin autorizar |
 | 10D | Laboratorio: red, certificado, instalación y 24 horas de funcionamiento | Sin autorizar. Exige decidir sobre los informes reales |
 
 - **Objetivo:** probar el recorrido completo en otro equipo y sin intervención manual.
