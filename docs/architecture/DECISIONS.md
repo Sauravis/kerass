@@ -574,7 +574,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Límites:** si un equipo pasa a otra organización del mismo servidor, el agente no lo sabe, y lo pendiente llegaría a la nueva. Otro programa de la misma cuenta puede alterar la cola.
 
-**Situación:** implementado y [validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios y una base desechable. También [validado en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7), en el laboratorio y contra una API imitada. La prueba contra el servicio KERASS real [está pendiente](../AGENTE-POWERSHELL.md#qué-falta-por-probar-del-envío) y requiere autorización.
+**Situación:** implementado y [validado en PowerShell 5.1](../AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9), con informes ficticios y una base desechable. También [validado en PowerShell 7.6.6](../AGENTE-POWERSHELL.md#validación-del-envío-en-powershell-7), en el laboratorio y contra una API imitada. En la 5.1 se ha [validado contra el servicio KERASS real](../AGENTE-POWERSHELL.md#validación-contra-el-kerass-real), con su base permanente y un informe ficticio; en la 7 [está pendiente](../AGENTE-POWERSHELL.md#qué-falta-por-probar-del-envío) y requiere autorización.
 
 ## 2. Requisitos técnicos aprobados
 
@@ -703,8 +703,7 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 |---|---|
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
-| Probar el alta y el envío desde PowerShell 7 contra la API real (D-49 y D-50) | Usarlos con esa versión |
-| Probar el envío de extremo a extremo contra el servicio KERASS real, con su base permanente (D-50) | Usarlo de verdad; requiere autorización expresa |
+| Probar el alta y el envío desde PowerShell 7 contra la API y el servicio KERASS reales (D-49 y D-50) | Usarlos con esa versión; requiere autorización expresa |
 | Decidir cuándo se admiten informes reales | Después de cerrar la entrega 7 de la fase 3 |
 | Volver a conectar con LEVIAIR y reanudar el envío de tickets (D-48) | Sin fecha; requiere autorización expresa |
 | Decidir la cuenta de Windows del agente programado; determina quién puede leer la credencial (D-05, D-43) | Entrega 10 de la fase 3 |

@@ -355,7 +355,7 @@ docker compose -f deploy/compose.yaml run --rm --build admin device list --organ
 
 `--build` solo hace falta la primera vez o si cambia el código. Arranca la base de datos si está apagada.
 
-> **La organización `Pruebas` permanece en la base del usuario.** Se creó en el bloque 4B.4, con el equipo `Puesto ficticio 1`; en el 4D se añadió `Puesto ficticio 2`. Son datos ficticios, sin accesos abiertos, y conservan sus entradas de auditoría. No se pueden borrar con la herramienta, porque la auditoría es inmutable.
+> **La organización `Pruebas` permanece en la base del usuario.** Se creó en el bloque 4B.4, con el equipo `Puesto ficticio 1`; en el 4D se añadió `Puesto ficticio 2`, que recibió otra alta y un informe ficticio en la [prueba de la entrega 9](AGENTE-POWERSHELL.md#validación-contra-el-kerass-real). Son datos ficticios, sin accesos abiertos, y conservan sus entradas de auditoría. No se pueden borrar con la herramienta, porque la auditoría es inmutable.
 
 | Orden | Qué hace |
 |---|---|
@@ -877,7 +877,7 @@ Obtenidos el 24 de diciembre de 2026 en el equipo de desarrollo, con Windows 10 
 - Una validación en curso no se interrumpe si el cliente se va: termina en 2 segundos como máximo.
 - Los 60 informes simultáneos miden el pico de memoria; tampoco son una prueba de carga.
 - La API no tiene comprobación de salud automática de Docker (`healthcheck`); la base de datos, sí.
-- **Solo informes ficticios:** el agente ya puede [enviarlos](AGENTE-POWERSHELL.md#envío-de-informes), pero únicamente a mano y se ha probado con una base desechable. No se ha usado contra la base real.
+- **Solo informes ficticios:** el agente ya puede [enviarlos](AGENTE-POWERSHELL.md#envío-de-informes), pero únicamente a mano. Se ha probado con una base desechable y, en PowerShell 5.1, [contra la base real](AGENTE-POWERSHELL.md#validación-contra-el-kerass-real) con un único informe ficticio.
 - RLS no protege si un atacante controla la API por completo ([explicación](#aislamiento-entre-organizaciones-y-equipos)).
 - No hay limpieza automática, copias de seguridad automáticas ni cifrado propio de la base.
 - No se ha medido la base con muchos informes.

@@ -1,6 +1,6 @@
 # Estado del trabajo
 
-> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, tras validar la entrega 9 en PowerShell 7. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
+> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, tras validar el envío contra el KERASS real. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
 
 ## En resumen
 
@@ -9,10 +9,10 @@
 - **Bloque 3B.3** (conexión con el LEVIAIR real): **completado, probado y aprobado**, con sus cinco entregas. [Guía y resultados](INTEGRACION-LEVIAIR.md).
 - **Bloque 4D** (alta desde el agente): **implementado, validado en PowerShell 5.1 y 7.6.6 y cerrado**. [Guía y resultados](AGENTE-POWERSHELL.md#alta-en-el-servicio-central).
 - **Entrega 9** (envío de informes desde el agente): **completada y validada con informes ficticios** en PowerShell 5.1, contra la API real con una base desechable, y en la 7.6.6, contra una API imitada. [Guía](AGENTE-POWERSHELL.md#envío-de-informes) y [resultados](AGENTE-POWERSHELL.md#pruebas-del-envío-entrega-9).
-- **Integración con el servicio KERASS real:** el envío está pendiente de una prueba de extremo a extremo, que necesita autorización.
+- **Envío al servicio KERASS real:** [validado de extremo a extremo](AGENTE-POWERSHELL.md#validación-contra-el-kerass-real) en PowerShell 5.1, con un equipo y un informe ficticios. Desde PowerShell 7 está pendiente y necesita autorización.
 - **Falta para terminar la fase 3:** cerrar las entregas 5 a 8 y la 10, que incluye el envío programado. Sin autorizar.
 - **Informes reales:** sin autorizar. No se envió ninguno en las pruebas de la entrega 9.
-- **Git:** publicado en GitHub hasta `d70ae8e`, que incluye 4D y su validación en PowerShell 7. La entrega 9 está en el commit local `4baac1b`, todavía sin publicar el 25 de diciembre. La documentación de su validación en PowerShell 7 es posterior a ese commit.
+- **Git:** publicado en GitHub hasta `ab5031c`, que incluye la entrega 9 (`4baac1b`) y su validación en PowerShell 7. La documentación de la prueba contra el KERASS real es posterior a ese commit.
 - **KERASS real:** detenido, con la base en la migración `0005` y sin configuración de LEVIAIR en la API.
 - **LEVIAIR real:** en marcha y separado de KERASS. Se conectó para la prueba y contiene un ticket ficticio, INC-000011, que no se debe modificar ni cerrar desde KERASS.
 
@@ -28,17 +28,20 @@
 | Certificado falso, con todo desechable | 17 correctas de 17 |
 | Alta contra una API con base desechable, repetida | 30 correctas de 30 |
 | Defectos introducidos a propósito | 16 detectados de 16 |
+| Extremo a extremo contra el KERASS real, con su base permanente | Correcto: guardado, conservado tras reiniciar y sin duplicados |
 | **En PowerShell 7.6.6, en el laboratorio** | |
 | Pruebas del agente | 226 correctas, 2 omitidas justificadamente y 0 fallidas |
 | Alta y envío contra una API imitada | 65 correctas de 65 |
 
-**Qué no se ha tocado:** no se enviaron informes reales. LEVIAIR no se utilizó ni se generaron tickets. La base real de KERASS siguió detenida. Los recursos de las pruebas se retiraron.
+**Qué no se ha tocado:** no se enviaron informes reales. LEVIAIR no se utilizó ni se generaron tickets. La base real de KERASS solo se usó en la prueba autorizada contra el KERASS real. Los recursos desechables de las demás pruebas se retiraron.
+
+**Privacidad:** los registros del servidor no contienen secretos ni datos personales. Con `-Verbose`, la consola local mostró rutas con el nombre del usuario de Windows: es una [limitación documentada](AGENTE-POWERSHELL.md#limitaciones).
 
 **Criterios de aceptación:** [cumplidos](architecture/PHASE-3.md#entrega-9-envío-desde-el-agente).
 
-**Pendiente, con autorización expresa:** probar el envío desde PowerShell 7 contra la API real, y desde cualquier versión contra el servicio KERASS real con su base permanente. [Detalle](AGENTE-POWERSHELL.md#qué-falta-por-probar-del-envío).
+**Pendiente, con autorización expresa:** probar el envío desde PowerShell 7 contra la API real y contra el servicio KERASS real. [Detalle](AGENTE-POWERSHELL.md#qué-falta-por-probar-del-envío).
 
-**Qué queda en el equipo:** `%LOCALAPPDATA%\KERASS-iso-9`, con la ISO de esta validación, sin secretos. La máquina virtual, su punto de control y las ISO se conservan: eliminarlos necesita autorización.
+**Qué queda en el equipo:** `%LOCALAPPDATA%\KERASS-iso-9`, con la ISO de la validación en PowerShell 7, sin secretos. En `%LOCALAPPDATA%\KERASS-backups`, la copia `kerass-antes-e2e-20261225-192408.dump` con su huella, anterior a la prueba contra el KERASS real; su contenido se comprobó, pero no se ha restaurado en otra base. La máquina virtual, su punto de control y las ISO se conservan: eliminarlos necesita autorización.
 
 ## Bloque 4D
 
@@ -52,7 +55,7 @@
 | Alta de «Puesto ficticio 2» en el entorno real | Correcta. Tras revocarla, la API la rechaza con 401 |
 | Informes y tickets creados | Ninguno |
 
-**Qué queda en el equipo:** la carpeta `%LOCALAPPDATA%\KERASS-puesto-ficticio-2`, con una credencial cifrada que ya no sirve. Borrarla necesita autorización. La identidad real del equipo, en `%LOCALAPPDATA%\KERASS`, no se ha usado. También queda `%LOCALAPPDATA%\KERASS-iso`, con la ISO de la validación, sin secretos.
+**Qué queda en el equipo:** la carpeta `%LOCALAPPDATA%\KERASS-puesto-ficticio-2`, con el informe ficticio de la entrega 9 y dos credenciales cifradas que ya no sirven: la última y una copia de la anterior. Borrarla necesita autorización. La identidad real del equipo, en `%LOCALAPPDATA%\KERASS`, no se ha usado. También queda `%LOCALAPPDATA%\KERASS-iso`, con la ISO de la validación, sin secretos.
 
 **Pendiente:** probar el alta desde PowerShell 7 contra el servicio real, y con una cuenta de servicio. [Detalle](AGENTE-POWERSHELL.md#validación-del-alta-en-powershell-7).
 
@@ -185,7 +188,7 @@ El funcionamiento está en la [guía del servicio](SERVIDOR.md#incidencias) y la
 
 | Base | Migraciones | Contenido |
 |---|---|---|
-| Real, `kerass-db-1`, en el volumen `kerass_database` | `0001` a `0005` | 1 organización, 2 equipos sin acceso, 3 informes, 1 incidencia abierta, 1 encargo enviado y 18 entradas de auditoría; todo ficticio |
+| Real, `kerass-db-1`, en el volumen `kerass_database` | `0001` a `0005` | 1 organización, 2 equipos sin acceso, 4 informes, 1 incidencia abierta, 1 encargo enviado y 21 entradas de auditoría; todo ficticio |
 | Desechable, `kerass-tests-db-1`, en memoria | Ninguna: se vacía al detenerla | Datos ficticios, que se crean de nuevo en cada prueba |
 
 La API real, `kerass-api-1`, usa la imagen de la entrega 1 de 3B.3. Se recreó en el bloque 4D solo con `compose.yaml`: **no tiene la configuración de LEVIAIR ni acceso a sus redes**. Para volver a conectarla hay que usar `compose.itsm.yaml`, con autorización.
@@ -219,7 +222,7 @@ Abrir Docker Desktop y esperar a que termine de arrancar. **Al abrirlo arrancan 
 
 ```bash
 git status --short --branch      # cambios sin commit y commits sin publicar
-git log -3 --format='%h %s'      # debe incluir 4baac1b, la entrega 9
+git log -3 --format='%h %s'      # debe incluir ab5031c
 powershell -NoProfile -Command "'{0:N2} GiB libres' -f ((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB)"
 ```
 

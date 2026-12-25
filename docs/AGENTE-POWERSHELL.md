@@ -4,13 +4,13 @@ Primera versión (0.1.0) del agente de KERASS, correspondiente a la **fase 1** d
 
 **El diagnóstico funciona solo en local:** no envía el informe, no repara nada y no necesita permisos de administrador ni instalar dependencias. Aparte, y solo si una persona lo pide, el equipo se puede [dar de alta](#alta-en-el-servicio-central) en el servicio central y [enviarle informes](#envío-de-informes) con otra orden.
 
-> **Los informes reales siguen sin autorizarse.** El envío solo se ha probado con informes ficticios y una base desechable.
+> **Los informes reales siguen sin autorizarse.** El envío solo se ha probado con informes ficticios.
 
 | Estado | Detalle |
 |---|---|
 | Pruebas automáticas | PowerShell 5.1.19041.6456, en el equipo de desarrollo: [228 correctas](#pruebas-del-envío-entrega-9). PowerShell 7.6.6, en el laboratorio: [124 correctas y 1 omitida](#pruebas-automáticas-finales-de-la-fase-2), al cerrar la fase 2, y [226 correctas y 2 omitidas](#validación-del-envío-en-powershell-7), de las 228 actuales |
 | [Alta en el servicio central](#alta-en-el-servicio-central) | Validada en PowerShell 5.1, contra la API real, y en [PowerShell 7.6.6](#validación-del-alta-en-powershell-7), contra una API imitada |
-| [Envío de informes](#envío-de-informes) | Validado con informes ficticios: en PowerShell 5.1, contra la API real con una base desechable; en [PowerShell 7.6.6](#validación-del-envío-en-powershell-7), **solo contra una API imitada** |
+| [Envío de informes](#envío-de-informes) | Validado con informes ficticios: en PowerShell 5.1, contra la API real con una base desechable y [contra el KERASS real](#validación-contra-el-kerass-real); en [PowerShell 7.6.6](#validación-del-envío-en-powershell-7), **solo contra una API imitada** |
 | Ejecución real en el [laboratorio](#validación-en-el-laboratorio-fase-2) | Windows 10 Enterprise Evaluation 22H2, con Windows PowerShell 5.1 y PowerShell 7.6.6 |
 | Todavía no validado | Windows 11, [aplazado](architecture/DECISIONS.md#d-32-validación-en-windows-11-aplazada) por requisitos de hardware |
 | Fase 1 | Cerrada documentalmente |
@@ -402,7 +402,7 @@ Las 41 y las 17 incluyen las comprobaciones de aislamiento y limpieza del propio
 - **Incidencias:** las abre el informe actual, no uno atrasado.
 - **Privacidad:** ningún secreto en mensajes, registros ni en claro en el disco.
 
-**LEVIAIR no se utilizó** y no se generó ningún ticket. Tampoco se usó la base real de KERASS.
+**LEVIAIR no se utilizó** y no se generó ningún ticket. Tampoco se usó la base real de KERASS, que se probó [aparte, el mismo día](#validación-contra-el-kerass-real).
 
 #### Validación del envío en PowerShell 7
 
@@ -424,13 +424,44 @@ Hecha el 25 de diciembre de 2026 en el cliente del laboratorio, con Windows 10 E
 
 **Qué no demuestra.** La API imitada funciona dentro de la propia prueba. Se ha validado el agente, no su conexión con el servicio KERASS.
 
+#### Validación contra el KERASS real
+
+Hecha el 25 de diciembre de 2026 en el equipo de desarrollo, con Windows PowerShell 5.1, la API y la base permanente de KERASS. Se usó solo el equipo «Puesto ficticio 2», de la organización `Pruebas`, y un informe sintético basado en `report-ok.json`.
+
+| Comprobación | Resultado |
+|---|---|
+| Alta con `Register-KerassAgent.ps1 -Replace` | Correcta |
+| Primer envío | Aceptado y guardado una sola vez, para el equipo correcto |
+| Huella SHA-256 | `dab25e11b337faf53094a04c2fa6d7bf0ee7891351b6a440498476f7ebd48112`, igual en el archivo y en la base |
+| Reinicio de la base y de la API | La fila sigue idéntica |
+| Reenvío de los mismos bytes | Reconocido como duplicado, sin crear otra fila |
+| Registros de la API y de la base | Sin secretos ni datos personales |
+| Credencial | Revocada al terminar. No quedan credenciales activas ni códigos abiertos |
+
+| Recuento en la base | Antes | Después |
+|---|---|---|
+| Informes | 3 | 4 |
+| Estados de equipos | 1 | 2 |
+| Credenciales, contando las revocadas | 3 | 4 |
+| Códigos de alta | 5 | 6 |
+| Entradas de auditoría | 18 | 21 |
+| Organizaciones / equipos | 1 / 2 | 1 / 2 |
+| Incidencias / tickets / autorizaciones de envío | 1 / 1 / 1 | 1 / 1 / 1 |
+| Migraciones | 5 | 5 |
+
+- **LEVIAIR no se conectó ni se modificó.** Sus seis contenedores siguieron en marcha. No se crearon tickets en KERASS ni se modificó el existente.
+- **Copia de seguridad previa:** creada, con su SHA-256 comprobado, leída entera y con sus filas comparadas con la base. **No se restauró en otra base.**
+- **Al terminar,** la API y la base quedaron detenidas.
+
+**Incidencia de privacidad.** El envío se lanzó con `-Verbose`, y PowerShell mostró las rutas de los módulos que cargaba, del tipo `C:\Users\<usuario>\...`, con el nombre del usuario de Windows. Solo salieron en la consola local: no se enviaron al servidor ni aparecen en sus registros. No es un defecto funcional del agente, pero sí una [limitación](#limitaciones) de la salida detallada.
+
 #### Qué falta por probar del envío
 
 | Recorrido | PowerShell 5.1 | PowerShell 7.6.6 |
 |---|---|---|
 | Contra una API imitada | No hace falta: se probó con la real | **Validado** |
 | Contra la API real, con una base desechable | **Validado** | Pendiente |
-| Contra el servicio KERASS real, con su base permanente | Pendiente | Pendiente |
+| Contra el servicio KERASS real, con su base permanente | [**Validado**](#validación-contra-el-kerass-real) | Pendiente |
 
 Lo pendiente necesita autorización expresa. Tampoco se ha probado con una cuenta de servicio ni desde un equipo distinto del que aloja el servidor.
 
@@ -574,7 +605,8 @@ Los resultados obtenidos están en [Validación del envío en PowerShell 7](#val
 - **Se ejecuta a mano:** no hay tarea programada, ni para el diagnóstico ni para el envío. Corresponde a la entrega 10.
 - **Los informes reales no están autorizados.** El [envío](#envío-de-informes) solo se ha probado con informes ficticios.
 - **En PowerShell 7, el alta y el envío solo se han probado contra una API imitada.** En la 5.1 se han probado contra la API real.
-- **El envío no se ha probado contra el servicio KERASS real y su base permanente,** en ninguna versión. Requiere [autorización](#qué-falta-por-probar-del-envío).
+- **El envío contra el servicio KERASS real solo se ha probado en PowerShell 5.1,** con un informe ficticio. En la 7 requiere [autorización](#qué-falta-por-probar-del-envío).
+- **`-Verbose` puede mostrar el nombre del usuario de Windows,** dentro de las rutas de los módulos que carga PowerShell. Solo aparece en la consola local, pero conviene no usarlo si la salida se va a guardar o compartir, o revisarla antes.
 - **La credencial depende de la cuenta de Windows:** si el agente pasa a ejecutarse con otra, hay que repetir el alta.
 - **El alta y el envío usan solo TLS 1.2 y no admiten proxy.** Basta para el uso actual, dentro del mismo equipo.
 - **No crea tickets en LEVIAIR** ni en otra plataforma.
