@@ -1,6 +1,6 @@
 # Modelo de seguridad
 
-> **Estado: diseño, con una parte implementada en la fase 1.** El agente local ya aplica el filtro de privacidad, el identificador aleatorio, la validación de la configuración y la ausencia de ejecución de texto. En el servicio están implementados HTTPS, el aislamiento por filas, las credenciales por equipo, su revocación y los límites ([guía](../SERVIDOR.md)). Los [controles exigidos antes de recibir informes](#controles-antes-de-recibir-informes) están comprobados (D-53), y la limpieza y las copias, implementadas y sin aplicar al entorno real (D-54). En el agente, el alta y la [credencial protegida](../AGENTE-POWERSHELL.md#cómo-se-protege-la-credencial) (bloque 4D). Lo relativo al panel y a las reparaciones es **diseño futuro**. Están **aprobados** la privacidad (D-19) y los requisitos de identidad estable (R-2), recuperación segura (R-5), ausencia de comandos arbitrarios (R-6) y límites de las reparaciones (R-7). Los mecanismos concretos son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md). Este documento no sustituye a una revisión de seguridad antes de un uso real.
+> **Estado: diseño, con una parte implementada en la fase 1.** El agente local ya aplica el filtro de privacidad, el identificador aleatorio, la validación de la configuración y la ausencia de ejecución de texto. En el servicio están implementados HTTPS, el aislamiento por filas, las credenciales por equipo, su revocación y los límites ([guía](../SERVIDOR.md)). Los [controles exigidos antes de recibir informes](#controles-antes-de-recibir-informes) están comprobados (D-53), y la limpieza y las copias, implementadas y disponibles en el entorno real, sin programar (D-54). En el agente, el alta y la [credencial protegida](../AGENTE-POWERSHELL.md#cómo-se-protege-la-credencial) (bloque 4D). Lo relativo al panel y a las reparaciones es **diseño futuro**. Están **aprobados** la privacidad (D-19) y los requisitos de identidad estable (R-2), recuperación segura (R-5), ausencia de comandos arbitrarios (R-6) y límites de las reparaciones (R-7). Los mecanismos concretos son **recomendaciones**. El detalle está en [DECISIONS.md](DECISIONS.md). Este documento no sustituye a una revisión de seguridad antes de un uso real.
 
 KERASS es un objetivo atractivo: quien controle un sistema capaz de actuar sobre muchos equipos podría controlarlos todos. Por eso las reparaciones llegan tarde en el plan y con barreras independientes.
 
@@ -283,7 +283,7 @@ Revisados en la entrega 7 ([D-53](DECISIONS.md#d-53-controles-de-seguridad-antes
 | Aislamiento | RLS forzado en todas las tablas con datos | Desechable | En la base real solo hay una organización |
 | Un solo puerto publicado | `127.0.0.1:5443`; la base, ninguno | Archivos, de forma automática; en la real, a mano | No se vigilan los contenedores en marcha |
 
-**Cumplirlos no autoriza a recibir informes reales.** Esa decisión es aparte. La entrega 8 ya aporta la limpieza y las copias, pero no están aplicadas al entorno real ni programadas.
+**Cumplirlos no autoriza a recibir informes reales.** Esa decisión es aparte. La entrega 8 ya aporta la limpieza y las copias, disponibles en el entorno real desde el bloque 10C, con las copias programadas; la limpieza no se ha usado en él.
 
 ### Ejecución desatendida
 

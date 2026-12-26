@@ -77,6 +77,13 @@ function Invoke-Docker {
 
 function Get-DefaultDirectory { Join-Path $env:LOCALAPPDATA 'KERASS-backups\automaticas' }
 
+# Qué otras cuentas pueden abrir la carpeta de copias, además del usuario, los administradores y el sistema.
+function Get-OtherReader {
+    param([string]$Path)
+    $allowed = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value, 'S-1-5-32-544', 'S-1-5-18'
+    @((Get-Acl -LiteralPath $Path).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.AccessControlType -eq 'Allow' -and $allowed -cnotcontains $_.IdentityReference.Value } | ForEach-Object { $_.IdentityReference.Value })
+}
+
 # Las copias contienen datos: solo pueden abrirlas el usuario, los administradores y el sistema, y nunca van en un repositorio.
 function Initialize-Directory {
     param([string]$Path)
@@ -85,14 +92,12 @@ function Initialize-Directory {
         if (Test-Path -LiteralPath (Join-Path $folder '.git')) { Stop-Step 'carpeta' 'La carpeta de copias no puede estar dentro de un repositorio de Git.' }
     }
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $allowed = $user, 'S-1-5-32-544', 'S-1-5-18'
     if (-not [IO.Directory]::Exists($full)) {
         [void][IO.Directory]::CreateDirectory($full)
         & icacls.exe $full /inheritance:r /grant:r "*${user}:(OI)(CI)F" '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null
         if ($LASTEXITCODE -ne 0) { [IO.Directory]::Delete($full); Stop-Step 'permisos' 'No se han podido restringir los permisos de la carpeta de copias.' }
     }
-    $others = @((Get-Acl -LiteralPath $full).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.AccessControlType -eq 'Allow' -and $allowed -cnotcontains $_.IdentityReference.Value })
-    if ($others.Count) { Stop-Step 'permisos' 'Otras cuentas de este equipo pueden abrir la carpeta de copias. Usa una carpeta que no exista todavía.' }
+    if (@(Get-OtherReader $full).Count) { Stop-Step 'permisos' 'Otras cuentas de este equipo pueden abrir la carpeta de copias. Usa una carpeta que no exista todavía.' }
     $full
 }
 
@@ -301,4 +306,4 @@ function Confirm-Backup {
     finally { Remove-Restore $label }
 }
 
-Export-ModuleMember -Function Stop-Step, Get-StepCode, Write-KerassLog, Invoke-Docker, Get-DefaultDirectory, Initialize-Directory, Lock-Directory, Get-FreeBytes, Confirm-Space, New-Backup, Publish-Backup, Repair-Directory, Remove-OldBackup, Get-ManagedBackup, Read-Manifest, Confirm-Backup, Get-LatestBackup, Test-Due, Get-CleanTime, Set-CleanTime
+Export-ModuleMember -Function Stop-Step, Get-StepCode, Write-KerassLog, Invoke-Docker, Get-DefaultDirectory, Get-OtherReader, Initialize-Directory, Lock-Directory, Get-FreeBytes, Confirm-Space, New-Backup, Publish-Backup, Repair-Directory, Remove-OldBackup, Get-ManagedBackup, Read-Manifest, Confirm-Backup, Get-LatestBackup, Test-Due, Get-CleanTime, Set-CleanTime

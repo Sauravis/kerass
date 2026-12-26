@@ -113,6 +113,8 @@ function Get-CertificateCheck {
 
 function Get-BackupCheck {
     param([string]$Directory)
+    # Con la carpeta abierta, el mantenimiento se niega a usarla y no escribe en su registro: hay que decirlo aquí.
+    if ([IO.Directory]::Exists($Directory) -and @(Get-OtherReader $Directory).Count) { New-Check 'Carpeta de copias' 'aviso' 'Otras cuentas pueden abrirla: no se hacen copias nuevas.' 'copias_permisos' }
     $latest = Get-LatestBackup $Directory
     if (-not $latest) { New-Check 'Última copia' 'aviso' 'No hay ninguna copia automática válida.' 'sin_copia' }
     else {
@@ -263,4 +265,26 @@ function New-MaintenanceTask {
         -Settings (New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries)
 }
 
-Export-ModuleMember -Function New-Check, Test-Docker, Get-ServiceContainer, Get-ContainerCheck, Get-HttpResult, Get-CertificateResult, Get-CertificateCheck, Get-BackupCheck, Get-SpaceCheck, Get-TaskCheck, Get-KerassTask, Get-ServiceStatus, Get-Summary, Show-Notice, Send-Notice, Get-OtherWriter, New-MaintenanceTask
+# El identificador de una cuenta. Windows devuelve el nombre de otra forma al leer la tarea. Vacío si no existe.
+function Get-AccountSid { param([string]$Name) try { (New-Object Security.Principal.NTAccount $Name).Translate([Security.Principal.SecurityIdentifier]).Value } catch { '' } }
+
+# En qué se diferencia una tarea de la que crearía el instalador desde esa carpeta. Sin resultado: es la misma.
+# La limpieza no cuenta: es una opción, y quien llama dice si la tarea la tiene.
+function Compare-MaintenanceTask {
+    param($Task, [string]$Folder)
+    $clean = Test-CleaningTask $Task
+    $good = New-MaintenanceTask $Folder -Clean:$clean
+    # Sin distinguir mayúsculas, como Windows en las rutas.
+    $orders = foreach ($one in $Task, $good) { @($one.Actions | ForEach-Object { if ($_.PSObject.Properties['Execute']) { "$($_.Execute) $($_.Arguments) $($_.WorkingDirectory)" } else { 'otra' } }) -join "`n" }
+    if ($orders[0] -ne $orders[1]) { 'No ejecuta los scripts de esta carpeta con las opciones previstas.' }
+    if ((Get-AccountSid $Task.Principal.UserId) -cne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) { 'No usa esta cuenta.' }
+    if ("$($Task.Principal.LogonType) $($Task.Principal.RunLevel)" -cne 'Interactive Limited') { 'Guarda una contraseña o usa permisos elevados.' }
+    $times = foreach ($one in $Task, $good) { @($one.Triggers | ForEach-Object { $again = $_.Repetition; "$($_.CimClass.CimClassName) $($_.Enabled) $($_.EndBoundary) $(if ($again) { "$($again.Interval) $($again.Duration)" })" }) -join '|' }
+    if ($times[0] -cne $times[1]) { 'No se repite cada hora sin fecha de fin.' }
+    $limits = foreach ($one in $Task, $good) { $s = $one.Settings; "$($s.MultipleInstances) $($s.ExecutionTimeLimit) $($s.StartWhenAvailable) $($s.DisallowStartIfOnBatteries) $($s.StopIfGoingOnBatteries) $($s.RunOnlyIfIdle) $($s.RunOnlyIfNetworkAvailable)" }
+    if ($limits[0] -cne $limits[1]) { 'Tiene otros límites: podría coincidir consigo misma, cortarse antes o no arrancar.' }
+    if (-not $Task.Settings.Enabled) { 'Está desactivada.' }
+}
+function Test-CleaningTask { param($Task) [bool]@($Task.Actions | Where-Object { $_.PSObject.Properties['Arguments'] -and $_.Arguments -match '(^|\s)-Clean\b' }).Count }
+
+Export-ModuleMember -Function New-Check, Test-Docker, Get-ServiceContainer, Get-ContainerCheck, Get-DatabaseCheck, Get-HttpResult, Get-CertificateResult, Get-CertificateCheck, Get-BackupCheck, Get-SpaceCheck, Get-TaskCheck, Get-KerassTask, Get-ServiceStatus, Get-Summary, Show-Notice, Send-Notice, Get-OtherWriter, New-MaintenanceTask, Compare-MaintenanceTask, Test-CleaningTask

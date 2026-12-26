@@ -1,6 +1,6 @@
 # Estado del trabajo
 
-> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 25, tras implementar los bloques 10A y 10B, operación y ejecución automática, y comprobarlos en PowerShell 7.6.6. Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
+> Resumen para retomar KERASS. Escrito el 24 de diciembre de 2026 y actualizado el 26, tras activar el servidor real en el bloque 10C (fases 1 a 3). Describe ese momento: antes de seguir, conviene comprobar que nada ha cambiado.
 
 ## En resumen
 
@@ -12,17 +12,20 @@
 - **Envío al servicio KERASS real:** [validado de extremo a extremo](AGENTE-POWERSHELL.md#validación-contra-el-kerass-real) en PowerShell 5.1, con un equipo y un informe ficticios. Desde PowerShell 7 está pendiente y necesita autorización.
 - **Entrega 5** (consulta del estado y de los informes con la herramienta): **completada**. Probada en una base desechable, con 714 pruebas correctas de 714. [Guía](SERVIDOR.md#consultar-el-estado-y-los-informes) y [resultados](SERVIDOR.md#consulta-de-informes-entrega-5). [Comprobada en la base real](#entrega-5), con datos ficticios.
 - **Entrega 6** (fallos y límites): **completada**, con pruebas de caída de PostgreSQL y la [descripción de la API](CONTRATO.md#descripción-de-la-api). No cambió el servicio. [Resultados](#entrega-6).
-- **Entrega 7** (controles de seguridad exigidos antes de recibir informes reales): **completada**. Corrigió un defecto de la API, que **todavía no está aplicado al KERASS real**. No autoriza informes reales. [Resultados y límites](#entrega-7).
-- **Entrega 8** (limpieza, copias y capacidad): **completada en bases desechables**. `0006` **no está aplicada al KERASS real** y nada está programado. [Resultados y límites](#entrega-8).
-- **Bloques 10A y 10B** (operación del servidor y agente desatendido): **implementados y probados en entornos desechables**, en PowerShell 5.1 y 7.6.6, sin instalar ni activar nada. [Resultados y límites](#bloques-10a-y-10b).
-- **Ensayo de 10C:** la activación, la limpieza y la vuelta atrás están **probadas en bases desechables** con PowerShell 5.1; la limpieza y la restauración, también en la 7.6.6. El [procedimiento](SERVIDOR.md#activar-0006-y-volver-atrás) está documentado. No se ha activado nada en el KERASS real. [Resultados](SERVIDOR.md#activación-limpieza-y-recuperación-ensayo-de-10c).
-- **Falta para terminar la fase 3:** activar lo anterior en el KERASS real (10C) y probarlo en el laboratorio (10D). Sin autorizar.
+- **Entrega 7** (controles de seguridad exigidos antes de recibir informes reales): **completada**. Corrigió un defecto de la API; la corrección está en el KERASS real desde 10C. No autoriza informes reales. [Resultados y límites](#entrega-7).
+- **Entrega 8** (limpieza, copias y capacidad): **completada en bases desechables**. `0006` está aplicada al KERASS real desde 10C; la limpieza no se ha usado en él. [Resultados y límites](#entrega-8).
+- **Bloques 10A y 10B** (operación del servidor y agente desatendido): **implementados y probados en entornos desechables**, en PowerShell 5.1 y 7.6.6. La tarea de mantenimiento está instalada desde 10C; el agente, no. [Resultados y límites](#bloques-10a-y-10b).
+- **Ensayo de 10C:** la activación, la limpieza y la vuelta atrás están **probadas en bases desechables** con PowerShell 5.1; la limpieza y la restauración, también en la 7.6.6. El [procedimiento](SERVIDOR.md#activar-0006-y-volver-atrás) está documentado. [Resultados](SERVIDOR.md#activación-limpieza-y-recuperación-ensayo-de-10c).
+- **Bloque 10C, fases 1 a 3:** **completadas** el 26 de diciembre de 2026. KERASS real está activado, con `0006` y los datos anteriores idénticos. [Resultados](SERVIDOR.md#activación-del-kerass-real-bloque-10c-fases-1-a-3).
+- **Tarea de mantenimiento (resto de 10C):** **instalada el 26 de diciembre de 2026, sin limpieza.** El encargo la llamó «10D», pero aquí 10D sigue siendo el agente y el laboratorio. Se corrigieron antes los permisos de la carpeta del repositorio. [Guía](SERVIDOR.md#mantenimiento-programado) y [resultados](SERVIDOR.md#instalación-de-la-tarea-de-mantenimiento). Se ejecuta a su hora. **Pendiente:** ver una copia hecha por la propia tarea, que toca a las 21:20 del 26 de diciembre, y decidir sobre las notificaciones de Windows, hoy desactivadas.
+- **Falta para terminar la fase 3:** el agente y el laboratorio (10D). Sin autorizar. No hay informes automáticos.
 - **Informes reales:** sin autorizar. No se envió ninguno en las pruebas de la entrega 9.
 - **Git:** para saber qué está guardado y publicado, consultar `git status` y `git log`.
-- **KERASS real:** detenido, con la base en la migración `0005` y sin configuración de LEVIAIR en la API.
+- **KERASS real:** en marcha, con las migraciones `0001` a `0006`, la API nueva por HTTPS en `127.0.0.1:5443` y sin configuración de LEVIAIR.
+- **Copias del KERASS real:** la previa a 10C, en `%LOCALAPPDATA%\KERASS-backups\antes-10c`, y la posterior a `0006`, `kerass-auto-20261225-233149`, en `automaticas`. Las dos, restauradas y comparadas. No borrarlas. La segunda está también en `posterior-0006`, fuera de la rotación.
 - **LEVIAIR real:** en marcha y separado de KERASS. Se conectó para la prueba y contiene un ticket ficticio, INC-000011, que no se debe modificar ni cerrar desde KERASS.
 
-> **No conectar el nginx de LEVIAIR real a ninguna red ni reanudar el envío sin autorización.** **Tampoco usar `docker compose up` en el KERASS real:** aplicaría `0006`. Antes hacen falta una copia de seguridad comprobada y autorización (D-44).
+> **No conectar el nginx de LEVIAIR real a ninguna red ni reanudar el envío sin autorización.** **Tampoco usar `docker compose up` en el KERASS real:** aplicaría cualquier migración nueva. Antes hacen falta una copia de seguridad comprobada y autorización (D-44).
 
 ## Bloques 10A y 10B
 
@@ -35,13 +38,13 @@
 | Servidor, sin cambios en su código | 793 de 793 |
 | Defectos introducidos a propósito | 24 detectados de 24; dos, tras reforzar las pruebas |
 
-**PowerShell 7.6.6:** [probada en el equipo de desarrollo](AGENTE-POWERSHELL.md#compatibilidad-con-powershell-766-bloques-10a-y-10b), sin instalarla. Las baterías del agente y del servidor no se repitieron tras corregir los guiones de prueba, porque su código no cambió. **Sin probar:** instalaciones reales, tareas de Windows y activación en el laboratorio.
+**PowerShell 7.6.6:** [probada en el equipo de desarrollo](AGENTE-POWERSHELL.md#compatibilidad-con-powershell-766-bloques-10a-y-10b), sin instalarla. Las baterías del agente y del servidor no se repitieron tras corregir los guiones de prueba, porque su código no cambió. **Sin probar en estos bloques:** instalaciones reales, tareas de Windows y el laboratorio.
 
 **Qué queda preparado:** `Get-KerassStatus.ps1`, `Switch-KerassService.ps1`, `Invoke-KerassMaintenance.ps1 -IfDue`, `Install-KerassMaintenanceTask.ps1`, `Invoke-KerassRound.ps1` e `Install-KerassAgent.ps1`. Los dos instaladores solo validan si no se pide otra cosa.
 
-**Qué lo impide hoy:** la carpeta del repositorio la pueden modificar otras cuentas del equipo; el certificado solo es de confianza para el usuario, no para `LocalService`; falta `0006` para poder limpiar; y los informes reales no están autorizados.
+**Qué impide hoy el agente desatendido:** el certificado solo es de confianza para el usuario, no para `LocalService`; y los informes reales no están autorizados.
 
-**Qué no se ha tocado:** ni el KERASS real, ni LEVIAIR, ni las tareas, permisos o certificados de Windows.
+**Qué no se tocó en estos bloques:** ni el KERASS real, ni LEVIAIR, ni las tareas, permisos o certificados de Windows.
 
 Guías: [operación](SERVIDOR.md#operación) y [ejecución automática](AGENTE-POWERSHELL.md#ejecución-automática).
 
@@ -57,7 +60,7 @@ Guías: [operación](SERVIDOR.md#operación) y [ejecución automática](AGENTE-P
 
 **Qué se ejecuta a mano:** `Invoke-KerassMaintenance.ps1`, con `-Clean` si además se quiere limpiar. La tarea y los avisos se prepararon después, en el [bloque 10A](#bloques-10a-y-10b).
 
-**Para aplicarla al KERASS real**, con autorización: copia comprobada, volver a crear las imágenes y aplicar `0006`.
+**En el KERASS real:** `0006`, las imágenes y las copias están desde el bloque 10C. La limpieza no se ha usado.
 
 **Límites**
 
@@ -79,7 +82,7 @@ Guías: [operación](SERVIDOR.md#operación) y [ejecución automática](AGENTE-P
 | TLS | 1.0 y 1.1, rechazadas; 1.2 y 1.3, aceptadas |
 | Defecto encontrado y corregido | Si PostgreSQL cancelaba una orden (`57014`), la API respondía 500 en vez de 503. Con los plazos reales: 27 de 60 envíos bloqueados antes y ninguno después |
 
-**Pendiente de aplicar:** el KERASS real tendrá la corrección cuando se vuelva a crear su imagen.
+**Aplicado:** el KERASS real tiene la corrección desde el bloque 10C, al crear de nuevo su imagen.
 
 **Límites**
 
@@ -174,7 +177,7 @@ Guías: [operación](SERVIDOR.md#operación) y [ejecución automática](AGENTE-P
 
 **Copia de seguridad previa:** `kerass-antes-0005-20261224-205619.dump`, en `%LOCALAPPDATA%\KERASS-backups`, con su huella SHA-256 al lado. Es anterior a `0003` y no contiene los datos de la entrega 4.
 
-**Imágenes:** `kerass-api:dev` y `kerass-admin:dev` son las `3b3-prueba`, comprobadas archivo por archivo con el commit `3039cdd`. Las anteriores conservan la etiqueta `antes-3b3`. Compilar de la forma habitual volverá a descargar los mismos paquetes de NuGet: hay que avisar antes.
+**Imágenes,** hasta el bloque 10C: `kerass-api:dev` y `kerass-admin:dev` eran las `3b3-prueba`, comprobadas archivo por archivo con el commit `3039cdd`. Las anteriores conservan la etiqueta `antes-3b3`. Compilar de la forma habitual volverá a descargar los mismos paquetes de NuGet: hay que avisar antes.
 
 **Qué falta fuera de 3B.3:** las entregas pendientes de 3A. El agente ya puede enviar informes (entrega 9), pero los reales no están autorizados y el envío de tickets sigue en pausa. Las [limitaciones](INTEGRACION-LEVIAIR.md#limitaciones) están en la guía.
 
@@ -290,16 +293,16 @@ El funcionamiento está en la [guía del servicio](SERVIDOR.md#incidencias) y la
 
 | Base | Migraciones | Contenido |
 |---|---|---|
-| Real, `kerass-db-1`, en el volumen `kerass_database` | `0001` a `0005` | 1 organización, 2 equipos sin acceso, 4 informes, 1 incidencia abierta, 1 encargo enviado y 21 entradas de auditoría; todo ficticio |
+| Real, `kerass-db-1`, en el volumen `kerass_database` | `0001` a `0006` | 1 organización, 2 equipos sin acceso, 4 informes, 1 incidencia abierta, 1 encargo enviado y 21 entradas de auditoría; todo ficticio |
 | Desechable, `kerass-tests-db-1`, en memoria | Ninguna: se vacía al detenerla | Datos ficticios, que se crean de nuevo en cada prueba |
 
-La API real, `kerass-api-1`, usa la imagen de la entrega 1 de 3B.3. Se recreó en el bloque 4D solo con `compose.yaml`: **no tiene la configuración de LEVIAIR ni acceso a sus redes**. Para volver a conectarla hay que usar `compose.itsm.yaml`, con autorización.
+La API real, `kerass-api-1`, usa la imagen creada en el bloque 10C y se recreó solo con `compose.yaml`: **no tiene la configuración de LEVIAIR ni acceso a sus redes**. Para volver a conectarla hay que usar `compose.itsm.yaml`, con autorización.
 
 ## Contenedores, imágenes y servicios
 
 | Contenedor | Estado | Después de reiniciar el equipo |
 |---|---|---|
-| `kerass-db-1` y `kerass-api-1` | Detenidos. Se arrancan con `Switch-KerassService.ps1 -Action Start` | No arrancan solos: se crearon antes de cambiar la política de reinicio |
+| `kerass-db-1` y `kerass-api-1` | En marcha. Se detienen y arrancan con `Switch-KerassService.ps1` | Arrancan al abrir Docker Desktop, salvo que se detuvieran a mano; configurado, sin probar en los reales |
 | `kerass-itsm-proxy-1` | Detenido y desconectado de LEVIAIR | No arranca solo |
 | `kerass-migrate-1`, `kerass-certificate-1` y `kerass-itsm-certificate-1` | Terminados | No arrancan solos |
 | Los de las copias, `kerass-leviair-copia*` y `kerass-itsm-prueba*` | Detenidos | No arrancan solos |
@@ -308,7 +311,8 @@ La API real, `kerass-api-1`, usa la imagen de la entrega 1 de 3B.3. Se recreó e
 
 | Imagen | Para qué |
 |---|---|
-| `kerass-api:dev` y `kerass-admin:dev` | Las que usa el entorno real. Son las mismas que `3b3-prueba` |
+| `kerass-api:dev` y `kerass-admin:dev` | Las que usa el entorno real, creadas en el bloque 10C |
+| Etiqueta `antes-10c` | La versión anterior, para volver atrás. No borrarlas |
 | `kerass-tests:dev` y `kerass-certificate:dev` | Pruebas y creación del certificado |
 | Etiqueta `mantenimiento-prueba` | Pruebas y medición de la entrega 8 |
 | Etiquetas `antes-3b3`, `3b2-prueba` y `3b3-prueba` | Versión anterior y validación de 3B.2 y 3B.3 |
@@ -333,14 +337,14 @@ powershell -NoProfile -Command "'{0:N2} GiB libres' -f ((Get-CimInstance Win32_O
 
 ### 2. Comprobar la base real, si hace falta
 
-Esto la arranca sin aplicar migraciones:
+Si está detenida, esto la arranca sin aplicar migraciones:
 
 ```bash
 docker start kerass-db-1
 docker exec kerass-db-1 psql -U postgres -d kerass -Atc "SELECT name FROM schema_migrations ORDER BY name"
 ```
 
-Deben aparecer cinco, de `0001_initial.sql` a `0005_itsm_pause.sql`. Para usar también la API: `docker start kerass-api-1`. Las pruebas no necesitan ninguna de las dos.
+Deben aparecer seis, de `0001_initial.sql` a `0006_retention.sql`. Para usar también la API: `docker start kerass-api-1`. Las pruebas no necesitan ninguna de las dos.
 
 ### 3. Batería completa con la imagen definitiva
 
@@ -391,7 +395,7 @@ Tarda unos 5 minutos: la reserva de un envío interrumpido caduca a los 2 minuto
 2. Revisión del usuario: hecha. Los [resultados](SERVIDOR.md#incidencias-y-tickets-bloque-3b1) están anotados.
 3. Hecho después: publicación de los commits y limpieza de los recursos de 3B.1. También la aplicación de `0003` y `0004` a la base real, en la entrega 2 de 3B.3.
 
-**Sin autorizar:** el envío de informes reales, los bloques 10C y 10D, volver a conectar con el LEVIAIR real, y hacer commits, push, etiquetas o releases.
+**Sin autorizar:** el envío de informes reales, la limpieza en la base real, el agente y el bloque 10D, volver a conectar con el LEVIAIR real, y hacer commits, push, etiquetas o releases.
 
 ## Anexo: scripts del recorrido por HTTPS
 

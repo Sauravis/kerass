@@ -29,7 +29,7 @@ docker compose -f deploy/compose.yaml run --rm --build tests
 docker compose -f deploy/compose.yaml --profile test rm -sf tests-db tests-migrate
 
 # Arrancar la base de datos, aplicar las migraciones pendientes y arrancar el servicio.
-# ATENCIÓN: aplicaría 0006 a la base real, y no está autorizado. Antes, una copia (más abajo, en "Copias de seguridad")
+# ATENCIÓN: en el entorno real aplicaría cualquier migración nueva y exige autorización. Antes, una copia (más abajo, en "Copias de seguridad")
 docker compose -f deploy/compose.yaml up -d --build
 
 # Comprobar la configuración de los contenedores, sin arrancar nada (más abajo, en "Comprobar la configuración")
@@ -323,7 +323,7 @@ PostgreSQL 18 en un contenedor propio. Escriben en ella las rutas de alta e info
 
 Una **migración** es un cambio de estructura en un archivo numerado de `deploy/db/migrations/`. El servicio `migrate` aplica las que faltan, cada una entera o nada, y termina. Una migración aplicada no se modifica: se añade otra.
 
-> **La base del usuario está al día, con `0001` a `0005`.** `docker compose up` aplicaría cualquier migración nueva. Antes hacen falta una [copia de seguridad](#copias-de-seguridad) comprobada y autorización (D-44). **`0006`, de la [limpieza](#conservación-y-limpieza), está sin aplicar:** hasta que se autorice, no usar `up` en ese entorno.
+> **La base del usuario está al día, con `0001` a `0006`,** desde el [bloque 10C](#activación-del-kerass-real-bloque-10c-fases-1-a-3). `docker compose up` aplicaría cualquier migración nueva. Antes hacen falta una [copia de seguridad](#copias-de-seguridad) comprobada y autorización (D-44). Sin ella, no usar `up` en ese entorno.
 
 ### Aislamiento entre organizaciones y equipos
 
@@ -474,7 +474,7 @@ Para distinguir un reenvío de un conflicto se guarda una **huella** SHA-256 de 
 docker compose -f deploy/compose.yaml run --rm --no-deps admin data status
 ```
 
-> Necesita `0006` y una imagen de la herramienta creada después. El entorno del usuario no tiene ninguna de las dos.
+> Necesita `0006` y una imagen de la herramienta creada después. El entorno del usuario tiene las dos desde el [bloque 10C](#activación-del-kerass-real-bloque-10c-fases-1-a-3), pero la limpieza no se ha usado en él.
 
 ### Copias de seguridad
 
@@ -518,7 +518,7 @@ Una copia sin restaurar no está comprobada.
 
 ### Activar `0006` y volver atrás
 
-> **Procedimiento ensayado el 25 de diciembre de 2026 con bases y volúmenes desechables** ([resultados](#activación-limpieza-y-recuperación-ensayo-de-10c)). **No se ha ejecutado en el KERASS real:** cada uso exige autorización expresa. Los nombres de abajo son los reales; el ensayo usó otros.
+> **Procedimiento ensayado el 25 de diciembre de 2026 con bases y volúmenes desechables** ([resultados](#activación-limpieza-y-recuperación-ensayo-de-10c)). **La activación se hizo en el KERASS real el 26 de diciembre de 2026** ([resultados](#activación-del-kerass-real-bloque-10c-fases-1-a-3)); la vuelta atrás, no, porque no hizo falta. Cada uso exige autorización expresa. Los nombres de abajo son los reales; el ensayo usó otros.
 
 **Prohibido, también en una emergencia:**
 
@@ -676,7 +676,7 @@ Los mensajes de `pg_restore` están en inglés y no dicen cómo seguir: para eso
 
 ## Operación
 
-> Bloque 10A, implementado y probado con contenedores desechables el 25 de diciembre de 2026 ([D-55](architecture/DECISIONS.md#d-55-estado-mantenimiento-programado-y-agente-desatendido)). **La tarea programada no está instalada** y la política de reinicio no está aplicada a los contenedores reales. [Qué falta activar](#qué-hay-que-activar-a-mano).
+> Bloque 10A, implementado y probado con contenedores desechables el 25 de diciembre de 2026 ([D-55](architecture/DECISIONS.md#d-55-estado-mantenimiento-programado-y-agente-desatendido)). La política de reinicio está aplicada a los contenedores reales desde el [bloque 10C](#activación-del-kerass-real-bloque-10c-fases-1-a-3). La tarea de mantenimiento está [instalada](#instalación-de-la-tarea-de-mantenimiento), sin limpieza. [Qué falta activar](#qué-hay-que-activar-a-mano).
 
 ### Ver el estado
 
@@ -696,6 +696,8 @@ Comprueba Docker, PostgreSQL, la API (`/health/live` y `/health/ready`), el cert
 Avisa si el certificado caduca en 30 días o menos, si la última copia válida tiene dos días o más, si quedan menos de 10 GB, si faltan migraciones o si una tarea falta, está repetida, desactivada o falló.
 
 Con `-Notify` muestra además una notificación de Windows. Repite el mismo aviso como mucho cada 12 horas y no molesta si KERASS está detenido con normalidad. Si Windows no puede mostrarla, lo dice y lo anota en `mantenimiento.log`. En PowerShell 7 no hay notificaciones.
+
+> **Hoy no se ve ninguna en el equipo de desarrollo:** el usuario tiene las notificaciones de Windows desactivadas. Mientras siga así, hay que mirar `Get-KerassStatus.ps1` de vez en cuando. [Detalle](#instalación-de-la-tarea-de-mantenimiento).
 
 ### Arranque, parada y reinicio
 
@@ -728,9 +730,31 @@ powershell -ExecutionPolicy Bypass -File .\deploy\Install-KerassMaintenanceTask.
 | Qué hace | El mantenimiento con `-IfDue` y, después, el estado con `-Notify` |
 | Limpieza | Solo si se instala con `-Clean`, que necesita `0006` y la imagen actual de la herramienta |
 
-No arranca Docker ni KERASS. Se instala con `-Action Install` y se retira con `-Action Remove`; las dos piden confirmación.
+No arranca Docker ni KERASS.
 
-**Se niega a instalarse si otras cuentas pueden modificar los scripts,** porque ejecutarían lo que quisieran con la del usuario. Es lo que ocurre hoy en el equipo de desarrollo: la carpeta del repositorio hereda el permiso de modificación para `Usuarios`. Se corrige así, desde esa carpeta; **no se ha ejecutado:**
+| Orden | Qué hace |
+|---|---|
+| Sin opciones | Valida: muestra la tarea y lo que impide instalarla. No cambia nada |
+| `-Action Status` | Compara la tarea instalada con la prevista y muestra si limpia, cómo terminó y las últimas líneas del registro. Solo lee. Termina con 0 si está bien, 1 si hay algo que revisar y 2 si no está instalada |
+| `-Action Install` | Pide confirmación, la crea y comprueba lo que ha guardado Windows. Si no es lo previsto, la retira |
+| `-Action Remove` | Pide confirmación y retira solo esa tarea. Se niega si está en marcha. Conserva copias, registro y datos |
+
+`Status` detecta si alguien ha cambiado los scripts que ejecuta, sus opciones, la cuenta, los permisos, la frecuencia o los límites, y si está desactivada o repetida.
+
+**Para que no borre por accidente:** sin `-Clean`, la tarea solo copia. Con `-Clean`, el instalador lo avisa al validar y al confirmar, y se niega si la base no está en marcha y al día. Después, cada limpieza exige una copia comprobada, y los plazos los decide la base.
+
+**Si algo falla:**
+
+| Situación | Qué ocurre |
+|---|---|
+| Docker cerrado, KERASS detenido, sin espacio o copia dañada | No limpia ni arranca nada, anota el motivo en `mantenimiento.log` y lo reintenta una hora después |
+| La API no responde | La copia no la necesita y se hace igual. El segundo paso avisa |
+| Hay otra copia o comprobación en marcha | No hace nada ni lo anota: no es una avería. Se reintenta una hora después |
+| Otras cuentas pueden abrir la carpeta de copias | Se niega a copiar y **no escribe en ella**: lo dice con una notificación en cada ejecución, y también `Get-KerassStatus.ps1` |
+
+**La tarea conserva solo las siete últimas copias automáticas.** Las dos que hay que guardar están fuera de la rotación: la previa a 10C, en `antes-10c`, y la posterior a `0006`, en `posterior-0006`.
+
+**Se niega a instalarse si otras cuentas pueden modificar los scripts,** porque ejecutarían lo que quisieran con la del usuario. Ocurría en el equipo de desarrollo: la carpeta del repositorio heredaba el permiso de modificación para `Usuarios`. Se corrigió así, desde esa carpeta, el 26 de diciembre de 2026:
 
 ```powershell
 icacls . /inheritance:d
@@ -748,9 +772,11 @@ La primera orden convierte los permisos heredados en propios; la segunda retira 
 | PostgreSQL o la API se han cerrado por un error | Mirar el espacio libre y `docker logs --tail 50 kerass-db-1` o `kerass-api-1`. Después, arrancar |
 | `/health/live` responde y `/health/ready` no | La API funciona, pero no llega a la base: mirar PostgreSQL |
 | Hay más de un contenedor, o no se ha creado | No borrar nada. Revisarlo antes con `docker ps -a` |
-| Migraciones sin aplicar | Es lo esperado hoy con `0006`. Aplicarlas exige autorización y una copia comprobada |
+| Migraciones sin aplicar | No es lo esperado hoy: el entorno real está al día. Aplicarlas exige autorización y una copia comprobada |
 | Certificado que caduca o en el que Windows no confía | Ver [HTTPS](#https). Instalar otro exige autorización |
-| La copia o la limpieza fallaron | El motivo está en `mantenimiento.log`. Se reintenta en la siguiente ejecución |
+| La copia o la limpieza fallaron | El motivo está en `mantenimiento.log`. Con la tarea instalada, se reintenta en la siguiente ejecución |
+| Otras cuentas pueden abrir la carpeta de copias | Retirarles el permiso. Hasta entonces no se hacen copias nuevas |
+| La tarea no es la prevista | `Install-KerassMaintenanceTask.ps1 -Action Status` dice en qué cambia. Retirarla y volver a instalarla |
 | Poco espacio | Liberarlo antes de copiar. No borrar volúmenes ni copias a ciegas |
 
 Mientras KERASS no responde, los agentes conservan sus informes hasta 24 horas y los envían después.
@@ -759,13 +785,14 @@ Mientras KERASS no responde, los agentes conservan sus informes hasta 24 horas y
 
 ### Qué hay que activar a mano
 
-Todo exige autorización expresa:
+Los cuatro primeros pasos están hechos: la [activación](#activación-del-kerass-real-bloque-10c-fases-1-a-3) y la [tarea](#instalación-de-la-tarea-de-mantenimiento). Lo demás exige autorización expresa:
 
-1. Corregir los permisos de la carpeta del repositorio.
-2. Aplicar el reinicio a los contenedores actuales, sin recrearlos ni migrar: `docker update --restart unless-stopped kerass-db-1 kerass-api-1`.
-3. Volver a crear las imágenes de la API y la herramienta y aplicar `0006`, con una copia comprobada, siguiendo el [procedimiento ensayado](#activar-0006-y-volver-atrás). Recrea los contenedores con el reinicio incluido, así que el paso 2 sobra si se hace este. Solo entonces tiene sentido `-Clean`.
-4. Instalar la tarea de mantenimiento.
+1. **Hecho:** corregir los permisos de la carpeta del repositorio.
+2. **Hecho,** al recrear los contenedores en el paso 3: el reinicio de la base y la API.
+3. **Hecho:** las imágenes nuevas de la API y la herramienta y `0006`, con una copia comprobada, según el [procedimiento ensayado](#activar-0006-y-volver-atrás).
+4. **Hecho:** instalar la tarea de mantenimiento, sin `-Clean`.
 5. Decidir si Docker Desktop se abre al iniciar sesión. Hoy no lo hace.
+6. Decidir si se activan las notificaciones de Windows.
 
 ## Cómo está organizado
 
@@ -813,7 +840,7 @@ flowchart LR
 | `deploy/compose.itsm.yaml` e `itsm/` | [Conexión con LEVIAIR](INTEGRACION-LEVIAIR.md), desactivada: proxy y su certificado |
 | `deploy/Set-KerassItsm.ps1` | Guarda la cuenta de LEVIAIR en `deploy/.env` sin mostrarla |
 | `deploy/Invoke-KerassMaintenance.ps1`, `Test-KerassBackup.ps1` y `Kerass.Backup.psm1` | [Copias](#copias-de-seguridad) y limpieza |
-| `deploy/Get-KerassStatus.ps1`, `Switch-KerassService.ps1`, `Install-KerassMaintenanceTask.ps1` y `Kerass.Operations.psm1` | [Operación](#operación): estado, arranque y parada, y tarea programada |
+| `deploy/Get-KerassStatus.ps1`, `Switch-KerassService.ps1`, `Install-KerassMaintenanceTask.ps1` y `Kerass.Operations.psm1` | [Operación](#operación): estado, arranque y parada, y tarea programada, que se puede instalar, consultar y retirar |
 | `deploy/maintenance-test/` | Pruebas desechables de lo anterior |
 | `deploy/agent-test/` | [Pruebas del alta y del envío](AGENTE-POWERSHELL.md#cómo-repetirlas) desde el agente, con una base desechable. Para PowerShell 7, sin red y con una API imitada |
 | `server/create-certificate.sh` | Creación del [certificado de desarrollo](#https) |
@@ -941,9 +968,84 @@ powershell -ExecutionPolicy Bypass -File .\deploy\maintenance-test\Test-KerassOp
 
 Con `-WithoutDocker` solo hace las comprobaciones que no arrancan contenedores.
 
+### Tarea de mantenimiento (preparación, bloque 10C)
+
+Obtenidos el 26 de diciembre de 2026 en Windows PowerShell 5.1. **No se ha creado ninguna tarea en Windows:** el Programador de tareas es una imitación en memoria. Las órdenes de la tarea sí se ejecutan tal cual, desde una copia de los scripts, con una base, unas contraseñas y una carpeta de copias desechables.
+
+| Comprobación | Resultado |
+|---|---|
+| Instalar, consultar, ejecutar y retirar, con `deploy/maintenance-test/Test-KerassMaintenanceTask.ps1` | 50 correctas de 50 |
+| Operación, con `Test-KerassOperations.ps1` | 56 de 56 |
+| Copias y mantenimiento, con `Test-KerassMaintenance.ps1` | 41 de 41 |
+
+- **Tareas cambiadas:** detecta nueve cambios distintos, y si Windows guardara algo distinto de lo pedido, la retira.
+- **Errores:** sin Docker, sin KERASS, con la base detenida y con una copia que no se puede restaurar. Los anota, no limpia y la ejecución siguiente termina bien.
+- **Repetirla** no hace otra copia, no borra más y no escribe en el registro del mantenimiento.
+- **Limpieza:** sin `-Clean`, lo vencido sigue en la base; con `-Clean`, solo se borra eso.
+- **Defecto corregido:** si la carpeta de copias quedaba abierta a otras cuentas, el mantenimiento se negaba a usarla sin que nadie lo supiera. Ahora avisa.
+- **Sin probar aquí:** lo que hace Windows con la tarea, que se comprobó [después](#instalación-de-la-tarea-de-mantenimiento), si se ve una ventana un instante y estos cambios en PowerShell 7.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\deploy\maintenance-test\Test-KerassMaintenanceTask.ps1
+```
+
+Necesita la imagen `kerass-admin:mantenimiento-prueba`, que crea `Test-KerassMaintenance.ps1`.
+
+### Instalación de la tarea de mantenimiento
+
+Hecha el 26 de diciembre de 2026, con autorización. Está instalada **sin `-Clean`: solo copia**.
+
+| Comprobación | Resultado |
+|---|---|
+| Permisos de la carpeta del repositorio | Se retiró `Usuarios`. Quedan el usuario, los administradores y el sistema. Las carpetas superiores no cambiaron |
+| Tarea guardada por Windows | La prevista, según `-Action Status` y su definición. Bastó una cuenta sin elevar |
+| Lanzada a mano desde el Programador | Terminó con 0. No copió, porque la última copia era reciente |
+| Copia hecha aparte con el mismo script | 12 tablas y 50 filas, restaurada e idéntica. La base no cambió |
+| `Get-KerassStatus.ps1` | `CORRECTO` |
+
+**Comprobado en el Windows real**
+
+| Comprobación | Resultado |
+|---|---|
+| Ejecución a su hora, a la 01:20 del 26 de diciembre | Terminó con 0 en unos 3 segundos, con sus dos pasos. Ninguna ejecución perdida; la siguiente quedó para las 02:20 |
+| Registro de KERASS | Sin líneas nuevas, como debe ser: no tocaba copiar y no había nada que avisar. **Una ejecución así solo deja rastro en Windows** |
+| Límite de 2 horas y una sola a la vez | Guardados en la tarea (`PT2H`, `IgnoreNew`). No se ha visto a Windows aplicarlos |
+| Última copia, la hecha a mano | Restaurada otra vez en un contenedor desechable: 12 tablas y 50 filas, idénticas |
+| Notificaciones | **Desactivadas por el usuario en Windows:** ningún aviso se vería. No hay constancia de ninguno, tampoco en el registro |
+
+El historial del Programador de tareas está desactivado en Windows. Las horas y la duración salen de la propia tarea y del registro «Windows PowerShell». Windows guarda un solo resultado para los dos pasos.
+
+**Comprobado solo en entornos simulados:** si el proceso se corta a mitad de una copia, no queda publicada y las anteriores siguen intactas, que es lo que ocurriría al cumplirse las 2 horas; y con otra operación en marcha, el mantenimiento no hace nada.
+
+**Pendiente**
+
+- **Una copia hecha por la propia tarea.** Toca desde las 20:49:54 del 26 de diciembre, hora local, así que la haría la ejecución de las 21:20, con la sesión iniciada y Docker abierto. Si antes se hace otra copia a mano, se retrasa.
+- **Una notificación real.** Además de estar desactivadas, hay un posible defecto: Windows no da ningún estado para PowerShell, quizá porque nunca ha mostrado una, y el script solo avisa si ese estado es «activado». Puede que, incluso activándolas, no apareciera la primera. No se ha corregido, porque no se puede comprobar sin activarlas.
+
+### Activación del KERASS real (bloque 10C, fases 1 a 3)
+
+Hecha el 26 de diciembre de 2026, con autorización, desde el commit `8a891da` y siguiendo el [procedimiento ensayado](#activar-0006-y-volver-atrás). La base solo contiene datos ficticios.
+
+| Comprobación | Resultado |
+|---|---|
+| Copia previa, en `0005` | 12 tablas y 49 filas, restaurada e idéntica. Guardada también en `%LOCALAPPDATA%\KERASS-backups\antes-10c`, fuera de la rotación |
+| Imágenes anteriores | Conservadas con la etiqueta `antes-10c` |
+| Recrear la base | Mismo volumen y datos idénticos. Ahora tiene `restart: unless-stopped`, igual que la API |
+| Migración `0006` | Aplicada. Solo cambió el registro de migraciones |
+| API nueva | `live` y `ready`, 200. No fue necesaria la vuelta atrás |
+| HTTPS | Windows acepta el certificado sin omitir comprobaciones. Solo escucha en `127.0.0.1:5443` y rechaza HTTP |
+| Ocho consultas de administración | Correctas, sin modificar ninguna tabla |
+| `Get-KerassStatus.ps1` | `CORRECTO, con avisos`: falta la tarea de mantenimiento, como se esperaba |
+| LEVIAIR | Sin cambios. La API no tiene su configuración ni comparte redes, y el envío sigue en pausa |
+| Copia posterior a `0006`, con KERASS en marcha | `kerass-auto-20261225-233149`, en `automaticas`: 81,5 KB, 12 tablas y 50 filas, restaurada en una base y un volumen nuevos e idéntica. La base real no cambió |
+
+Las horas de los nombres de las copias son UTC.
+
+La tarea de mantenimiento se instaló [después](#instalación-de-la-tarea-de-mantenimiento). **Pendiente y sin autorizar:** instalar el agente y el laboratorio (10D). **No hay ningún agente instalado ni informes automáticos.** Tampoco se han probado en el entorno real `-Clean`, la vuelta atrás ni el reinicio automático.
+
 ### Activación, limpieza y recuperación (ensayo de 10C)
 
-Obtenidos el 25 de diciembre de 2026 con PowerShell 5.1, y [repetidos en parte en la 7.6.6](#el-ensayo-en-powershell-766), con datos ficticios y contenedores, volúmenes e imágenes propios, sin puertos publicados y ya retirados. **El KERASS real no se ha usado: sigue en `0005` y detenido.** No quedan como prueba automática: se hicieron con guiones temporales.
+Obtenidos el 25 de diciembre de 2026 con PowerShell 5.1, y [repetidos en parte en la 7.6.6](#el-ensayo-en-powershell-766), con datos ficticios y contenedores, volúmenes e imágenes propios, sin puertos publicados y ya retirados. **El KERASS real no se usó en este ensayo.** Se activó [después](#activación-del-kerass-real-bloque-10c-fases-1-a-3). No quedan como prueba automática: se hicieron con guiones temporales.
 
 **Activación y vuelta atrás.**
 
@@ -952,7 +1054,7 @@ Obtenidos el 25 de diciembre de 2026 con PowerShell 5.1, y [repetidos en parte e
 | Recrear la base y aplicar `0006` sobre datos creados en `0005` | Todas las filas idénticas; solo se añade el registro de la migración. Repetirla no cambia nada |
 | `0006` con un error añadido al final | Se revierte entera: datos y estructura intactos |
 | API nueva con `0006` | Salud, alta, informes, duplicados, rechazos y revocación, correctos |
-| API antigua, la misma imagen que usa hoy el KERASS real, con `0006` | Los mismos resultados. Siete consultas de su herramienta también funcionan |
+| API antigua, la que usaba el KERASS real antes de 10C, con `0006` | Los mismos resultados. Siete consultas de su herramienta también funcionan |
 | Copias de `0005` y `0006` restauradas en volúmenes nuevos | Idénticas al original, y la API correspondiente funciona. El volumen original no cambió ni un byte |
 | [Procedimiento de recuperación](#restaurar-una-copia-en-un-volumen-nuevo) a `0005`, con nombres desechables | Completo: los dos resúmenes, iguales, y el volumen de origen conservó lo posterior a la copia |
 
@@ -984,7 +1086,7 @@ En las cinco aceptadas, los datos y la estructura coincidían: el cambio cayó e
 
 También se comprobaron dos usos **prohibidos**, sobre una base con otros datos. Sin las dos opciones, `pg_restore` siguió tras 116 errores y **mezcló las organizaciones de las dos bases**. Con `--clean --if-exists`, terminó con código 0 y **los datos anteriores desaparecieron sin aviso**.
 
-**Sin probar:** nada de esto con los datos, las contraseñas, el certificado ni el puerto del KERASS real; `Get-KerassStatus.ps1` y `Switch-KerassService.ps1` tras una recuperación; y la limpieza con la API recibiendo informes a la vez.
+**Sin probar en el ensayo:** nada de esto con los datos, las contraseñas, el certificado ni el puerto del KERASS real; `Get-KerassStatus.ps1` y `Switch-KerassService.ps1` tras una recuperación; y la limpieza con la API recibiendo informes a la vez.
 
 #### El ensayo en PowerShell 7.6.6
 
@@ -1005,7 +1107,7 @@ No se repitieron en la 7.6.6 la activación, el recorrido completo de recuperaci
 
 ### Limpieza, copias y capacidad (entrega 8)
 
-Obtenidos el 25 de diciembre de 2026, solo con datos ficticios y bases desechables, ya retiradas. **La base real no se ha usado: ni `0006` ni los scripts se han probado con ella.**
+Obtenidos el 25 de diciembre de 2026, solo con datos ficticios y bases desechables, ya retiradas. **La base real no se usó en estas pruebas.** `0006` y las copias llegaron a ella en el [bloque 10C](#activación-del-kerass-real-bloque-10c-fases-1-a-3).
 
 | Comprobación | Resultado |
 |---|---|

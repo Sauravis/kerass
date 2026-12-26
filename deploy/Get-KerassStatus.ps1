@@ -32,7 +32,12 @@ try {
     foreach ($check in $status.Checks) { Write-Host "[$($labels[$check.State])] $($check.Name): $($check.Text)" }
     Write-Host "Servicio: $($status.Service)"
     if ($Notify) {
-        try { $result = Send-Notice $status (Initialize-Directory $directory) } catch { $result = 'no_disponible' }
+        try { $result = Send-Notice $status (Initialize-Directory $directory) }
+        catch {
+            # Sin una carpeta segura no se puede recordar cuándo avisó, pero callarse sería peor: avisa cada vez.
+            $first = @($status.Checks | Where-Object { 'mal', 'aviso' -ccontains $_.State } | Sort-Object { $_.Code -cne 'copias_permisos' } | Select-Object -First 3)
+            $result = if ($status.Exit -ne 2 -and $first.Count -and -not (Show-Notice "KERASS: $($status.Service.ToLowerInvariant())" (@($first | ForEach-Object { "$($_.Name): $($_.Text)" }) -join ' '))) { 'no_disponible' }
+        }
         if ($result -ceq 'no_disponible') { Write-Host 'No se ha podido mostrar la notificación.' }
     }
     exit $status.Exit

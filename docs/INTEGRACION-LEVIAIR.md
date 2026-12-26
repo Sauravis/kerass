@@ -1,6 +1,6 @@
 # Conexión con LEVIAIR
 
-> **Bloque 3B.3** ([D-48](architecture/DECISIONS.md#d-48-conexión-con-el-leviair-real)), ejecutado, aprobado y cerrado el 24 de diciembre de 2026. La conexión con el LEVIAIR real [se probó](#en-los-entornos-reales) con **un único ticket ficticio**. Después se desconectó: **KERASS está detenido, el envío en pausa y los dos sistemas separados.** Volver a conectarlos necesita autorización.
+> **Bloque 3B.3** ([D-48](architecture/DECISIONS.md#d-48-conexión-con-el-leviair-real)), ejecutado, aprobado y cerrado el 24 de diciembre de 2026. La conexión con el LEVIAIR real [se probó](#en-los-entornos-reales) con **un único ticket ficticio**. Después se desconectó: **el envío está en pausa y los dos sistemas, separados.** KERASS volvió a [ponerse en marcha](SERVIDOR.md#activación-del-kerass-real-bloque-10c-fases-1-a-3) el 26 de diciembre, sin esta conexión. Volver a conectarlos necesita autorización.
 
 ## Cómo se conectan
 

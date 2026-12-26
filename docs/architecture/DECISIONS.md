@@ -621,7 +621,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Límites:** el script no vigila los contenedores en marcha ni el cortafuegos. Las pruebas de integración pueden fallar de forma aislada con el equipo muy ocupado ([detalle](../SERVIDOR.md#controles-de-seguridad-entrega-7)).
 
-**Situación:** implementada y probada en bases desechables. Solo cambió `AgentRequest.cs` en el servicio; `Kerass.Core`, `Kerass.Storage`, la base de datos, el contrato y el agente siguen igual. **La corrección no está aplicada al servicio del usuario:** lo estará cuando se vuelva a crear su imagen. Con ella, la entrega 7 está **completada**.
+**Situación:** implementada y probada en bases desechables. Solo cambió `AgentRequest.cs` en el servicio; `Kerass.Core`, `Kerass.Storage`, la base de datos, el contrato y el agente siguen igual. La corrección está en el servicio del usuario desde el [bloque 10C](../SERVIDOR.md#activación-del-kerass-real-bloque-10c-fases-1-a-3). Con ella, la entrega 7 está **completada**.
 
 ### D-54. Conservación, copias y capacidad
 
@@ -639,7 +639,7 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Límites:** las copias están en el mismo disco y sin cifrar. Los códigos de alta usados, las incidencias y los tickets no se limpian. `data clean` a mano no exige una copia. Recuperar la base real a partir de una copia no está automatizado: el [procedimiento manual](../SERVIDOR.md#activar-0006-y-volver-atrás), siempre en un volumen nuevo, está ensayado en bases desechables.
 
-**Situación:** implementada y [probada en bases desechables](../SERVIDOR.md#limpieza-copias-y-capacidad-entrega-8). **No está aplicada al entorno del usuario:** hacen falta autorización, una copia comprobada, aplicar `0006` y volver a crear la imagen de la herramienta. Con ella, la entrega 8 está **completada**, sin autorizar informes reales.
+**Situación:** implementada y [probada en bases desechables](../SERVIDOR.md#limpieza-copias-y-capacidad-entrega-8). Aplicada al entorno del usuario en el [bloque 10C](../SERVIDOR.md#activación-del-kerass-real-bloque-10c-fases-1-a-3), sin usar la limpieza en él. Con ella, la entrega 8 está **completada**, sin autorizar informes reales.
 
 ### D-55. Estado, mantenimiento programado y agente desatendido
 
@@ -659,7 +659,22 @@ Cada bloque termina con todas las pruebas correctas y necesita su propia autoriz
 
 **Límites:** el mantenimiento necesita la sesión iniciada y Docker abierto. `LocalService` la comparten otros servicios de Windows, que podrían leer la credencial del agente. Las dos tareas, la notificación y la instalación no se han probado de verdad.
 
-**Situación:** implementada y probada en entornos desechables ([servidor](../SERVIDOR.md#operación-bloque-10a) y [agente](../AGENTE-POWERSHELL.md#pruebas-de-la-ejecución-automática-bloque-10b)), con los [mismos resultados en PowerShell 5.1 y 7.6.6](../AGENTE-POWERSHELL.md#compatibilidad-con-powershell-766-bloques-10a-y-10b). **Nada está instalado ni activado.** Falta autorizar la activación (10C) y la prueba en el laboratorio (10D). No autoriza informes reales.
+**Situación:** implementada y probada en entornos desechables ([servidor](../SERVIDOR.md#operación-bloque-10a) y [agente](../AGENTE-POWERSHELL.md#pruebas-de-la-ejecución-automática-bloque-10b)), con los [mismos resultados en PowerShell 5.1 y 7.6.6](../AGENTE-POWERSHELL.md#compatibilidad-con-powershell-766-bloques-10a-y-10b). El servidor real está [activado](../SERVIDOR.md#activación-del-kerass-real-bloque-10c-fases-1-a-3), con el reinicio de la base y la API (10C, fases 1 a 3). La tarea de mantenimiento está instalada (D-56). **No hay ningún agente instalado.** Falta autorizar la prueba en el laboratorio (10D). No autoriza informes reales.
+
+### D-56. Comprobación de la tarea de mantenimiento
+
+*26 de diciembre de 2026. Elecciones tomadas al preparar la tarea de 10C, por encargo del usuario. Completa D-54 y D-55 sin cambiar la cuenta, la frecuencia ni los plazos.*
+
+1. **La tarea instalada se compara con la que crearía el instalador,** no con una lista aparte. La cuenta se compara por su identificador, porque Windows puede devolver el nombre sin dominio.
+2. **Instalar incluye comprobar.** Si lo guardado no es lo previsto, se retira.
+3. **Sin `-Clean` por defecto.** Con él, la base tiene que estar en marcha y al día en ese momento. Para copiar basta con que Docker vuelva más tarde.
+4. **Sin reintentos propios de Windows:** la repetición de cada hora ya lo es.
+5. **No se retira una tarea en marcha,** porque retirarla no detiene lo que ya ha empezado.
+6. **Una carpeta de copias abierta a otros se avisa sin escribir en ella.** Como no se puede recordar cuándo se avisó, el aviso se repite cada hora.
+
+**Límite:** la última ejecución que muestra Windows es, según lo esperado, la del segundo paso, el estado; con una tarea real solo se ha visto cuando los dos terminan bien. Los fallos de la copia se leen en su registro. Los avisos dependen de las notificaciones de Windows, hoy desactivadas en el equipo de desarrollo.
+
+**Situación:** implementada y [probada con un Programador de tareas simulado](../SERVIDOR.md#tarea-de-mantenimiento-preparación-bloque-10c). [Instalada](../SERVIDOR.md#instalación-de-la-tarea-de-mantenimiento) en el entorno del usuario el 26 de diciembre de 2026, sin `-Clean`.
 
 ## 2. Requisitos técnicos aprobados
 
@@ -789,9 +804,7 @@ El panel de monitorización no tiene fase asignada. El alcance propuesto para el
 | Repetir el fallo real del DNS en PowerShell 5.1 y probar otras averías reales (D-33) | Sin fecha |
 | Validar el agente en Windows 11 (D-32) | Sin fecha; requiere hardware compatible |
 | Probar el alta y el envío desde PowerShell 7 contra el servicio KERASS real (D-49 y D-50) | Usarlos con esa versión; requiere autorización expresa |
-| Decidir cuándo se admiten informes reales | Sin fecha; requiere autorización expresa. Las entregas 7 y 8 están completadas (D-53 y D-54); conviene aplicar antes la limpieza y las copias al entorno real |
-| Aplicar `0006` y el mantenimiento al entorno del usuario (D-54) | Bloque 10C; requiere autorización expresa y una copia comprobada. [Ensayado](../SERVIDOR.md#activación-limpieza-y-recuperación-ensayo-de-10c) en bases desechables |
-| Activar el mantenimiento programado y el reinicio de los contenedores en el entorno del usuario (D-55) | Bloque 10C; requiere autorización expresa |
+| Decidir cuándo se admiten informes reales | Sin fecha; requiere autorización expresa. Las entregas 7 y 8 están completadas (D-53 y D-54); conviene programar antes la limpieza y las copias en el entorno real |
 | Instalar el agente programado y probarlo con `LocalService` (D-55) | Bloque 10D; requiere autorización expresa |
 | Cifrar las copias y guardar una fuera del equipo (D-54) | Uso real |
 | Volver a conectar con LEVIAIR y reanudar el envío de tickets (D-48) | Sin fecha; requiere autorización expresa |
